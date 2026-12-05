@@ -29,7 +29,7 @@ export class FullStitch {
   }
 
   equals(other: FullStitch) {
-    return this.y === other.y && this.x === this.y && this.kind === other.kind;
+    return this.y === other.y && this.x === other.x && this.kind === other.kind;
   }
 }
 
@@ -69,7 +69,7 @@ export class PartStitch {
   }
 
   equals(other: PartStitch) {
-    return this.y === other.y && this.x === this.y && this.kind === other.kind && this.direction === other.direction;
+    return this.y === other.y && this.x === other.x && this.kind === other.kind && this.direction === other.direction;
   }
 }
 
