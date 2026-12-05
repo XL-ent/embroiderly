@@ -449,6 +449,7 @@ palette-panel-menu = Palette menu
 
 palette-toolbar-eraser = Eraser
 palette-toolbar-cursor = Cursor
+palette-toolbar-eyedropper = Eyedropper
 
 ## Palette display options.
 

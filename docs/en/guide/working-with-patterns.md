@@ -158,6 +158,21 @@ To draw a stitch:
 For most stitches, each click places one stitch.
 You can hold down the left mouse button and drag to draw multiple stitches quickly.
 
+### Picking a Color from the Canvas
+
+To select the color of a stitch on the canvas in the palette panel, do one of the following:
+
+- Hold `Shift` and left-click the stitch.
+  The cursor turns into an eyedropper while `Shift` is held.
+- Select the **Eyedropper** from the toolbar (or press `I`) and click the stitch.
+
+If a stitch tool is selected, it stays selected, so you can continue drawing with the picked color.
+Otherwise (for example, the eraser, the cursor or the eyedropper), the full stitch tool is selected after picking.
+
+Only colors already in the palette can be picked this way.
+Clicking an empty spot does nothing.
+On overlapping layers, the stitch from the topmost visible layer is picked.
+
 ### Removing Stitches
 
 There are three ways to remove stitches:

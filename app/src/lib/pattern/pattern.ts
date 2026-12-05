@@ -8,7 +8,15 @@ import { Layer, LayerVisibility, Layers } from "./layers.ts";
 import { Palette, PaletteSettings } from "./palette.ts";
 import type { PaletteItem, Symbol } from "./palette.ts";
 import { PatternPdf } from "./pattern-pdf.ts";
-import { FullStitch, PartStitch, LineStitch, NodeStitch } from "./stitches.ts";
+import {
+  FullStitch,
+  FullStitchKind,
+  PartStitch,
+  PartStitchDirection,
+  PartStitchKind,
+  LineStitch,
+  NodeStitch,
+} from "./stitches.ts";
 import type { Stitch } from "./stitches.ts";
 
 export class PatternInfo {
@@ -216,6 +224,46 @@ export class Pattern extends EventTarget {
     else if (stitch instanceof NodeStitch) removeStitchFromArray(layer.nodestitches, stitch);
 
     this.dispatchEvent(new CustomEvent(PatternEvent.RemoveStitch, { detail: { layerIndex, stitch } }));
+  }
+
+  /**
+   * Finds the topmost visible stitch (Full, Petite, Half, Quarter) that occupies the given point.
+   *
+   * Uses the same hit-testing rules as removing stitches at a point on the backend,
+   * so the eyedropper and the eraser target the same stitch.
+   * Layers are checked from top to bottom; hidden layers and hidden stitch types are skipped.
+   * Within a layer, quarter stitches are checked first, then half, petite and full stitches (the reverse render order).
+   *
+   * @param x Raw x coordinate within pattern bounds.
+   * @param y Raw y coordinate within pattern bounds.
+   * @returns The found stitch or `undefined` if there is no visible stitch at the point.
+   */
+  findStitchAt(x: number, y: number): FullStitch | PartStitch | undefined {
+    const [intX, intY] = [Math.trunc(x), Math.trunc(y)];
+    const [fracX, fracY] = [x - intX, y - intY];
+    const [snapX, snapY] = [fracX > 0.5 ? intX + 0.5 : intX, fracY > 0.5 ? intY + 0.5 : intY];
+    const direction =
+      (fracX < 0.5 && fracY > 0.5) || (fracX > 0.5 && fracY < 0.5)
+        ? PartStitchDirection.Forward
+        : PartStitchDirection.Backward;
+
+    for (const layer of this.#layers.itemsInVisualOrder) {
+      if (!layer.visible) continue;
+
+      const findPart = (kind: PartStitchKind, sx: number, sy: number) =>
+        layer.partstitches.find((s) => s.kind === kind && s.x === sx && s.y === sy && s.direction === direction);
+      const findFull = (kind: FullStitchKind, sx: number, sy: number) =>
+        layer.fullstitches.find((s) => s.kind === kind && s.x === sx && s.y === sy);
+
+      const stitch =
+        (layer.quarterstitchesVisible ? findPart(PartStitchKind.Quarter, snapX, snapY) : undefined) ??
+        (layer.halfstitchesVisible ? findPart(PartStitchKind.Half, intX, intY) : undefined) ??
+        (layer.petitestitchesVisible ? findFull(FullStitchKind.Petite, snapX, snapY) : undefined) ??
+        (layer.fullstitchesVisible ? findFull(FullStitchKind.Full, intX, intY) : undefined);
+      if (stitch) return stitch;
+    }
+
+    return undefined;
   }
 
   /** Inserts a layer. */

@@ -39,8 +39,17 @@ const toolSelectProps = computed<Partial<ToolSelectProps>>(() => ({
   dropdownOptions: { side: "right", align: "start", alignOffset: remToPx(-0.25) },
 }));
 
-const { fullstitches, petitestitches, halfstitches, quarterstitches, linestitches, nodestitches, eraser, cursor } =
-  useToolItems();
+const {
+  fullstitches,
+  petitestitches,
+  halfstitches,
+  quarterstitches,
+  linestitches,
+  nodestitches,
+  eraser,
+  cursor,
+  eyedropper,
+} = useToolItems();
 
 // Define shorter key sequences for enabling top-left and bottom-left positional stitch tools if the user hasn't typed the full shortcut.
 useShortcuts({
@@ -73,6 +82,12 @@ useShortcuts({
       v-model="editorStateStore.selectedTool"
       v-bind="toolSelectProps"
       :items="cursor"
+      :selection-color="undefined"
+    />
+    <ToolSelect
+      v-model="editorStateStore.selectedTool"
+      v-bind="toolSelectProps"
+      :items="eyedropper"
       :selection-color="undefined"
     />
   </div>
