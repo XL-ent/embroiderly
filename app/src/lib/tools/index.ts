@@ -14,6 +14,7 @@ import type { ToolEventDetail } from "~/lib/types/";
 
 import { CursorTool } from "./cursor.tool.ts";
 import { EraserTool } from "./eraser.tool.ts";
+import { EyedropperTool } from "./eyedropper.tool.ts";
 import { StitchTool, StitchCorner } from "./stitch.tool.ts";
 
 export const tools = Object.freeze({
@@ -43,6 +44,7 @@ export const tools = Object.freeze({
 
   Eraser: new EraserTool(),
   Cursor: new CursorTool(),
+  Eyedropper: new EyedropperTool(),
 });
 
 export interface PatternEditorTool {
@@ -124,4 +126,4 @@ export interface PatternEditorToolContext extends ToolEventDetail {
   };
 }
 
-export { StitchTool, EraserTool, CursorTool };
+export { StitchTool, EraserTool, CursorTool, EyedropperTool };

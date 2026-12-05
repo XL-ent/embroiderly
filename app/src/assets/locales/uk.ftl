@@ -450,6 +450,7 @@ palette-panel-menu = Меню палітри
 
 palette-toolbar-eraser = Гумка
 palette-toolbar-cursor = Курсор
+palette-toolbar-eyedropper = Піпетка
 
 ## Palette display options.
 

@@ -2,11 +2,14 @@
 import { ContextMenu, useToast } from "@embroiderly/ui";
 import type { ContextMenuItem, ToolSelectItem } from "@embroiderly/ui";
 
+import { useKeyModifier } from "@vueuse/core";
 import { computed, useTemplateRef, watch } from "vue";
 
 import { PatternCanvas } from "~/components/canvas/";
 import type { PatternCanvasProps } from "~/components/canvas/";
 import { useEditor, useFilePicker, useI18n, useToolItems } from "~/composables/";
+import { StitchGraphics } from "~/lib/pixi/";
+import { StitchTool, tools } from "~/lib/tools/";
 import type { PatternEditorTool, PatternEditorToolContext } from "~/lib/tools/";
 import type { ToolEventDetail, TransformEventDetail } from "~/lib/types/";
 import { LoggerService } from "~/services/";
@@ -29,8 +32,17 @@ const patternFileStore = usePatternFileStore();
 const patternCanvas = useTemplateRef<InstanceType<typeof PatternCanvas>>("patternCanvas");
 
 const canvasContextMenuOptions = computed<ContextMenuItem[][]>(() => {
-  const { fullstitches, petitestitches, halfstitches, quarterstitches, linestitches, nodestitches, eraser, cursor } =
-    useToolItems();
+  const {
+    fullstitches,
+    petitestitches,
+    halfstitches,
+    quarterstitches,
+    linestitches,
+    nodestitches,
+    eraser,
+    cursor,
+    eyedropper,
+  } = useToolItems();
 
   function toContextMenuItem(item: ToolSelectItem): ContextMenuItem {
     return {
@@ -75,6 +87,7 @@ const canvasContextMenuOptions = computed<ContextMenuItem[][]>(() => {
           { type: "separator" },
           toContextMenuItem(eraser.value[0]!),
           toContextMenuItem(cursor.value[0]!),
+          toContextMenuItem(eyedropper.value[0]!),
         ],
       },
       {
@@ -139,18 +152,50 @@ watch(
   },
 );
 
+/**
+ * Whether the current pointer gesture is picking a palette item (the eyedropper).
+ * It is decided once, when the pointer is pressed (`Shift` is held or the eyedropper tool is selected),
+ * so pressing or releasing `Shift` in the middle of a gesture doesn't leave the selected tool with an unfinished transaction.
+ */
+let isPickingPaletteItem = false;
+
+const isShiftPressed = useKeyModifier("Shift", { initial: false });
+/** Whether to show the eyedropper cursor over the canvas. */
+const isEyedropperCursor = computed(() => isShiftPressed.value || editorStateStore.selectedTool === tools.Eyedropper);
+
+/** Selects the palette item of the stitch under the pointer, if any. */
+function pickPaletteItem({ event, end }: ToolEventDetail) {
+  const stitch =
+    event.target instanceof StitchGraphics ? event.target.stitch : patternStore.pattern.findStitchAt(end.x, end.y);
+  if (stitch === undefined) return;
+
+  editorStateStore.selectedPaletteItemIndex = stitch.palindex;
+  // Keep the selected stitch tool, so the user can continue drawing with the picked color.
+  // Otherwise (the eraser, cursor or eyedropper), switch to the full stitch tool.
+  if (!(editorStateStore.selectedTool instanceof StitchTool)) editorStateStore.selectedTool = tools.FullStitch;
+}
+
 async function handleToolMainAction(detail: ToolEventDetail) {
   if (patternStore.pattern.isNil || editorStateStore.paletteMode === PaletteMode.Editing) return;
+  if (detail.event.type === "pointerdown") {
+    isPickingPaletteItem = detail.modifiers.mod2 || editorStateStore.selectedTool === tools.Eyedropper;
+  }
+  if (isPickingPaletteItem) return pickPaletteItem(detail);
   await editorStateStore.selectedTool.main(createPatternEditorToolContext(detail));
 }
 
 async function handleToolAntiAction(detail: ToolEventDetail) {
   if (patternStore.pattern.isNil || editorStateStore.paletteMode === PaletteMode.Editing) return;
+  if (isPickingPaletteItem) return;
   await editorStateStore.selectedTool.anti?.(createPatternEditorToolContext(detail));
 }
 
 async function handleToolRelease(detail: ToolEventDetail) {
   if (patternStore.pattern.isNil || editorStateStore.paletteMode === PaletteMode.Editing) return;
+  if (isPickingPaletteItem) {
+    isPickingPaletteItem = false;
+    return;
+  }
   if (detail.event.type !== "pointerupoutside") {
     // Call the `release` method only if the pointer is not released outside.
     await editorStateStore.selectedTool.release?.(createPatternEditorToolContext(detail));
@@ -255,6 +300,7 @@ async function loadSymbolFonts(fonts: string[]) {
       ref="patternCanvas"
       v-bind="{ ...$attrs, ...props }"
       :pattern="patternStore.pattern"
+      :class="{ [$style.eyedropper]: isEyedropperCursor }"
       @tool-main-action="handleToolMainAction"
       @tool-anti-action="handleToolAntiAction"
       @tool-release="handleToolRelease"
@@ -262,3 +308,13 @@ async function loadSymbolFonts(fonts: string[]) {
     />
   </ContextMenu>
 </template>
+
+<style module>
+/* The eyedropper icon from the icons sprite, with a white outline to be visible on dark stitches. */
+.eyedropper {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='black' stroke='white' stroke-width='1' paint-order='stroke' d='M19.35 11.72L17.22 13.85L15.81 12.43L8.1 20.14L3.5 22L2 20.5L3.86 15.9L11.57 8.19L10.15 6.78L12.28 4.65zM16.76 3c1.17-1.17 3.07-1.17 4.24 0s1.17 3.07 0 4.24l-1.92 1.92l-4.24-4.24z'/%3E%3C/svg%3E")
+      2 22,
+    crosshair !important;
+}
+</style>

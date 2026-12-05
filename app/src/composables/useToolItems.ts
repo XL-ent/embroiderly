@@ -154,5 +154,24 @@ export function useToolItems() {
     },
   ]);
 
-  return { fullstitches, petitestitches, halfstitches, quarterstitches, linestitches, nodestitches, eraser, cursor };
+  const eyedropper = computed<ToolSelectItem[]>(() => [
+    {
+      value: tools.Eyedropper,
+      label: fluent.$t("palette-toolbar-eyedropper"),
+      icon: "eyedropper",
+      shortcut: "I",
+    },
+  ]);
+
+  return {
+    fullstitches,
+    petitestitches,
+    halfstitches,
+    quarterstitches,
+    linestitches,
+    nodestitches,
+    eraser,
+    cursor,
+    eyedropper,
+  };
 }
