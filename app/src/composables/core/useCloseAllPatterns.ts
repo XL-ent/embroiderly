@@ -7,6 +7,12 @@ import { usePatternFileStore } from "~/stores/";
 
 /**
  * Returns a function that iterates all open patterns, prompting the user to save any dirty ones.
+ *
+ * For each dirty pattern the user can choose:
+ * - "Yes" to save it and close it;
+ * - "No" to discard the changes and close it;
+ * - "Cancel" (or Escape) to abort closing altogether.
+ *
  * @returns `true` when all patterns have been closed, or `false` if the user cancelled.
  */
 export function useCloseAllPatterns() {
@@ -20,10 +26,13 @@ export function useCloseAllPatterns() {
     for (const pattern of patterns) {
       if (pattern.dirty) {
         const accepted = await confirm.open(fluent.$ta("unsaved-changes", { pattern: pattern.title })).result;
-        if (!accepted) return false;
+        // `undefined` means "Cancel", `false` means "No" (discard changes).
+        if (accepted === undefined) return false;
 
-        const saved = await patternFileStore.savePattern(pattern.id);
-        if (!saved) return false;
+        if (accepted) {
+          const saved = await patternFileStore.savePattern(pattern.id);
+          if (!saved) return false;
+        }
       }
       await patternFileStore.closePattern(pattern.id, { force: true });
     }
