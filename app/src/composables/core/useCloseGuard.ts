@@ -1,6 +1,8 @@
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
 import { useTauriListener } from "~/composables/tauri/";
+import { LoggerService } from "~/services/";
+import { usePatternFileStore } from "~/stores/";
 
 import { useCloseAllPatterns } from "./useCloseAllPatterns.ts";
 
@@ -11,14 +13,34 @@ import { useCloseAllPatterns } from "./useCloseAllPatterns.ts";
  */
 export function useCloseGuard() {
   const { closeAllPatterns } = useCloseAllPatterns();
+  const patternFileStore = usePatternFileStore();
 
   if (__TAURI__) {
-    // In Tauri, if the close listener is attached, the window is automatically prevented from closing until the callback is executed.
-    // During the hook, we iterate over the open patterns and prompt the user to save any dirty patterns.
+    const appWindow = getCurrentWebviewWindow();
+
+    // Prevents re-entering the guard when the user clicks the close button again while it is still running.
+    let closing = false;
+
     useTauriListener(
-      getCurrentWebviewWindow().onCloseRequested(async (event) => {
-        const closed = await closeAllPatterns();
-        if (!closed) event.preventDefault();
+      appWindow.onCloseRequested(async (event) => {
+        // Always take over the close request and destroy the window ourselves.
+        // Otherwise, if anything below throws, the window is never destroyed and the app looks frozen.
+        event.preventDefault();
+        if (closing) return;
+        closing = true;
+
+        let canClose: boolean;
+        try {
+          canClose = await closeAllPatterns();
+        } catch (err) {
+          LoggerService.error(`Failed to close patterns on exit: ${err instanceof Error ? err.message : err}`);
+          // Only exit if no unsaved changes would be lost.
+          canClose = !patternFileStore.openedPatterns.some((p) => p.dirty);
+        } finally {
+          closing = false;
+        }
+
+        if (canClose) await appWindow.destroy();
       }),
     );
   }
