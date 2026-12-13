@@ -67,6 +67,7 @@ const rowsRef = useTemplateRef<HTMLElement>("rows");
 useShortcuts(
   {
     "Control+Z": () => history.undo(),
+    "Control+Shift+Z": () => history.redo(),
     "Control+Y": () => history.redo(),
   },
   { target: () => dialogRef.value?.contentRef?.$el ?? null },

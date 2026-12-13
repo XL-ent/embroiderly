@@ -211,10 +211,11 @@ async function handleToolRelease(detail: ToolEventDetail) {
     isPickingPaletteItem = false;
     return;
   }
-  if (detail.event.type !== "pointerupoutside") {
-    // Call the `release` method only if the pointer is not released outside.
-    await editorStateStore.selectedTool.release?.(createPatternEditorToolContext(detail));
-  }
+  const tool = editorStateStore.selectedTool;
+  // The cursor tool only reacts to releases on the canvas.
+  // Other tools must always be released to close their history transaction, even if the pointer left the canvas.
+  if (detail.event.type === "pointerupoutside" && tool === tools.Cursor) return;
+  await tool.release?.(createPatternEditorToolContext(detail));
 }
 
 function handleTransform(detail: TransformEventDetail) {

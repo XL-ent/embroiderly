@@ -70,10 +70,25 @@ export class StitchTool implements PatternEditorTool {
     return this.prevStitchState === undefined;
   }
 
+  /**
+   * Whether all stitches drawn in one stroke are undone together.
+   * Only back stitches are: a stroke draws one continuous line.
+   * Full and part stitches are undone one by one, even if they were drawn in one stroke.
+   */
+  private get groupsStroke() {
+    return this.kind === LineStitchKind.Back;
+  }
+
+  /** Whether a transaction is open for the current stroke. */
+  private inTransaction = false;
+
   async main({ pattern, start, end, modifiers, api, ui }: PatternEditorToolContext) {
     if (!patternContainsPoint(pattern.fabric, start, end)) return;
 
-    if (this.isFirstRun) await api.startTransaction();
+    if (this.isFirstRun && this.groupsStroke && !this.inTransaction) {
+      this.inTransaction = true;
+      await api.startTransaction();
+    }
 
     const { x, y } = adjustStitchCoordinate(end, this.kind, this.options?.corner);
 
@@ -182,9 +197,22 @@ export class StitchTool implements PatternEditorTool {
     else await api.removeStitchAt(point.x, point.y);
   }
 
-  async release({ pattern, start, end, api, ui }: PatternEditorToolContext) {
-    if (!patternContainsPoint(pattern.fabric, start, end)) return;
+  async release({ pattern, start, end, event, api, ui }: PatternEditorToolContext) {
+    // Straight stitches, French knots and beads are placed on release, but not if the pointer left the canvas.
+    if (event.type !== "pointerupoutside" && patternContainsPoint(pattern.fabric, start, end)) {
+      await this.placeOnRelease(start, end, api);
+    }
 
+    // Always finish the stroke, so the next one starts fresh and doesn't join this one in the history.
+    this.prevStitchState = undefined;
+    ui.hint.clear();
+    if (this.inTransaction) {
+      this.inTransaction = false;
+      await api.endTransaction();
+    }
+  }
+
+  private async placeOnRelease(start: Point, end: Point, api: PatternEditorToolContext["api"]) {
     const { x, y } = adjustStitchCoordinate(end, this.kind);
 
     switch (this.kind) {
@@ -204,11 +232,6 @@ export class StitchTool implements PatternEditorTool {
         break;
       }
     }
-
-    this.prevStitchState = undefined;
-
-    ui.hint.clear();
-    await api.endTransaction();
   }
 }
 

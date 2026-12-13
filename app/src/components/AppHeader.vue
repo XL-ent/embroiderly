@@ -334,8 +334,8 @@ async function showSystemInfo() {
 }
 
 useShortcuts({
-  "Control+Shift+Z": () => patternStore.undo({ single: true }),
-  "Control+Shift+Y": () => patternStore.redo({ single: true }),
+  // `Control+Shift+Z` (the redo button's shortcut) is the main redo shortcut; `Control+Y` is kept as an alternative.
+  "Control+Y": () => patternStore.redo(),
   "Control+Home": () => {
     const first = patternFileStore.openedPatterns.at(0);
     if (first) patternFileStore.switchPattern(first.id);
@@ -406,7 +406,7 @@ useShortcuts({
             icon="redo"
             color="neutral"
             variant="ghost"
-            shortcut="Control+Y"
+            shortcut="Control+Shift+Z"
             :tooltip="$t('history-redo')"
             @click="() => patternStore.redo()"
           />
