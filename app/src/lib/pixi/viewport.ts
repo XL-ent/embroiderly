@@ -10,6 +10,11 @@ import { getMouseButtons, mod1, mod2, mod3 } from "./utils/index.ts";
 const WHEEL_ZOOM_FACTOR = 0.1;
 const LONG_PRESS_MS = 500;
 
+// The bits of the mouse buttons in `MouseEvent.buttons`.
+const LEFT_BUTTON = 1;
+const RIGHT_BUTTON = 2;
+const MIDDLE_BUTTON = 4;
+
 interface PinchState {
   lastDistance: number;
   lastMidpoint: Point;
@@ -36,8 +41,9 @@ interface TouchState {
  *
  * - Left drag -> main action (e.g., draw).
  * - Alt + left drag -> anti-action (e.g., erase).
- * - Right drag -> pan.
- * - Ctrl + right click -> anti-action.
+ * - Right drag -> anti-action (erase), followed by a release.
+ * - Space + left drag, or middle drag -> pan.
+ * - Ctrl + right click -> the context menu.
  * - Wheel -> zoom (or scroll, depending on the `wheelAction`); `Alt` key swaps the two.
  *
  * ### Touch
@@ -62,7 +68,16 @@ export class PatternViewport extends Container {
   patternHeight = this.screenHeight;
 
   private startPoint?: Point;
-  private isDragging = false;
+
+  /** Whether the `Space` key is held, so a left drag pans the canvas instead of drawing. */
+  private isSpacePressed = false;
+  /**
+   * The mouse gesture in progress: what it does and the `buttons` bit of the mouse button that started it.
+   * Pressing or releasing other buttons in the middle of a gesture doesn't affect it.
+   */
+  private mouseGesture?: { kind: "tool" | "pan"; button: number };
+  /** Whether the pointer is over the canvas. `Space` is intercepted only then, so it keeps working elsewhere. */
+  private isPointerOver = false;
 
   private touch: TouchState = {
     activeTouches: new Map(),
@@ -107,6 +122,17 @@ export class PatternViewport extends Container {
 
     this.handleContextMenu = this.handleContextMenu.bind(this);
     this.domElement.addEventListener("contextmenu", this.handleContextMenu, { capture: true });
+
+    this.handleKeyDown = this.handleKeyDown.bind(this);
+    this.handleKeyUp = this.handleKeyUp.bind(this);
+    this.handleWindowBlur = this.handleWindowBlur.bind(this);
+    this.handlePointerEnter = this.handlePointerEnter.bind(this);
+    this.handlePointerLeave = this.handlePointerLeave.bind(this);
+    window.addEventListener("keydown", this.handleKeyDown);
+    window.addEventListener("keyup", this.handleKeyUp);
+    window.addEventListener("blur", this.handleWindowBlur);
+    this.domElement.addEventListener("pointerenter", this.handlePointerEnter);
+    this.domElement.addEventListener("pointerleave", this.handlePointerLeave);
   }
 
   override destroy(options?: DestroyOptions): void {
@@ -118,6 +144,12 @@ export class PatternViewport extends Container {
 
     this.domElement.removeEventListener("wheel", this.handleWheel, { capture: true });
     this.domElement.removeEventListener("contextmenu", this.handleContextMenu, { capture: true });
+
+    window.removeEventListener("keydown", this.handleKeyDown);
+    window.removeEventListener("keyup", this.handleKeyUp);
+    window.removeEventListener("blur", this.handleWindowBlur);
+    this.domElement.removeEventListener("pointerenter", this.handlePointerEnter);
+    this.domElement.removeEventListener("pointerleave", this.handlePointerLeave);
 
     clearTimeout(this.touch.longPressTimer);
 
@@ -264,42 +296,55 @@ export class PatternViewport extends Container {
   }
 
   private handleMouseDown(e: FederatedPointerEvent) {
-    this.startPoint = this.content.toLocal(e.global);
+    // Another button is pressed in the middle of a gesture: ignore it.
+    // (If the gesture's button is not pressed anymore, its release was lost, so start a new gesture.)
+    if (this.mouseGesture && (e.buttons & this.mouseGesture.button) !== 0) return;
+    this.mouseGesture = undefined;
+    this.startPoint = undefined;
 
     const buttons = getMouseButtons(e);
-    if (buttons.left) {
-      if (mod3(e)) this.emitToolEvent(ToolEvent.ToolAntiAction, e);
-      else this.emitToolEvent(ToolEvent.ToolMainAction, e);
+    if (buttons.middle || (buttons.left && this.isSpacePressed)) {
+      this.mouseGesture = { kind: "pan", button: buttons.middle ? MIDDLE_BUTTON : LEFT_BUTTON };
+      this.updatePanCursor();
+      return;
     }
+
+    // `Ctrl` + right click opens the context menu.
+    if (buttons.right && mod1(e)) return;
+    if (!buttons.left && !buttons.right) return;
+
+    this.mouseGesture = { kind: "tool", button: buttons.left ? LEFT_BUTTON : RIGHT_BUTTON };
+    this.startPoint = this.content.toLocal(e.global);
+    this.emitMouseToolEvent(e);
   }
 
   private handleMouseMove(e: FederatedPointerEvent) {
-    const buttons = getMouseButtons(e);
-    if (buttons.left) {
-      if (this.startPoint === undefined) return;
-      if (mod3(e)) this.emitToolEvent(ToolEvent.ToolAntiAction, e);
-      else this.emitToolEvent(ToolEvent.ToolMainAction, e);
-    } else if (buttons.right) {
-      if (mod1(e)) this.emitToolEvent(ToolEvent.ToolAntiAction, e);
-      else {
-        this.isDragging = true;
-        this.moveBy(e.movement);
-      }
-    }
+    if (this.mouseGesture?.kind === "pan") this.moveBy(e.movement);
+    else if (this.mouseGesture?.kind === "tool") this.emitMouseToolEvent(e);
   }
 
   private handleMouseUp(e: FederatedPointerEvent) {
-    const buttons = getMouseButtons(e);
-    if (buttons.left) this.emitToolEvent(ToolEvent.ToolRelease, e);
-    else if (buttons.right && mod1(e)) this.emitToolEvent(ToolEvent.ToolAntiAction, e);
+    const gesture = this.mouseGesture;
+    if (!gesture) return;
 
-    // Clear the start point and dragging state on the next tick.
-    // It is necessary to do this on the next tick to allow the `handleContextMenu` method to access the correct state,
-    // since the `contextmenu` event is fired at the same time.
-    setTimeout(() => {
-      this.startPoint = undefined;
-      this.isDragging = false;
-    }, 0);
+    // Finish the gesture only when its own button is released.
+    const released = (e.buttons & gesture.button) === 0;
+    if (!released) return;
+
+    if (gesture.kind === "tool") this.emitToolEvent(ToolEvent.ToolRelease, e);
+
+    this.mouseGesture = undefined;
+    this.startPoint = undefined;
+    this.updatePanCursor();
+  }
+
+  /**
+   * Emits the tool event of the current mouse gesture:
+   * the left button draws (or erases with `Alt`), the right button always erases.
+   */
+  private emitMouseToolEvent(e: FederatedPointerEvent) {
+    const erase = this.mouseGesture?.button === RIGHT_BUTTON || mod3(e);
+    this.emitToolEvent(erase ? ToolEvent.ToolAntiAction : ToolEvent.ToolMainAction, e);
   }
 
   private handleTouchDown(e: FederatedPointerEvent) {
@@ -487,10 +532,51 @@ export class PatternViewport extends Container {
   }
 
   private handleContextMenu(e: MouseEvent) {
+    // The right button erases; the context menu opens only with `Ctrl`.
     const buttons = getMouseButtons(e);
-    if (buttons.right && (mod1(e) || this.isDragging)) {
-      e.preventDefault();
-    }
+    if (buttons.right && !mod1(e)) e.preventDefault();
+  }
+
+  private handleKeyDown(e: KeyboardEvent) {
+    if (e.code !== "Space" || isEditableTarget(e.target)) return;
+    // Intercept `Space` only over the canvas, so it still presses focused buttons elsewhere.
+    if (!this.isPointerOver && this.mouseGesture?.kind !== "pan") return;
+
+    // Prevent pressing a focused button or scrolling the page.
+    e.preventDefault();
+    if (this.isSpacePressed) return;
+    this.isSpacePressed = true;
+    this.updatePanCursor();
+  }
+
+  private handleKeyUp(e: KeyboardEvent) {
+    if (e.code !== "Space" || !this.isSpacePressed) return;
+    e.preventDefault();
+    this.isSpacePressed = false;
+    this.updatePanCursor();
+  }
+
+  private handleWindowBlur() {
+    this.isSpacePressed = false;
+    this.updatePanCursor();
+  }
+
+  private handlePointerEnter() {
+    this.isPointerOver = true;
+  }
+
+  private handlePointerLeave() {
+    this.isPointerOver = false;
+  }
+
+  /**
+   * Shows the "grab" cursor while `Space` is held and the "grabbing" cursor while panning.
+   * The cursor itself is set in CSS by the `data-pan` attribute of the canvas element.
+   */
+  private updatePanCursor() {
+    if (this.mouseGesture?.kind === "pan") this.domElement.dataset.pan = "active";
+    else if (this.isSpacePressed) this.domElement.dataset.pan = "ready";
+    else delete this.domElement.dataset.pan;
   }
 
   /**
@@ -501,4 +587,15 @@ export class PatternViewport extends Container {
     const scale = Math.min(Math.max(value, MIN_SCALE), MAX_SCALE);
     this.content.scale.set(scale);
   }
+}
+
+/** Whether the keyboard event target accepts text input, so `Space` types a space there. */
+function isEditableTarget(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
+  if (target instanceof HTMLInputElement) {
+    return !["button", "checkbox", "radio", "range", "color", "file", "submit", "reset", "image"].includes(target.type);
+  }
+  return false;
 }

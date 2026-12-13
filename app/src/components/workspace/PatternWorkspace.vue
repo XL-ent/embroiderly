@@ -9,6 +9,7 @@ import { PatternCanvas } from "~/components/canvas/";
 import type { PatternCanvasProps } from "~/components/canvas/";
 import { useEditor, useFilePicker, useI18n, useToolItems } from "~/composables/";
 import { StitchGraphics } from "~/lib/pixi/";
+import { getMouseButtons } from "~/lib/pixi/utils/";
 import { StitchTool, tools } from "~/lib/tools/";
 import type { PatternEditorTool, PatternEditorToolContext } from "~/lib/tools/";
 import type { ToolEventDetail, TransformEventDetail } from "~/lib/types/";
@@ -159,6 +160,9 @@ watch(
  */
 let isPickingPaletteItem = false;
 
+/** Whether the current pointer gesture erases stitches with the right mouse button. */
+let isErasingWithRightButton = false;
+
 const isShiftPressed = useKeyModifier("Shift", { initial: false });
 /** Whether to show the eyedropper cursor over the canvas. */
 const isEyedropperCursor = computed(() => isShiftPressed.value || editorStateStore.selectedTool === tools.Eyedropper);
@@ -186,12 +190,23 @@ async function handleToolMainAction(detail: ToolEventDetail) {
 
 async function handleToolAntiAction(detail: ToolEventDetail) {
   if (patternStore.pattern.isNil || editorStateStore.paletteMode === PaletteMode.Editing) return;
+  if (detail.event.type === "pointerdown" && getMouseButtons(detail.event).right) {
+    // The right button erases stitches with any selected tool.
+    isErasingWithRightButton = true;
+    isPickingPaletteItem = false;
+  }
+  if (isErasingWithRightButton) return tools.Eraser.main(createPatternEditorToolContext(detail));
   if (isPickingPaletteItem) return;
   await editorStateStore.selectedTool.anti?.(createPatternEditorToolContext(detail));
 }
 
 async function handleToolRelease(detail: ToolEventDetail) {
   if (patternStore.pattern.isNil || editorStateStore.paletteMode === PaletteMode.Editing) return;
+  if (isErasingWithRightButton) {
+    // Close the eraser's transaction even if released outside, so the whole stroke is undone in one step.
+    isErasingWithRightButton = false;
+    return tools.Eraser.release(createPatternEditorToolContext(detail));
+  }
   if (isPickingPaletteItem) {
     isPickingPaletteItem = false;
     return;
@@ -300,7 +315,7 @@ async function loadSymbolFonts(fonts: string[]) {
       ref="patternCanvas"
       v-bind="{ ...$attrs, ...props }"
       :pattern="patternStore.pattern"
-      :class="{ [$style.eyedropper]: isEyedropperCursor }"
+      :class="[$style.canvas, { [$style.eyedropper]: isEyedropperCursor }]"
       @tool-main-action="handleToolMainAction"
       @tool-anti-action="handleToolAntiAction"
       @tool-release="handleToolRelease"
@@ -316,5 +331,13 @@ async function loadSymbolFonts(fonts: string[]) {
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='black' stroke='white' stroke-width='1' paint-order='stroke' d='M19.35 11.72L17.22 13.85L15.81 12.43L8.1 20.14L3.5 22L2 20.5L3.86 15.9L11.57 8.19L10.15 6.78L12.28 4.65zM16.76 3c1.17-1.17 3.07-1.17 4.24 0s1.17 3.07 0 4.24l-1.92 1.92l-4.24-4.24z'/%3E%3C/svg%3E")
       2 22,
     crosshair !important;
+}
+
+/* Panning the canvas: `Space` is held (ready) or the canvas is being dragged (active). The viewport sets `data-pan`. */
+.canvas[data-pan="ready"] {
+  cursor: grab !important;
+}
+.canvas[data-pan="active"] {
+  cursor: grabbing !important;
 }
 </style>

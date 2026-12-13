@@ -14,7 +14,7 @@ Instead, they appear beneath all stitches on the canvas, allowing you to trace o
 
 To add a reference image to your pattern:
 
-1. Right-click anywhere on the canvas.
+1. Hold `Ctrl` and right-click anywhere on the canvas.
 2. Select **Set Reference Image** from the context menu.
 3. Choose an image file from your computer.
 
@@ -28,7 +28,7 @@ The image appears on the canvas, positioned at the top-left corner and scaled to
 
 To remove a reference image:
 
-1. Right-click on the canvas.
+1. Hold `Ctrl` and right-click on the canvas.
 2. Select **Remove Reference Image** from the context menu.
 
 The reference image is removed immediately.

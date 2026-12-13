@@ -57,6 +57,8 @@ watch(
     patternStore.setPattern(pattern);
 
     editorStateStore.$reset();
+    // Select the first color, so the full stitch tool (selected by default) draws on the first left click.
+    if (pattern?.palette.items.length) editorStateStore.selectedPaletteItemIndex = 0;
 
     document.title = pattern ? `${pattern.info.title} | Embroiderly` : "Embroiderly";
     if (__TAURI__) await getCurrentWebviewWindow().setTitle(document.title);
