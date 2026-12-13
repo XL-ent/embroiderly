@@ -16,7 +16,15 @@ export const MAX_SCALE = 100;
  */
 export const STITCH_SCALE_FACTOR = MIN_SCALE / MAX_SCALE;
 
-export const DEFAULT_TEXT_STYLE_OPTIONS: TextStyleOptions = { fill: 0x000000, fontSize: 64 };
+/**
+ * Text style of stitch symbols, in the units of a full stitch at `MAX_SCALE` (100 pixels per cell).
+ * The stroke in the same color as the fill makes thin symbol glyphs bolder, since symbol fonts rarely have a bold face.
+ */
+export const DEFAULT_TEXT_STYLE_OPTIONS: TextStyleOptions = {
+  fill: 0x000000,
+  fontSize: 80,
+  stroke: { color: 0x000000, width: 3, join: "round" },
+};
 
 /**
  * Default options for containers:
