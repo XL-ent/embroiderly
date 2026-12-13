@@ -1,4 +1,4 @@
-import { Container, Graphics, GraphicsContext, Texture } from "pixi.js";
+import { Container, Graphics, GraphicsContext, Rectangle, Texture } from "pixi.js";
 import type { Renderer, StrokeStyle, TextureSourceOptions } from "pixi.js";
 
 import { Bead, FullStitchKind, NodeStitchKind, PartStitchKind, DisplayMode } from "~/lib/pattern/";
@@ -11,6 +11,15 @@ const TEXTURE_SOURCE_OPTIONS: Partial<TextureSourceOptions> = {
 };
 
 const STITCH_OUTLINE: StrokeStyle = { width: 2, alignment: 0.5, color: 0x000000 };
+
+/**
+ * The outline of a thread in a cross stitch.
+ * It is semi-transparent, so after tinting it becomes a darker shade of the thread color.
+ */
+const THREAD_OUTLINE: StrokeStyle = { width: 3, alignment: 0.5, color: 0x000000, alpha: 0.45 };
+
+/** The width of a thread in a cross stitch, relative to the cell size. */
+const THREAD_WIDTH = 0.34;
 
 const PIXELS_IN_MM = 96 / 25.4; // DPI / inches
 
@@ -49,15 +58,15 @@ export class TextureManager {
   }
 
   #createFullStitchTexture(mode: DisplayMode, kind: FullStitchKind) {
-    let figure;
     if (mode === DisplayMode.Stitches) {
-      if (kind === FullStitchKind.Full) figure = createFullStitchShapeFigure();
-      else figure = createPetiteStitchShapeFigure();
-    } else {
-      // In the solid and mixed mode, full stitches are rendered as solid figures.
-      if (kind === FullStitchKind.Full) figure = createFullStitchSolidFigure();
-      else figure = createPetiteStitchSolidFigure();
+      // In the stitches mode, full stitches look like real crosses: two threads laid corner to corner.
+      // The texture is clipped to the cell, so neighbouring crosses join into a continuous lattice.
+      const size = kind === FullStitchKind.Full ? 100 : 50;
+      return this.#createTexture(createCrossStitchFigure(size, this.#outlineStitches), new Rectangle(0, 0, size, size));
     }
+
+    // In the solid and mixed mode, full stitches are rendered as solid figures.
+    const figure = kind === FullStitchKind.Full ? createFullStitchSolidFigure() : createPetiteStitchSolidFigure();
 
     if (this.#outlineStitches) figure.stroke(STITCH_OUTLINE);
 
@@ -106,9 +115,10 @@ export class TextureManager {
     return texture;
   }
 
-  #createTexture(container: Container) {
+  #createTexture(container: Container, frame?: Rectangle) {
     const texture = this.#renderer.generateTexture({
       target: container,
+      frame,
       textureSourceOptions: TEXTURE_SOURCE_OPTIONS,
     });
 
@@ -128,53 +138,65 @@ export class TextureManager {
 function createFullStitchSolidFigure() {
   return new Graphics().rect(0, 0, 100, 100).fill(0xffffff);
 }
-function createFullStitchShapeFigure() {
-  return new Graphics()
+/**
+ * Draws a cross stitch as two threads laid corner to corner: the bottom one goes `/`, the top one goes `\`.
+ * Only the long sides of the threads are outlined, so the outline of the top thread shades the crossing.
+ *
+ * @param size - The size of the cell in pixels.
+ * @param outline - Whether to outline the threads.
+ */
+function createCrossStitchFigure(size: number, outline: boolean) {
+  // A thread is a strip along the diagonal, clipped by the cell.
+  // A point is inside the strip if its distance to the diagonal is at most half of the thread width,
+  // so the strip cuts the cell edges at `offset` from the corners.
+  const offset = (size * THREAD_WIDTH) / Math.SQRT2;
+  const figure = new Graphics();
+
+  // The bottom thread: from the bottom-left corner to the top-right one.
+  figure
     .poly([
-      { x: 0, y: 0 },
-      { x: 30, y: 0 },
-      { x: 50, y: 20 },
-      { x: 70, y: 0 },
-      { x: 100, y: 0 },
-      { x: 100, y: 30 },
-      { x: 80, y: 50 },
-      { x: 100, y: 70 },
-      { x: 100, y: 100 },
-      { x: 70, y: 100 },
-      { x: 50, y: 80 },
-      { x: 30, y: 100 },
-      { x: 0, y: 100 },
-      { x: 0, y: 70 },
-      { x: 20, y: 50 },
-      { x: 0, y: 30 },
+      { x: 0, y: size },
+      { x: 0, y: size - offset },
+      { x: size - offset, y: 0 },
+      { x: size, y: 0 },
+      { x: size, y: offset },
+      { x: offset, y: size },
     ])
     .fill(0xffffff);
+  if (outline) {
+    figure
+      .moveTo(0, size - offset)
+      .lineTo(size - offset, 0)
+      .moveTo(size, offset)
+      .lineTo(offset, size)
+      .stroke(THREAD_OUTLINE);
+  }
+
+  // The top thread: from the top-left corner to the bottom-right one.
+  figure
+    .poly([
+      { x: 0, y: 0 },
+      { x: offset, y: 0 },
+      { x: size, y: size - offset },
+      { x: size, y: size },
+      { x: size - offset, y: size },
+      { x: 0, y: offset },
+    ])
+    .fill(0xffffff);
+  if (outline) {
+    figure
+      .moveTo(offset, 0)
+      .lineTo(size, size - offset)
+      .moveTo(size - offset, size)
+      .lineTo(0, offset)
+      .stroke(THREAD_OUTLINE);
+  }
+
+  return figure;
 }
 
 function createPetiteStitchSolidFigure() {
   return new Graphics().rect(0, 0, 50, 50).fill(0xffffff);
-}
-function createPetiteStitchShapeFigure() {
-  return new Graphics()
-    .poly([
-      { x: 0, y: 0 },
-      { x: 15, y: 0 },
-      { x: 25, y: 10 },
-      { x: 35, y: 0 },
-      { x: 50, y: 0 },
-      { x: 50, y: 15 },
-      { x: 40, y: 25 },
-      { x: 50, y: 35 },
-      { x: 50, y: 50 },
-      { x: 35, y: 50 },
-      { x: 25, y: 40 },
-      { x: 15, y: 50 },
-      { x: 0, y: 50 },
-      { x: 0, y: 35 },
-      { x: 10, y: 25 },
-      { x: 0, y: 15 },
-    ])
-    .fill(0xffffff);
 }
 
 function createHalfStitchSolidFigure() {
