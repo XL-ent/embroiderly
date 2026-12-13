@@ -35,6 +35,9 @@ export const useEditorStateStore = defineStore(
     /** Whether to fade stitches of all colors except the selected one. */
     const highlightSelectedColor = ref(false);
 
+    /** Whether to show fabric-colored gaps between stitches, on top of any display mode. */
+    const showGaps = ref(false);
+
     const canvasZoom = ref<ZoomState>(1);
 
     function $reset() {
@@ -57,6 +60,7 @@ export const useEditorStateStore = defineStore(
       selectedLayerIndex,
       paletteMode,
       highlightSelectedColor,
+      showGaps,
       canvasZoom,
       $reset,
     };
@@ -65,6 +69,7 @@ export const useEditorStateStore = defineStore(
     persist: {
       pick: [
         "highlightSelectedColor",
+        "showGaps",
         "palettePanelCollapsed",
         "palettePanelSize",
         "canvasPanelCollapsed",

@@ -23,6 +23,8 @@ export interface PatternCanvasProps {
   patternOptions?: PatternOptions;
   /** The palette item to highlight by fading stitches of all other colors. */
   highlightedPaletteItem?: number;
+  /** Whether to show fabric-colored gaps between stitches. */
+  showGaps?: boolean;
 }
 
 export interface PatternCanvasEmits {
@@ -49,6 +51,7 @@ function updatePatternView(pattern: Pattern) {
   const patternView = patternApplication.setView(pattern);
   if (props.patternOptions?.layerLayout) patternView.layerLayout = props.patternOptions.layerLayout;
   patternView.setHighlightedPaletteItem(props.highlightedPaletteItem);
+  patternView.setShowGaps(props.showGaps ?? false);
 
   const { signal } = patternAbortController;
 
@@ -163,6 +166,10 @@ watch(
 watch(
   () => props.highlightedPaletteItem,
   (palindex) => patternApplication.view?.setHighlightedPaletteItem(palindex),
+);
+watch(
+  () => props.showGaps,
+  (value) => patternApplication.view?.setShowGaps(value ?? false),
 );
 
 useEventListener<CustomEvent<ToolEventDetail>>(patternApplication, ToolEvent.ToolMainAction, (e) => {

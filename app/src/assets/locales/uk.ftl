@@ -301,6 +301,7 @@ canvas-panel-expand = Розгорнути панель полотна
 canvas-view-mix = Змішаний вигляд
 canvas-view-solid = Суцільний вигляд
 canvas-view-stitches = Вигляд стібків
+canvas-view-gaps = Проміжки між стібками
 
 canvas-symbols = Символи
 canvas-grid = Сітка

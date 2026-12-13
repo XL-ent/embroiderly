@@ -301,6 +301,7 @@ canvas-panel-expand = Expand canvas panel
 canvas-view-mix = Mixed view
 canvas-view-solid = Solid view
 canvas-view-stitches = Stitches view
+canvas-view-gaps = Gaps between stitches
 
 canvas-symbols = Symbols
 canvas-grid = Grid

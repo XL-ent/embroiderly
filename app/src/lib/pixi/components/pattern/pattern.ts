@@ -29,6 +29,7 @@ import { STITCH_SCALE_FACTOR } from "../../constants.ts";
 import { TextureManager } from "../../texture-manager.ts";
 
 import { FabricView } from "./fabric.ts";
+import { GapsView } from "./gaps.ts";
 import { GridView } from "./grid.ts";
 import { ReferenceImageView } from "./image.ts";
 import { Rulers } from "./rulers.ts";
@@ -112,6 +113,7 @@ export class PatternView extends Container {
 
   #fabric = new FabricView();
   #grid = new GridView();
+  #gaps = new GapsView();
   #rulers = new Rulers();
 
   #layerLayout: LayerLayout = LayerLayout.ByLayerOrder;
@@ -178,6 +180,7 @@ export class PatternView extends Container {
   setFabric(fabric: Fabric) {
     const { width, height } = fabric;
     this.#fabric.setFabric(fabric);
+    this.#gaps.setGaps(width, height, fabric.color);
 
     // Set the container bounds.
     this.boundsArea = new Rectangle(0, 0, width, height);
@@ -431,6 +434,12 @@ export class PatternView extends Container {
     this.#grid.renderable = value;
   }
 
+  /** Shows fabric-colored gaps between stitches, on top of any display mode. */
+  setShowGaps(value: boolean) {
+    this.#gaps.visible = value;
+    this.#gaps.renderable = value;
+  }
+
   setShowRulers(value: boolean) {
     this.#rulers.visible = value;
     this.#rulers.renderable = value;
@@ -500,6 +509,7 @@ export class PatternView extends Container {
       this.#referenceImage,
       ...stitchTypesBeforeGrid,
       this.#grid,
+      this.#gaps,
       ...stitchTypesAfterGrid,
       this.#stitchesHint,
       this.#rulers,

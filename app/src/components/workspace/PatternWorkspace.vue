@@ -318,6 +318,7 @@ async function loadSymbolFonts(fonts: string[]) {
       :highlighted-palette-item="
         editorStateStore.highlightSelectedColor ? editorStateStore.selectedPaletteItemIndex : undefined
       "
+      :show-gaps="editorStateStore.showGaps"
       :class="[$style.canvas, { [$style.eyedropper]: isEyedropperCursor }]"
       @tool-main-action="handleToolMainAction"
       @tool-anti-action="handleToolAntiAction"

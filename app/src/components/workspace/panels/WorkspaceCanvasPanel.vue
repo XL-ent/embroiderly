@@ -68,6 +68,11 @@ const displayModeOptions = computed<ToolToggleItem[]>(() => [
   },
 ]);
 
+const showGaps = computed({
+  get: () => (disabled.value ? undefined : editorStateStore.showGaps),
+  set: (value: boolean) => (editorStateStore.showGaps = value),
+});
+
 const showSymbols = computed({
   get: () => (disabled.value ? undefined : patternStore.pattern.showSymbols),
   set: patternStore.showSymbols,
@@ -110,6 +115,19 @@ watch(collapsed, (value) => {
         :delay-duration="200"
         :tooltip-options="{ side: 'left' }"
         orientation="vertical"
+      />
+
+      <Separator />
+
+      <ToolToggle
+        v-model="showGaps"
+        shortcut="Shift+V-G"
+        icon="stitch-gaps"
+        :tooltip="collapsed ? $t('canvas-view-gaps') : undefined"
+        :label="collapsed ? undefined : $t('canvas-view-gaps')"
+        :disabled="disabled"
+        :delay-duration="200"
+        :tooltip-options="{ side: 'left' }"
       />
 
       <Separator />

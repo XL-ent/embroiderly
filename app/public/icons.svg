@@ -695,6 +695,9 @@
     <symbol id="stitch-square" viewBox="0 0 24 24">
       <path fill="currentColor" d="M2 2h20v20H2z" />
     </symbol>
+    <symbol id="stitch-gaps" viewBox="0 0 24 24">
+      <path fill="currentColor" d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z" />
+    </symbol>
   </defs>
 
   <!-- Window controls -->
