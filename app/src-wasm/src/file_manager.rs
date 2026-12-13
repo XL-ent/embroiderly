@@ -247,11 +247,18 @@ impl FileManager {
       }
     }
 
-    for ext in ["ttf", "otf"] {
-      if let Some(file_handle) = self
-        .fonts_dir
-        .try_get_file_handle(&format!("{name}.{ext}"), Default::default())
-        .await?
+    // Fonts imported before the extension was normalized may be stored as `Name.TTF`,
+    // and OPFS file names are case-sensitive, so match the extension case-insensitively.
+    for key in self.fonts_dir.keys().await? {
+      let path = std::path::Path::new(&key);
+      let stem_matches = path.file_stem().and_then(|s| s.to_str()) == Some(name);
+      let ext_matches = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("ttf") || ext.eq_ignore_ascii_case("otf"));
+      if stem_matches
+        && ext_matches
+        && let Some(file_handle) = self.fonts_dir.try_get_file_handle(&key, Default::default()).await?
         && let Ok(bytes) = file_handle.read().await
       {
         return Ok(bytes);
@@ -393,7 +400,8 @@ async fn process_and_save_font(file_name: &str, data: &[u8], dir: &opfs::Directo
   let extension = path
     .extension()
     .and_then(|s| s.to_str())
-    .ok_or_else(|| anyhow::anyhow!("Invalid font file extension"))?;
+    .ok_or_else(|| anyhow::anyhow!("Invalid font file extension"))?
+    .to_ascii_lowercase();
   let font_file_name = format!("{font_family}.{extension}");
 
   if dir
