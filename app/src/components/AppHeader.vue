@@ -350,7 +350,7 @@ useShortcuts({
 
 <template>
   <header tabindex="-1" :class="$style.header">
-    <div data-tauri-drag-region :class="$style.bar">
+    <div data-tauri-drag-region="deep" :class="$style.bar">
       <div :class="$style.menu">
         <Menubar v-if="isLargeScreen" :menus="appMenu.desktopMenubarMenus" />
         <DropdownMenu v-else :items="appMenu.mobileDropdownMenuItems">
@@ -463,7 +463,10 @@ useShortcuts({
     border-top-right-radius: var(--radius-lg);
   }
 
+  /* The tab list is focusable, so the window drag script ignores it.
+     Shrink it to the width of its tabs so the empty space after them stays a drag region. */
   [data-slot="list"] {
+    width: fit-content;
     padding: 0;
     border-radius: 0;
 
