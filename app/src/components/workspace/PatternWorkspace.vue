@@ -315,6 +315,9 @@ async function loadSymbolFonts(fonts: string[]) {
       ref="patternCanvas"
       v-bind="{ ...$attrs, ...props }"
       :pattern="patternStore.pattern"
+      :highlighted-palette-item="
+        editorStateStore.highlightSelectedColor ? editorStateStore.selectedPaletteItemIndex : undefined
+      "
       :class="[$style.canvas, { [$style.eyedropper]: isEyedropperCursor }]"
       @tool-main-action="handleToolMainAction"
       @tool-anti-action="handleToolAntiAction"

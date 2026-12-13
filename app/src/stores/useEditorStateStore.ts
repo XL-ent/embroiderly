@@ -32,6 +32,9 @@ export const useEditorStateStore = defineStore(
 
     const paletteMode = ref(PaletteMode.Regular);
 
+    /** Whether to fade stitches of all colors except the selected one. */
+    const highlightSelectedColor = ref(false);
+
     const canvasZoom = ref<ZoomState>(1);
 
     function $reset() {
@@ -53,9 +56,20 @@ export const useEditorStateStore = defineStore(
       selectedPaletteItemIndex,
       selectedLayerIndex,
       paletteMode,
+      highlightSelectedColor,
       canvasZoom,
       $reset,
     };
   },
-  { persist: { pick: ["palettePanelCollapsed", "palettePanelSize", "canvasPanelCollapsed", "canvasPanelSize"] } },
+  {
+    persist: {
+      pick: [
+        "highlightSelectedColor",
+        "palettePanelCollapsed",
+        "palettePanelSize",
+        "canvasPanelCollapsed",
+        "canvasPanelSize",
+      ],
+    },
+  },
 );

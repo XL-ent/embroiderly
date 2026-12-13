@@ -410,6 +410,22 @@ fabric-colors-discard-confirm =
   .title = Discard Changes
   .description = You have unsaved changes to the fabric colors. Do you want to discard them?
 
+## Floss usage.
+
+floss-usage = Floss Usage
+floss-usage-type = Type
+floss-usage-number = Number
+floss-usage-full = Full
+floss-usage-half = Half
+floss-usage-quarter = Quarter
+floss-usage-petite = Petite
+floss-usage-back = Back (cm)
+floss-usage-straight = Straight (cm)
+floss-usage-french-knots = French knots
+floss-usage-beads = Beads
+floss-usage-description = Description
+floss-usage-total = Total
+
 ## Grid properties.
 
 grid-properties = Grid Properties
@@ -442,6 +458,8 @@ palette-size = Palette: { $size ->
 palette-empty = The palette is empty
 
 palette-edit = Edit Palette
+palette-highlight-selected-color = Highlight Selected Color
+palette-floss-usage = Floss Usage…
 palette-save = Save Palette
 palette-panel-menu = Palette menu
 

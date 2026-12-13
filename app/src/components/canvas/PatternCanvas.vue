@@ -21,6 +21,8 @@ export interface PatternCanvasProps {
   viewportOptions?: ViewportOptions;
   textureManagerOptions?: TextureManagerOptions;
   patternOptions?: PatternOptions;
+  /** The palette item to highlight by fading stitches of all other colors. */
+  highlightedPaletteItem?: number;
 }
 
 export interface PatternCanvasEmits {
@@ -46,6 +48,7 @@ function updatePatternView(pattern: Pattern) {
 
   const patternView = patternApplication.setView(pattern);
   if (props.patternOptions?.layerLayout) patternView.layerLayout = props.patternOptions.layerLayout;
+  patternView.setHighlightedPaletteItem(props.highlightedPaletteItem);
 
   const { signal } = patternAbortController;
 
@@ -155,6 +158,11 @@ watch(
     if (!patternApplication.view) return;
     if (layerLayout) patternApplication.view.layerLayout = layerLayout;
   },
+);
+
+watch(
+  () => props.highlightedPaletteItem,
+  (palindex) => patternApplication.view?.setHighlightedPaletteItem(palindex),
 );
 
 useEventListener<CustomEvent<ToolEventDetail>>(patternApplication, ToolEvent.ToolMainAction, (e) => {

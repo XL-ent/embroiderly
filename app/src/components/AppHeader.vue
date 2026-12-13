@@ -219,6 +219,14 @@ const appMenu = computed(() => {
         },
       },
     ],
+    [
+      {
+        label: fluent.$t("floss-usage"),
+        onSelect() {
+          modals.flossUsageModal.open({ pattern: patternStore.pattern });
+        },
+      },
+    ],
   ];
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

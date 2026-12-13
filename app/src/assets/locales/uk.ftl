@@ -410,6 +410,22 @@ fabric-colors-discard-confirm =
   .title = Відхилити зміни
   .description = У вас є незбережені зміни до кольорів тканини. Чи хочете ви скасувати їх?
 
+## Floss usage.
+
+floss-usage = Витрата ниток
+floss-usage-type = Тип
+floss-usage-number = Номер
+floss-usage-full = Повні
+floss-usage-half = Половинки
+floss-usage-quarter = Чвертки
+floss-usage-petite = Петіт
+floss-usage-back = Бекстіч (см)
+floss-usage-straight = Прямі (см)
+floss-usage-french-knots = Фр. вузлики
+floss-usage-beads = Бісер
+floss-usage-description = Опис
+floss-usage-total = Разом
+
 ## Grid properties.
 
 grid-properties = Параметри сітки
@@ -443,6 +459,8 @@ palette-size = Палітра: { $size ->
 palette-empty = Палітра порожня
 
 palette-edit = Редагувати палітру
+palette-highlight-selected-color = Підсвітити вибраний колір
+palette-floss-usage = Витрата ниток…
 palette-save = Зберегти палітру
 palette-panel-menu = Меню палітри
 

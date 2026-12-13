@@ -14,7 +14,7 @@ import { computed, reactive, ref, useTemplateRef, watch } from "vue";
 
 import { PaletteCatalog, PaletteDisplaySettings, PaletteList, PaletteListItem } from "~/components/palette/";
 import { StitchSymbols } from "~/components/symbols/";
-import { useI18n } from "~/composables/";
+import { useEditorModals, useI18n } from "~/composables/";
 import { PaletteItem, PaletteSettings, SortPaletteBy, Symbol } from "~/lib/pattern/";
 import type { BrandPaletteItem } from "~/lib/pattern/";
 import { PaletteMode, useEditorStateStore, usePatternStore } from "~/stores/";
@@ -35,6 +35,7 @@ const patternStore = usePatternStore();
 
 const { fluent } = useI18n();
 const toast = useToast();
+const modals = useEditorModals();
 
 const panel = useTemplateRef("panel");
 
@@ -77,6 +78,22 @@ const paletteContextMenuOptions = computed<ContextMenuItem[][]>(() => {
         label: fluent.$t("palette-edit"),
         onSelect() {
           editorStateStore.paletteMode = PaletteMode.Editing;
+        },
+      },
+    ],
+    [
+      {
+        label: fluent.$t("palette-highlight-selected-color"),
+        type: "checkbox",
+        checked: editorStateStore.highlightSelectedColor,
+        onSelect() {
+          editorStateStore.highlightSelectedColor = !editorStateStore.highlightSelectedColor;
+        },
+      },
+      {
+        label: fluent.$t("palette-floss-usage"),
+        onSelect() {
+          modals.flossUsageModal.open({ pattern: patternStore.pattern });
         },
       },
     ],

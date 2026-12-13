@@ -10,6 +10,7 @@ const PdfExportModal = defineAsyncComponent(() => import("~/pdf-export/component
 const PatternInfoModal = defineAsyncComponent(() => import("~/components/pattern-info/PatternInfoModal.vue"));
 const FabricModal = defineAsyncComponent(() => import("~/fabric/components/FabricModal.vue"));
 const FabricColorsModal = defineAsyncComponent(() => import("~/fabric/components/FabricColorsModal.vue"));
+const FlossUsageModal = defineAsyncComponent(() => import("~/components/floss-usage/FlossUsageModal.vue"));
 const GridModal = defineAsyncComponent(() => import("~/components/grid/GridModal.vue"));
 
 export const useEditorModals = createSharedComposable(() => {
@@ -23,5 +24,6 @@ export const useEditorModals = createSharedComposable(() => {
     fabricModal: overlay.create(FabricModal),
     fabricColorsModal: overlay.create(FabricColorsModal),
     gridModal: overlay.create(GridModal),
+    flossUsageModal: overlay.create(FlossUsageModal),
   };
 });
