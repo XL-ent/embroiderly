@@ -683,7 +683,7 @@ pdf-export-output-paper-us-letter = US Letter
 pdf-export-output-paper-fit = По розміру схеми (одна сторінка)
 pdf-export-output-fit-to-page = Вписати схему в сторінку
 pdf-export-output-scale = Масштаб, %
-pdf-export-output-scale-description = 100% = 2,54 мм на клітинку (10 клітинок на дюйм).
+pdf-export-output-scale-description = 100% = реальний розмір вишивки за каунтом тканини (напр., 1,81 мм на клітинку для 14 каунта).
 pdf-export-output-margin = Поля сторінки, мм
 pdf-export-output-overlap = Перекриття між сторінками, клітинок
 pdf-export-output-color-chart = Кольорова схема

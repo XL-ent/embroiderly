@@ -20,4 +20,4 @@ The output settings edited in the export dialog (paper size, scale, page margins
 The default template reads it with `json("export-settings.json")`, so custom templates can use the same values.
 The app always provides this file, falling back to the defaults when the pattern has no saved settings.
 
-Scale is measured in percent, where 100% means 0.1in per cell (10 cells per inch).
+Scale is measured in percent, where 100% is the real size of the stitched pattern for the fabric count (1in / count per cell).

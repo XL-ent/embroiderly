@@ -356,17 +356,34 @@
   (frame, w, h)
 }
 
-// Number of cells reserved around a frame for the grid line numbers (both sides together).
-#let frame-margin-cells = 5
+// The margins (in cells, both sides together) that a frame reserves around the pattern for the grid numbers.
+// Must be called within a context, since it measures text.
+#let frame-margin-cells(fabric, show-grid-line-numbers: true) = {
+  if not show-grid-line-numbers { return (x: 2, y: 2) }
+  let size = measure(grid-label(calc.max(fabric.width, fabric.height)))
+  (
+    x: 2 * calc.max(1, (size.width + grid-label-gap + grid-label-pad) / cell),
+    y: 2 * calc.max(1, (size.height + grid-label-gap) / cell),
+  )
+}
 
-// Computes how many cells fit into an area of the given size when every cell is `cell-size` long.
+// Computes how many cells fit into an area of the given size when every cell is `cell-size` long,
+// taking into account the margins reserved for the grid numbers.
 // Returns `(columns, rows)` suitable for the `frame-size` parameter of `render-frames`.
-#let frame-size-for(width, height, cell-size, preserved-overlap: 3) = {
+// Must be called within a context.
+#let frame-size-for(fabric, width, height, cell-size, preserved-overlap: 3) = {
+  let margins = frame-margin-cells(fabric)
   let min-cells = preserved-overlap + 1
   (
-    calc.max(min-cells, calc.floor(width / cell-size) - frame-margin-cells),
-    calc.max(min-cells, calc.floor(height / cell-size) - frame-margin-cells),
+    calc.max(min-cells, calc.floor(width / cell-size - margins.x)),
+    calc.max(min-cells, calc.floor(height / cell-size - margins.y)),
   )
+}
+
+// Computes the cell size at which `columns` cells (plus the grid number margins) fill the given width.
+// Must be called within a context.
+#let cell-size-for(fabric, width, columns) = {
+  width / (columns + frame-margin-cells(fabric).x)
 }
 
 // Paginates the pattern and returns one content block per frame.
