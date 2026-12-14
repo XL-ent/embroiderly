@@ -182,8 +182,10 @@ There are three ways to remove stitches:
 2. **Alt + Left-Click.**
    Hold `Alt` and left-click to erase stitches as you draw.
    This works with any stitch tool selected.
-3. **Ctrl + Right-Click.**
-   Hold `Ctrl` and right-click to erase stitches.
+3. **Right-Click.**
+   Right-click or drag with the right mouse button to erase stitches with any tool selected.
+   The whole stroke is undone in one step.
+   To open the canvas context menu, hold `Ctrl` and right-click.
 
 ### Position Locking
 
@@ -200,10 +202,10 @@ You can pan and zoom while working without interrupting your creative flow.
 
 ### Panning
 
-To move around the canvas, hold the right mouse button and drag the canvas in any direction.
+To move around the canvas, hold `Space` and drag the canvas with the left mouse button, or drag it with the middle mouse button (the wheel).
 This works regardless of which stitch tool is selected.
 
-Your drawing tool remains active, so you can immediately resume working when you release the right mouse button.
+Your drawing tool remains active, so you can immediately resume working when you release `Space`.
 
 ### Zooming
 
