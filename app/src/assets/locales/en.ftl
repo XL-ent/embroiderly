@@ -680,6 +680,7 @@ pdf-export-output-paper-fit = Fit to pattern (one page)
 pdf-export-output-fit-to-page = Fit chart pages to the paper
 pdf-export-output-scale = Scale, %
 pdf-export-output-scale-description = 100% = 2.54 mm per cell (10 cells per inch).
+pdf-export-output-margin = Page margins, mm
 pdf-export-output-overlap = Overlap between pages, cells
 pdf-export-output-color-chart = Color chart
 pdf-export-output-mono-chart = Black and white chart

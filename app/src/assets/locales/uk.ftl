@@ -684,6 +684,7 @@ pdf-export-output-paper-fit = По розміру схеми (одна стор�
 pdf-export-output-fit-to-page = Вписати схему в сторінку
 pdf-export-output-scale = Масштаб, %
 pdf-export-output-scale-description = 100% = 2,54 мм на клітинку (10 клітинок на дюйм).
+pdf-export-output-margin = Поля сторінки, мм
 pdf-export-output-overlap = Перекриття між сторінками, клітинок
 pdf-export-output-color-chart = Кольорова схема
 pdf-export-output-mono-chart = Чорно-біла схема

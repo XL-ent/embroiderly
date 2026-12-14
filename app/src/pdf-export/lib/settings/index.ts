@@ -21,6 +21,8 @@ export interface PdfOutputSettings {
   monoChart: boolean;
   /** How many rows/columns are repeated on adjacent pages. */
   overlap: number;
+  /** Page margins around the content (chart, text), in millimeters. */
+  margin: number;
 }
 
 export const DEFAULT_PDF_OUTPUT_SETTINGS: Readonly<PdfOutputSettings> = Object.freeze({
@@ -30,6 +32,7 @@ export const DEFAULT_PDF_OUTPUT_SETTINGS: Readonly<PdfOutputSettings> = Object.f
   colorChart: true,
   monoChart: true,
   overlap: 3,
+  margin: 25,
 });
 
 const decoder = new TextDecoder();
