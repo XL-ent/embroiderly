@@ -6,8 +6,10 @@ const RULER_LABEL_TEXT_STYLE_OPTIONS = new TextStyle({
   fontSize: 64,
   letterSpacing: 2,
   fill: "white",
-  stroke: { color: "black", width: 8, join: "round" },
 });
+
+/** Rulers always sit on an opaque black strip, so the labels look the same at any zoom. */
+const RULER_BACKGROUND_COLOR = 0x000000;
 
 export class Rulers extends Container {
   #width: number;
@@ -61,6 +63,7 @@ export class Rulers extends Container {
     this.clear();
 
     // Draw horizontal ruler.
+    const horizontalLabels: Text[] = [];
     for (let i = 0; i <= Math.ceil(this.#width / this.#interval); i++) {
       const value = Math.min(i * this.#interval, this.#width);
 
@@ -72,10 +75,15 @@ export class Rulers extends Container {
       });
       label.position.set(value, -label.height);
 
-      this.#stages.horizontal.addChild(label);
+      horizontalLabels.push(label);
     }
+    this.#stages.horizontal.addChild(
+      createBackground(horizontalLabels, "horizontal", this.#width),
+      ...horizontalLabels,
+    );
 
     // Draw vertical ruler.
+    const verticalLabels: Text[] = [];
     for (let i = 0; i <= Math.ceil(this.#height / this.#interval); i++) {
       const value = Math.min(i * this.#interval, this.#height);
 
@@ -87,8 +95,9 @@ export class Rulers extends Container {
       });
       label.position.set(-label.width, value);
 
-      this.#stages.vertical.addChild(label);
+      verticalLabels.push(label);
     }
+    this.#stages.vertical.addChild(createBackground(verticalLabels, "vertical", this.#height), ...verticalLabels);
   }
 
   #adjustHorizontalRuler(bounds: Bounds, zoom = 1) {
@@ -96,22 +105,9 @@ export class Rulers extends Container {
 
     const outOfBounds = bounds.y - rulerHeight < 0;
     if (outOfBounds) {
-      const backgroundAlreadyExists = this.#stages.horizontal.getChildAt(0) instanceof Graphics;
-      if (!backgroundAlreadyExists) {
-        const background = new Graphics()
-          .rect(0, -this.#stages.horizontal.height, this.#width, this.#stages.horizontal.height)
-          // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type
-          .fill({ color: 0x000000, alpha: 0.75 });
-        this.#stages.horizontal.addChildAt(background, 0);
-      }
-
       this.#stages.horizontal.position.y = Math.abs(Math.min(0, bounds.y / zoom));
       this.#stages.horizontal.pivot.y = -this.#stages.horizontal.height;
     } else {
-      if (this.#stages.horizontal.getChildAt(0) instanceof Graphics) {
-        this.#stages.horizontal.removeChildAt(0);
-      }
-
       this.#stages.horizontal.position.y = -0.25;
       this.#stages.horizontal.pivot.y = 0;
     }
@@ -122,22 +118,9 @@ export class Rulers extends Container {
 
     const outOfBounds = bounds.x - rulerWidth < 0;
     if (outOfBounds) {
-      const backgroundAlreadyExists = this.#stages.vertical.getChildAt(0) instanceof Graphics;
-      if (!backgroundAlreadyExists) {
-        const background = new Graphics()
-          .rect(-this.#stages.vertical.width, 0, this.#stages.vertical.width, this.#height)
-          // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type
-          .fill({ color: 0x000000, alpha: 0.75 });
-        this.#stages.vertical.addChildAt(background, 0);
-      }
-
       this.#stages.vertical.position.x = Math.abs(Math.min(0, bounds.x / zoom));
       this.#stages.vertical.pivot.x = -this.#stages.vertical.width;
     } else {
-      if (this.#stages.vertical.getChildAt(0) instanceof Graphics) {
-        this.#stages.vertical.removeChildAt(0);
-      }
-
       this.#stages.vertical.position.x = -0.25;
       this.#stages.vertical.pivot.x = 0;
     }
@@ -147,6 +130,20 @@ export class Rulers extends Container {
     this.#stages.horizontal.removeChildren();
     this.#stages.vertical.removeChildren();
   }
+}
+
+/**
+ * Creates an opaque strip behind the ruler labels.
+ * It covers the whole ruler length plus the labels that stick out past its ends.
+ */
+function createBackground(labels: Text[], direction: "horizontal" | "vertical", length: number): Graphics {
+  const thickness = Math.max(0, ...labels.map((l) => (direction === "horizontal" ? l.height : l.width)));
+  const overhang = Math.max(0, ...labels.map((l) => (direction === "horizontal" ? l.width : l.height))) / 2;
+  const background = new Graphics();
+  if (direction === "horizontal") background.rect(-overhang, -thickness, length + overhang * 2, thickness);
+  else background.rect(-thickness, -overhang, thickness, length + overhang * 2);
+  // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type
+  return background.fill({ color: RULER_BACKGROUND_COLOR });
 }
 
 function calculateRulersScale(zoom?: number): number {

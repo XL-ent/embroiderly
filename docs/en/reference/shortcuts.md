@@ -141,10 +141,8 @@ If you wait longer, the sequence resets and you'll need to start over.
 ## Editing & History
 
 - `Ctrl+Z` - Undo the last action.
-- `Ctrl+Y` - Redo the previously undone action.
-- `Ctrl+Shift+Z` - Undo a single action from the history.
-- `Ctrl+Shift+Y` - Redo a single action from the history.
+- `Ctrl+Shift+Z` (or `Ctrl+Y`) - Redo the previously undone action.
 
 > [!TIP]
-> If you have drawn multiple stitches within a single move, `Ctrl+Z` will undo _all_ those stitches, while `Ctrl+Shift+Z` will undo them _one by one_.
-> The same is applied to `Ctrl+Y` and `Ctrl+Shift+Y`.
+> Full, petite, half and quarter stitches are undone one by one, even if you have drawn them within a single move.
+> A back stitch line drawn within a single move and an eraser stroke are undone as a whole.

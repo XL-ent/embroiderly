@@ -29,6 +29,7 @@ import { STITCH_SCALE_FACTOR } from "../../constants.ts";
 import { TextureManager } from "../../texture-manager.ts";
 
 import { FabricView } from "./fabric.ts";
+import { GapsView } from "./gaps.ts";
 import { GridView } from "./grid.ts";
 import { ReferenceImageView } from "./image.ts";
 import { Rulers } from "./rulers.ts";
@@ -49,6 +50,9 @@ const STITCH_TYPES_BEFORE_GRID = [
   "quarterstitches",
   "symbols",
 ] as const;
+/** The opacity of stitches whose color is not highlighted (see `PatternView.setHighlightedPaletteItem`). */
+const FADED_STITCH_ALPHA = 0.15;
+
 const STITCH_TYPES_AFTER_GRID = ["backstitches", "straightstitches", "frenchknots", "beads"] as const;
 
 interface LayerContainers {
@@ -102,10 +106,14 @@ export class PatternView extends Container {
   #displayMode: DisplayMode | undefined;
   #showSymbols = false;
 
+  /** The palette item whose stitches stay vivid while all other stitches are faded. */
+  #highlightedPalindex: number | undefined;
+
   #referenceImage = new ReferenceImageView();
 
   #fabric = new FabricView();
   #grid = new GridView();
+  #gaps = new GapsView();
   #rulers = new Rulers();
 
   #layerLayout: LayerLayout = LayerLayout.ByLayerOrder;
@@ -172,6 +180,7 @@ export class PatternView extends Container {
   setFabric(fabric: Fabric) {
     const { width, height } = fabric;
     this.#fabric.setFabric(fabric);
+    this.#gaps.setGaps(width, height, fabric.color);
 
     // Set the container bounds.
     this.boundsArea = new Rectangle(0, 0, width, height);
@@ -268,11 +277,43 @@ export class PatternView extends Container {
     }
   }
 
+  /**
+   * Highlights stitches of the given palette item by fading all other stitches.
+   * @param palindex The palette item to highlight, or `undefined` to show all stitches normally.
+   */
+  setHighlightedPaletteItem(palindex: number | undefined) {
+    if (palindex === this.#highlightedPalindex) return;
+    this.#highlightedPalindex = palindex;
+
+    for (const lc of this.#layerContainers.values()) {
+      // Particles have static colors (alpha is a part of them), so the container must be told to re-upload them.
+      for (const container of [lc.fullstitches, lc.petitestitches, lc.halfstitches, lc.quarterstitches]) {
+        for (const child of container.particleChildren) {
+          const particle = child as StitchParticle;
+          particle.alpha = this.#stitchAlpha(particle.stitch.palindex);
+        }
+        container.update();
+      }
+
+      for (const container of [lc.symbols, lc.backstitches, lc.straightstitches, lc.frenchknots, lc.beads]) {
+        for (const child of container.children) {
+          const item = child as StitchGraphics | StitchSymbol;
+          item.alpha = this.#stitchAlpha(item.stitch.palindex);
+        }
+      }
+    }
+  }
+
+  #stitchAlpha(palindex: number) {
+    return this.#highlightedPalindex === undefined || this.#highlightedPalindex === palindex ? 1 : FADED_STITCH_ALPHA;
+  }
+
   private addSymbol(stitch: Stitch, lc: LayerContainers) {
     if (stitch instanceof LineStitch || stitch instanceof NodeStitch) return;
 
     const palitem = this.#palette[stitch.palindex]!;
     const symbol = new StitchSymbol(stitch, palitem.symbol);
+    symbol.alpha = this.#stitchAlpha(stitch.palindex);
 
     lc.symbols.addStitch(symbol);
   }
@@ -289,6 +330,7 @@ export class PatternView extends Container {
       x,
       y,
       tint: this.#palette[palindex]!.color,
+      alpha: this.#stitchAlpha(palindex),
       scaleX: STITCH_SCALE_FACTOR,
       scaleY: STITCH_SCALE_FACTOR,
     });
@@ -310,6 +352,7 @@ export class PatternView extends Container {
       x,
       y,
       tint: this.#palette[palindex]!.color,
+      alpha: this.#stitchAlpha(palindex),
       scaleX: direction === PartStitchDirection.Forward ? STITCH_SCALE_FACTOR : -STITCH_SCALE_FACTOR,
       scaleY: STITCH_SCALE_FACTOR,
       anchorX: direction === PartStitchDirection.Forward ? 0 : 1,
@@ -340,6 +383,7 @@ export class PatternView extends Container {
       // Draw a line with a smaller width to make it look like a fill.
       .stroke({ width: 0.2, color: this.#palette[palindex]!.color, cap: "round" });
     graphics.eventMode = "static";
+    graphics.alpha = this.#stitchAlpha(palindex);
 
     if (stitch.kind === LineStitchKind.Back) lc.backstitches.addStitch(graphics);
     else lc.straightstitches.addStitch(graphics);
@@ -357,6 +401,7 @@ export class PatternView extends Container {
     const graphics = new StitchGraphics(stitch, this.#textureManager.getNodeTexture(kind));
     graphics.eventMode = "static";
     graphics.tint = palitem.color;
+    graphics.alpha = this.#stitchAlpha(palindex);
     graphics.pivot.set(graphics.width / 2, graphics.height / 2);
     graphics.scale.set(STITCH_SCALE_FACTOR);
     graphics.position.set(x, y);
@@ -387,6 +432,12 @@ export class PatternView extends Container {
   setShowGrid(value: boolean) {
     this.#grid.visible = value;
     this.#grid.renderable = value;
+  }
+
+  /** Shows fabric-colored gaps between stitches, on top of any display mode. */
+  setShowGaps(value: boolean) {
+    this.#gaps.visible = value;
+    this.#gaps.renderable = value;
   }
 
   setShowRulers(value: boolean) {
@@ -458,6 +509,7 @@ export class PatternView extends Container {
       this.#referenceImage,
       ...stitchTypesBeforeGrid,
       this.#grid,
+      this.#gaps,
       ...stitchTypesAfterGrid,
       this.#stitchesHint,
       this.#rulers,
