@@ -679,7 +679,7 @@ pdf-export-output-paper-us-letter = US Letter
 pdf-export-output-paper-fit = Fit to pattern (one page)
 pdf-export-output-fit-to-page = Fit chart pages to the paper
 pdf-export-output-scale = Scale, %
-pdf-export-output-scale-description = 100% = 2.54 mm per cell (10 cells per inch).
+pdf-export-output-scale-description = 100% = the real size of the embroidery for the fabric count (e.g. 1.81 mm per cell on 14 count).
 pdf-export-output-margin = Page margins, mm
 pdf-export-output-overlap = Overlap between pages, cells
 pdf-export-output-color-chart = Color chart

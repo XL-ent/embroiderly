@@ -1,4 +1,4 @@
-#import "draw.typ": frame-size-for, render-frames
+#import "draw.typ": cell-size-for, frame-size-for, render-frames
 
 #let pattern = sys.inputs.at("pattern")
 
@@ -9,7 +9,7 @@
 
 #let paper = setting("paper", "a4") // "a4", "us-letter" or "fit" (one page per the whole pattern).
 #let fit-to-page = setting("fitToPage", true) // Scale chart frames to fill the page.
-#let scale-percent = setting("scale", 100) // 100% = 0.1in (10 cells per inch).
+#let scale-percent = setting("scale", 100) // 100% = the real size of the stitched pattern.
 #let show-color-chart = setting("colorChart", true)
 #let show-mono-chart = setting("monoChart", true)
 #let overlap = setting("overlap", 3)
@@ -77,40 +77,50 @@
 )
 
 // Chart frames.
-#let cell-size = 0.1in * scale-percent / 100
+#let caption-gap = 0.4em
+#let frame-caption(i, n) = [Frame #i/#n]
+#let fit-columns = 30 // How many columns a page holds when chart pages are fitted to the paper.
 
 #let chart-frames(color) = {
+  // 100% is the real size of the stitched pattern for the fabric count.
+  let real-cell-size = 1in / pattern.fabric.count
+  let cell-size = real-cell-size * scale-percent / 100
+
   if paper == "fit" {
     // The whole pattern in a single frame at a fixed scale.
-    render-frames(
+    return render-frames(
       pattern,
       color: color,
       frame-size: (pattern.fabric.width, pattern.fabric.height),
       preserved-overlap: 0,
       cell-size: cell-size,
     )
-  } else if fit-to-page {
-    render-frames(pattern, color: color, preserved-overlap: overlap)
-  } else {
-    // Fixed scale: the frame size is computed from the free area of the page.
-    let (width, height) = if paper == "us-letter" { (8.5in, 11in) } else { (210mm, 297mm) }
-    render-frames(
-      pattern,
-      color: color,
-      // Leave room for the "Frame i/n" caption under the frame.
-      frame-size: frame-size-for(
-        width - 2 * page-margin,
-        height - 2 * page-margin - 1.5cm,
-        cell-size,
-        preserved-overlap: overlap,
-      ),
-      preserved-overlap: overlap,
-      cell-size: cell-size,
-    )
   }
+
+  // The free area of the page.
+  let (width, height) = if paper == "us-letter" { (8.5in, 11in) } else { (210mm, 297mm) }
+  let area-width = width - 2 * page-margin
+  // Leave room for the "Frame i/n" caption under a frame. Must be called within a context.
+  let caption-height = measure(figure(box(), numbering: none, caption: frame-caption(99, 99), gap: caption-gap)).height
+  let area-height = height - 2 * page-margin - caption-height
+
+  let cell-size = if fit-to-page {
+    // Cells as large as possible, so that `fit-columns` columns fill the page width.
+    cell-size-for(pattern.fabric, area-width, calc.min(pattern.fabric.width, fit-columns))
+  } else {
+    cell-size
+  }
+
+  render-frames(
+    pattern,
+    color: color,
+    frame-size: frame-size-for(pattern.fabric, area-width, area-height, cell-size, preserved-overlap: overlap),
+    preserved-overlap: overlap,
+    cell-size: cell-size,
+  )
 }
 
-#let render-chart(color) = {
+#let render-chart(color) = context {
   if paper == "fit" {
     // The page grows to the size of the chart.
     set page(width: auto, height: auto)
@@ -122,7 +132,7 @@
     let frames = chart-frames(color)
     for (i, frame) in frames.enumerate(start: 1) {
       pagebreak(weak: true)
-      figure(frame, numbering: none, caption: [Frame #i/#frames.len()])
+      figure(frame, numbering: none, caption: frame-caption(i, frames.len()), gap: caption-gap)
     }
   }
 }

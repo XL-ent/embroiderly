@@ -13,7 +13,7 @@ export interface PdfOutputSettings {
   paper: PdfPaper;
   /** Whether to scale chart frames to fill the page (ignored for the `fit` paper). */
   fitToPage: boolean;
-  /** Chart scale in percent, where 100% is 0.1in (10 cells per inch). */
+  /** Chart scale in percent, where 100% is the real size of the stitched pattern for the fabric count. */
   scale: number;
   /** Whether to include the color chart. */
   colorChart: boolean;
