@@ -14,6 +14,7 @@
 #let show-mono-chart = setting("monoChart", true)
 #let overlap = setting("overlap", 3)
 #let margin-mm = setting("margin", 25) // Page margins around the content, in millimeters.
+#let label-size = setting("labelSize", 8) * 1pt // Size of the grid numbers around the chart; doesn't depend on the scale.
 
 #let text-paper = if paper == "fit" { "a4" } else { paper }
 #let page-margin = margin-mm * 1mm
@@ -57,8 +58,9 @@
 // Palette.
 #table(
   stroke: none,
-  columns: 4,
-  table.header[*Symbol*][*Brand*][*Number*][*Color Name*],
+  columns: 5,
+  align: (center, center, left, left, left),
+  table.header[*Symbol*][*Color*][*Brand*][*Number*][*Color Name*],
   table.hline(),
   ..for palitem in pattern.palette {
     (
@@ -69,6 +71,7 @@
           palitem.symbol.char
         }
       ],
+      box(width: 1.6em, height: 0.9em, fill: palitem.color, stroke: 0.5pt + black, baseline: 0.1em),
       [#palitem.brand],
       [#palitem.number],
       [#palitem.name],
@@ -94,6 +97,7 @@
       frame-size: (pattern.fabric.width, pattern.fabric.height),
       preserved-overlap: 0,
       cell-size: cell-size,
+      label-size: label-size,
     )
   }
 
@@ -106,7 +110,7 @@
 
   let cell-size = if fit-to-page {
     // Cells as large as possible, so that `fit-columns` columns fill the page width.
-    cell-size-for(pattern.fabric, area-width, calc.min(pattern.fabric.width, fit-columns))
+    cell-size-for(pattern.fabric, area-width, calc.min(pattern.fabric.width, fit-columns), label-size: label-size)
   } else {
     cell-size
   }
@@ -114,9 +118,17 @@
   render-frames(
     pattern,
     color: color,
-    frame-size: frame-size-for(pattern.fabric, area-width, area-height, cell-size, preserved-overlap: overlap),
+    frame-size: frame-size-for(
+      pattern.fabric,
+      area-width,
+      area-height,
+      cell-size,
+      preserved-overlap: overlap,
+      label-size: label-size,
+    ),
     preserved-overlap: overlap,
     cell-size: cell-size,
+    label-size: label-size,
   )
 }
 

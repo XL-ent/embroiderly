@@ -23,6 +23,8 @@ export interface PdfOutputSettings {
   overlap: number;
   /** Page margins around the content (chart, text), in millimeters. */
   margin: number;
+  /** Size of the grid numbers around the chart, in points. It doesn't depend on the chart scale. */
+  labelSize: number;
 }
 
 export const DEFAULT_PDF_OUTPUT_SETTINGS: Readonly<PdfOutputSettings> = Object.freeze({
@@ -33,6 +35,7 @@ export const DEFAULT_PDF_OUTPUT_SETTINGS: Readonly<PdfOutputSettings> = Object.f
   monoChart: true,
   overlap: 3,
   margin: 25,
+  labelSize: 8,
 });
 
 const decoder = new TextDecoder();

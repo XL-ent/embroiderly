@@ -16,7 +16,7 @@ The caller must additionally provide the raw bytes of every symbol font referenc
 
 ## Output settings
 
-The output settings edited in the export dialog (paper size, scale, page margins, which charts to include, page overlap) are passed to the template as the `export-settings.json` file.
+The output settings edited in the export dialog (paper size, scale, page margins, grid numbers size, which charts to include, page overlap) are passed to the template as the `export-settings.json` file.
 The default template reads it with `json("export-settings.json")`, so custom templates can use the same values.
 The app always provides this file, falling back to the defaults when the pattern has no saved settings.
 

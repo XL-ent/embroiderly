@@ -67,6 +67,15 @@ function update<K extends keyof PdfOutputSettings>(key: K, value: PdfOutputSetti
       />
     </FormField>
 
+    <FormField :label="$t('pdf-export-output-label-size')">
+      <InputNumber
+        :model-value="settings.labelSize"
+        :min="4"
+        :max="16"
+        @update:model-value="update('labelSize', $event ?? 8)"
+      />
+    </FormField>
+
     <FormField :label="$t('pdf-export-output-overlap')">
       <InputNumber
         :model-value="settings.overlap"
