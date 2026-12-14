@@ -6,6 +6,7 @@ import type { TypstEditorSettings } from "../lib/codemirror/";
 export const enum TypstEditorAsideBlock {
   Assets = "assets",
   Settings = "settings",
+  Output = "output",
 }
 
 export const enum TypstEditorViewMode {

@@ -6,7 +6,8 @@
     ".": {
       "types": "./src/index.ts",
       "import": "./src/index.ts"
-    }
+    },
+    "./template.typ": "./src-wasm/src/typst/pattern.typ"
   },
   "scripts": {
     "wasm:build": "wasm-pack build src-wasm --release --target web --out-dir pkg --no-gitignore",

@@ -13,3 +13,11 @@ The document processing pipeline is served by [Typst](https://typst.app) under t
 No fonts are bundled in the Wasm module.
 The [Fixel](https://fixel.macpaw.com/) variable font used by the document template is fetched by the Web Worker at runtime from the app's static resources (`/fonts/FixelVariable.ttf`).
 The caller must additionally provide the raw bytes of every symbol font referenced by the pattern palette, since those cannot be known ahead of time.
+
+## Output settings
+
+The output settings edited in the export dialog (paper size, scale, which charts to include, page overlap) are passed to the template as the `export-settings.json` file.
+The default template reads it with `json("export-settings.json")`, so custom templates can use the same values.
+The app always provides this file, falling back to the defaults when the pattern has no saved settings.
+
+Scale is measured in percent, where 100% means 0.1in per cell (10 cells per inch).

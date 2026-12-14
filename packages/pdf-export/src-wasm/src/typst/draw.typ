@@ -356,7 +356,23 @@
   (frame, w, h)
 }
 
-// Paginates the pattern and returns one fit-to-page content block per frame.
+// Number of cells reserved around a frame for the grid line numbers (both sides together).
+#let frame-margin-cells = 5
+
+// Computes how many cells fit into an area of the given size when every cell is `cell-size` long.
+// Returns `(columns, rows)` suitable for the `frame-size` parameter of `render-frames`.
+#let frame-size-for(width, height, cell-size, preserved-overlap: 3) = {
+  let min-cells = preserved-overlap + 1
+  (
+    calc.max(min-cells, calc.floor(width / cell-size) - frame-margin-cells),
+    calc.max(min-cells, calc.floor(height / cell-size) - frame-margin-cells),
+  )
+}
+
+// Paginates the pattern and returns one content block per frame.
+//
+// When `cell-size` is `auto`, every frame is scaled to fit the available space (page).
+// Otherwise, every frame is drawn at a fixed scale, so that a single cell is exactly `cell-size` long.
 #let render-frames(
   pattern,
   color: true,
@@ -364,23 +380,40 @@
   preserved-overlap: 3,
   show-grid-line-numbers: true,
   show-centering-marks: true,
+  cell-size: auto,
 ) = {
+  // A frame must be larger than the overlap; otherwise the pagination never advances.
+  let frame-size = (
+    calc.max(preserved-overlap + 1, frame-size.at(0)),
+    calc.max(preserved-overlap + 1, frame-size.at(1)),
+  )
+
   frame-bounds(
     pattern.fabric,
     frame-size: frame-size,
     preserved-overlap: preserved-overlap,
   ).map(bounds => {
-    layout(size => {
-      let (frame, w, h) = draw-frame(
-        pattern,
-        bounds,
-        color: color,
-        preserved-overlap: preserved-overlap,
-        show-grid-line-numbers: show-grid-line-numbers,
-        show-centering-marks: show-centering-marks,
-      )
-      let s = calc.min(size.width / w, size.height / h)
-      scale(s * 100%, reflow: true, frame)
-    })
+    // `draw-frame` measures text, so it needs a known context.
+    let draw() = draw-frame(
+      pattern,
+      bounds,
+      color: color,
+      preserved-overlap: preserved-overlap,
+      show-grid-line-numbers: show-grid-line-numbers,
+      show-centering-marks: show-centering-marks,
+    )
+
+    if cell-size == auto {
+      layout(size => {
+        let (frame, w, h) = draw()
+        let s = calc.min(size.width / w, size.height / h)
+        scale(s * 100%, reflow: true, frame)
+      })
+    } else {
+      context {
+        let (frame, _, _) = draw()
+        scale((cell-size / cell) * 100%, reflow: true, frame)
+      }
+    }
   })
 }
