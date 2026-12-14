@@ -30,15 +30,7 @@ function update<K extends keyof PdfOutputSettings>(key: K, value: PdfOutputSetti
 
 <template>
   <AsideBlock :title="$t('pdf-export-output')">
-    <div v-if="!templateUsesSettings" :class="$style.warning">
-      <p>{{ $t("pdf-export-output-template-outdated") }}</p>
-      <Button
-        variant="outline"
-        size="sm"
-        :label="$t('pdf-export-output-reset-template')"
-        @click="emit('resetTemplate')"
-      />
-    </div>
+    <p v-if="!templateUsesSettings" :class="$style.warning">{{ $t("pdf-export-output-template-outdated") }}</p>
 
     <FormField :label="$t('pdf-export-output-paper')">
       <RadioGroup
@@ -95,15 +87,19 @@ function update<K extends keyof PdfOutputSettings>(key: K, value: PdfOutputSetti
       :label="$t('pdf-export-output-mono-chart')"
       @update:model-value="update('monoChart', $event as boolean)"
     />
+
+    <Button
+      variant="outline"
+      size="sm"
+      :label="$t('pdf-export-output-reset-template')"
+      :title="$t('pdf-export-output-reset-template-hint')"
+      @click="emit('resetTemplate')"
+    />
   </AsideBlock>
 </template>
 
 <style module>
 .warning {
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--spacing) * 2);
-
   max-width: 16rem;
 
   font-size: var(--text-sm);
