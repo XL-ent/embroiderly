@@ -690,6 +690,7 @@ pdf-export-output-color-chart = Кольорова схема
 pdf-export-output-mono-chart = Чорно-біла схема
 pdf-export-output-template-outdated = Поточний шаблон не читає ці налаштування. Скиньте його до стандартного, щоб вони працювали.
 pdf-export-output-reset-template = Скинути шаблон
+pdf-export-output-reset-template-hint = Замінити код шаблону найновішим стандартним (щоб отримати нові можливості експорту).
 pdf-export-output-reset-template-confirmation =
   .title = Скинути шаблон
   .description = Код шаблону буде замінено стандартним. Після збереження ваші зміни буде втрачено. Продовжити?

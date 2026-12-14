@@ -686,6 +686,7 @@ pdf-export-output-color-chart = Color chart
 pdf-export-output-mono-chart = Black and white chart
 pdf-export-output-template-outdated = The current template does not read these settings. Reset it to the default one to use them.
 pdf-export-output-reset-template = Reset template
+pdf-export-output-reset-template-hint = Replace the template code with the latest default one (to get new features of the export).
 pdf-export-output-reset-template-confirmation =
   .title = Reset template
   .description = The template code will be replaced with the default one. Your changes will be lost after saving. Continue?
