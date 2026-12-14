@@ -676,6 +676,23 @@ pdf-export-settings-font-ligatures =
   .description = Перетворювати комбінації знаків на кшталт -> або != у суцільні символи (→ та ≠ відповідно).
 pdf-export-settings-line-wrapping = Перенесення рядків
 
+pdf-export-output = Параметри виводу
+pdf-export-output-paper = Формат паперу
+pdf-export-output-paper-a4 = A4
+pdf-export-output-paper-us-letter = US Letter
+pdf-export-output-paper-fit = По розміру схеми (одна сторінка)
+pdf-export-output-fit-to-page = Вписати схему в сторінку
+pdf-export-output-scale = Масштаб, %
+pdf-export-output-scale-description = 100% = 2,54 мм на клітинку (10 клітинок на дюйм).
+pdf-export-output-overlap = Перекриття між сторінками, клітинок
+pdf-export-output-color-chart = Кольорова схема
+pdf-export-output-mono-chart = Чорно-біла схема
+pdf-export-output-template-outdated = Поточний шаблон не читає ці налаштування. Скиньте його до стандартного, щоб вони працювали.
+pdf-export-output-reset-template = Скинути шаблон
+pdf-export-output-reset-template-confirmation =
+  .title = Скинути шаблон
+  .description = Код шаблону буде замінено стандартним. Після збереження ваші зміни буде втрачено. Продовжити?
+
 pdf-export-unsaved-changes =
   .title = Незбережені зміни
   .description = Шаблон PDF має незбережені зміни. Чи хочете ви зберегти його перед закриттям?

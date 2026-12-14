@@ -30,6 +30,14 @@ fn load_ursasoftware_font() -> PdfAsset {
   }
 }
 
+/// The default template expects the output settings to be provided as a file.
+fn default_output_settings() -> PdfAsset {
+  PdfAsset {
+    file_name: String::from("export-settings.json"),
+    content: b"{}".to_vec(),
+  }
+}
+
 #[test]
 fn adds_files() {
   let mut exporter = PdfExporter::init(load_pattern(), vec![], vec![]);
@@ -94,7 +102,7 @@ fn removes_font() {
 fn exports_pattern() {
   let mut exporter = PdfExporter::init(
     load_pattern(),
-    vec![],
+    vec![default_output_settings()],
     vec![
       load_fixel_normal_font(),
       load_fixel_italic_font(),
@@ -124,7 +132,7 @@ fn exports_pattern() {
 fn previews_pattern() {
   let mut exporter = PdfExporter::init(
     load_pattern(),
-    vec![],
+    vec![default_output_settings()],
     vec![
       load_fixel_normal_font(),
       load_fixel_italic_font(),

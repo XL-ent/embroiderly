@@ -672,6 +672,23 @@ pdf-export-settings-font-ligatures =
   .description = Convert character combinations like -> or != into single visual symbols (→ and ≠ correspondingly).
 pdf-export-settings-line-wrapping = Line wrapping
 
+pdf-export-output = Output
+pdf-export-output-paper = Paper
+pdf-export-output-paper-a4 = A4
+pdf-export-output-paper-us-letter = US Letter
+pdf-export-output-paper-fit = Fit to pattern (one page)
+pdf-export-output-fit-to-page = Fit chart pages to the paper
+pdf-export-output-scale = Scale, %
+pdf-export-output-scale-description = 100% = 2.54 mm per cell (10 cells per inch).
+pdf-export-output-overlap = Overlap between pages, cells
+pdf-export-output-color-chart = Color chart
+pdf-export-output-mono-chart = Black and white chart
+pdf-export-output-template-outdated = The current template does not read these settings. Reset it to the default one to use them.
+pdf-export-output-reset-template = Reset template
+pdf-export-output-reset-template-confirmation =
+  .title = Reset template
+  .description = The template code will be replaced with the default one. Your changes will be lost after saving. Continue?
+
 pdf-export-unsaved-changes =
   .title = Unsaved Changes
   .description = The PDF template has unsaved changes. Do you want to save it before closing?

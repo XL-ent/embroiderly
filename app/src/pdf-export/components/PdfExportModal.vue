@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { PdfExportService } from "@embroiderly/pdf-export";
+import defaultTemplate from "@embroiderly/pdf-export/template.typ?raw";
 import {
   BlockUI,
   Button,
@@ -26,11 +27,20 @@ import { useSettingsStore } from "~/settings/";
 import { usePatternFileStore, usePatternStore } from "~/stores/";
 
 import {
+  PDF_OUTPUT_SETTINGS_FILE_NAME,
+  DEFAULT_PDF_OUTPUT_SETTINGS,
+  createPdfOutputSettingsAsset,
+  readPdfOutputSettings,
+  templateUsesOutputSettings,
+} from "../lib/settings/";
+import type { PdfOutputSettings } from "../lib/settings/";
+import {
   useTypstEditorStateStore,
   TypstEditorViewMode,
   TypstEditorAsideBlock,
 } from "../stores/useTypstEditorStateStore.ts";
 
+import PdfOutputSettingsBlock from "./PdfOutputSettings.vue";
 import TypstAssets from "./TypstAssets.vue";
 import type { TypstAssetType } from "./TypstAssets.vue";
 import TypstEditor from "./TypstEditor.vue";
@@ -147,6 +157,35 @@ async function exportDocument() {
   }
 }
 
+const outputSettings = computed({
+  get: () => readPdfOutputSettings(pdf.value.files),
+  set: (settings: PdfOutputSettings) => void applyOutputSettings(settings),
+});
+const templateUsesSettings = computed(() => templateUsesOutputSettings(pdf.value.template));
+
+/** Stores the output settings as a PDF asset and passes them to the Typst world. */
+async function applyOutputSettings(settings: PdfOutputSettings) {
+  const asset = createPdfOutputSettingsAsset(settings);
+
+  const index = pdf.value.files.findIndex((file) => file.fileName === PDF_OUTPUT_SETTINGS_FILE_NAME);
+  if (index === -1) pdf.value.files.push(asset);
+  else pdf.value.files.splice(index, 1, asset);
+
+  await service.removeFile(PDF_OUTPUT_SETTINGS_FILE_NAME);
+  await service.addFiles(PdfAsset.serialize([asset]));
+  await updatePreviewDebounced();
+}
+const updatePreviewDebounced = useDebounceFn(
+  () => updatePreview({ template: pdf.value.template, page: currentPage.value }),
+  500,
+);
+
+async function resetTemplate() {
+  const accepted = await confirm.open(fluent.$ta("pdf-export-output-reset-template-confirmation")).result;
+  if (!accepted) return;
+  pdf.value.template = defaultTemplate;
+}
+
 const saveInProgress = ref(false);
 const templateSaved = refAutoReset(false, 1000);
 async function saveTemplate() {
@@ -238,6 +277,11 @@ async function removeAsset(type: TypstAssetType, index: number, fileName: string
     case "file": {
       await service.removeFile(fileName);
       pdf.value.files.splice(index, 1);
+
+      // The template always expects the output settings, so fall back to the defaults.
+      if (fileName === PDF_OUTPUT_SETTINGS_FILE_NAME) {
+        await service.addFiles(PdfAsset.serialize([createPdfOutputSettingsAsset({ ...DEFAULT_PDF_OUTPUT_SETTINGS })]));
+      }
       break;
     }
 
@@ -273,6 +317,10 @@ onMounted(async () => {
         .then((content) => new PdfAsset({ fileName: "pattern.oxs", content })),
       ...pdf.value.files,
       ...pdf.value.images,
+      // The template always expects the output settings, so provide the defaults if they have not been saved yet.
+      ...(pdf.value.files.some((file) => file.fileName === PDF_OUTPUT_SETTINGS_FILE_NAME)
+        ? []
+        : [createPdfOutputSettingsAsset({ ...DEFAULT_PDF_OUTPUT_SETTINGS })]),
     ]),
     PdfAsset.serialize([...baseFonts, ...pdf.value.fonts]),
   );
@@ -321,6 +369,14 @@ onUnmounted(() => service.destroy());
         />
 
         <ToolToggle
+          :model-value="typstEditorStateStore.activeAsideBlock === TypstEditorAsideBlock.Output"
+          icon="rulers"
+          :tooltip="$t('pdf-export-output')"
+          :tooltip-options="{ side: 'right' }"
+          @update:model-value="typstEditorStateStore.toggleAsideBlock(TypstEditorAsideBlock.Output)"
+        />
+
+        <ToolToggle
           :model-value="typstEditorStateStore.activeAsideBlock === TypstEditorAsideBlock.Settings"
           icon="settings"
           :tooltip="$t('pdf-export-settings')"
@@ -336,6 +392,14 @@ onUnmounted(() => service.destroy());
         :class="$style.asideBlock"
         @add-assets="addAssets"
         @remove-asset="removeAsset"
+      />
+
+      <PdfOutputSettingsBlock
+        v-if="typstEditorStateStore.activeAsideBlock === TypstEditorAsideBlock.Output"
+        v-model="outputSettings"
+        :template-uses-settings="templateUsesSettings"
+        :class="$style.asideBlock"
+        @reset-template="resetTemplate"
       />
 
       <TypstSettings
