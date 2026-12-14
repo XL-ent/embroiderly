@@ -13,9 +13,10 @@
 #let show-color-chart = setting("colorChart", true)
 #let show-mono-chart = setting("monoChart", true)
 #let overlap = setting("overlap", 3)
+#let margin-mm = setting("margin", 25) // Page margins around the content, in millimeters.
 
 #let text-paper = if paper == "fit" { "a4" } else { paper }
-#let page-margin = 2.5cm
+#let page-margin = margin-mm * 1mm
 
 #set document(
   title: [#pattern.info.title],

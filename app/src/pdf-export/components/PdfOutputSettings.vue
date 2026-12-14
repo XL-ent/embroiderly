@@ -66,6 +66,15 @@ function update<K extends keyof PdfOutputSettings>(key: K, value: PdfOutputSetti
       />
     </FormField>
 
+    <FormField :label="$t('pdf-export-output-margin')">
+      <InputNumber
+        :model-value="settings.margin"
+        :min="5"
+        :max="50"
+        @update:model-value="update('margin', $event ?? 25)"
+      />
+    </FormField>
+
     <FormField :label="$t('pdf-export-output-overlap')">
       <InputNumber
         :model-value="settings.overlap"
