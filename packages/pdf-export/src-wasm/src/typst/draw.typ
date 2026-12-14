@@ -14,9 +14,13 @@
 #let outline = px + rgb("000000")
 
 // Grid line numbers: bold labels placed just outside the pattern area, with a small gap and padding.
-#let grid-label-gap = 0.4 * cell
-#let grid-label-pad = 0.2 * cell
-#let grid-label(n) = text(weight: "semibold", size: 0.8 * cell, str(n))
+// The gap and the padding are proportional to the label size.
+#let default-label-size = 0.8 * cell
+#let grid-label-gap-ratio = 0.5
+#let grid-label-pad-ratio = 0.25
+#let grid-label-gap = grid-label-gap-ratio * default-label-size
+#let grid-label-pad = grid-label-pad-ratio * default-label-size
+#let grid-label(n, size: default-label-size) = text(weight: "semibold", size: size, str(n))
 
 // Draws a palette symbol centered at (cx, cy), if the palette item has one.
 #let draw-symbol(cx, cy, symbol, size) = {
@@ -152,7 +156,8 @@
   }
 }
 
-#let draw-grid(fabric, grid, bounds, overlap, show-numbers, show-marks) = {
+#let draw-grid(fabric, grid, bounds, overlap, show-numbers, show-marks, label-size: default-label-size) = {
+  let label-gap = grid-label-gap-ratio * label-size
   let pw = bounds.width * cell
   let ph = bounds.height * cell
 
@@ -197,7 +202,7 @@
       )))
       if show-numbers {
         // Anchor the number's right-center just left of the line, vertically centered on it.
-        place(right + horizon, dx: -grid-label-gap, dy: y, grid-label(i))
+        place(right + horizon, dx: -label-gap, dy: y, grid-label(i, size: label-size))
       }
     }
   }
@@ -213,7 +218,7 @@
       )))
       if show-numbers {
         // Anchor the number's bottom-center just above the line, horizontally centered on it.
-        place(center + bottom, dx: x, dy: -grid-label-gap, grid-label(i))
+        place(center + bottom, dx: x, dy: -label-gap, grid-label(i, size: label-size))
       }
     }
   }
@@ -275,6 +280,7 @@
   preserved-overlap: 3,
   show-grid-line-numbers: true,
   show-centering-marks: true,
+  label-size: default-label-size,
 ) = {
   let bx = bounds.x
   let by = bounds.y
@@ -326,6 +332,7 @@
       preserved-overlap,
       show-grid-line-numbers,
       show-centering-marks,
+      label-size: label-size,
     )
     draw-line-stitches(pattern.palette, line-stitches)
     draw-node-stitches(pattern.palette, node-stitches)
@@ -337,10 +344,10 @@
   let margin = (x: cell, y: cell)
   if show-grid-line-numbers {
     let max-label = calc.max(bounds.x + bounds.width, bounds.y + bounds.height)
-    let size = measure(grid-label(max-label))
+    let size = measure(grid-label(max-label, size: label-size))
     margin = (
-      x: calc.max(cell, size.width + grid-label-gap + grid-label-pad),
-      y: calc.max(cell, size.height + grid-label-gap),
+      x: calc.max(cell, size.width + (grid-label-gap-ratio + grid-label-pad-ratio) * label-size),
+      y: calc.max(cell, size.height + grid-label-gap-ratio * label-size),
     )
   }
 
@@ -356,7 +363,8 @@
   (frame, w, h)
 }
 
-// The margins (in cells, both sides together) that a frame reserves around the pattern for the grid numbers.
+// The margins (in cells, both sides together) that a frame reserves around the pattern for the grid numbers,
+// when the grid numbers are scaled together with the cells.
 // Must be called within a context, since it measures text.
 #let frame-margin-cells(fabric, show-grid-line-numbers: true) = {
   if not show-grid-line-numbers { return (x: 2, y: 2) }
@@ -367,29 +375,60 @@
   )
 }
 
+// The room (per side, on paper) that grid numbers of a fixed `label-size` need around the pattern,
+// not counting the one cell reserved for the centering marks.
+// Must be called within a context.
+#let label-margins(fabric, label-size) = {
+  let size = measure(grid-label(calc.max(fabric.width, fabric.height), size: label-size))
+  (
+    x: size.width + (grid-label-gap-ratio + grid-label-pad-ratio) * label-size,
+    y: size.height + grid-label-gap-ratio * label-size,
+  )
+}
+
 // Computes how many cells fit into an area of the given size when every cell is `cell-size` long,
 // taking into account the margins reserved for the grid numbers.
+// `label-size` is the size of the grid numbers on paper; `auto` scales them together with the cells.
 // Returns `(columns, rows)` suitable for the `frame-size` parameter of `render-frames`.
 // Must be called within a context.
-#let frame-size-for(fabric, width, height, cell-size, preserved-overlap: 3) = {
-  let margins = frame-margin-cells(fabric)
+#let frame-size-for(fabric, width, height, cell-size, preserved-overlap: 3, label-size: auto) = {
   let min-cells = preserved-overlap + 1
+  if label-size == auto {
+    let margins = frame-margin-cells(fabric)
+    return (
+      calc.max(min-cells, calc.floor(width / cell-size - margins.x)),
+      calc.max(min-cells, calc.floor(height / cell-size - margins.y)),
+    )
+  }
+  let labels = label-margins(fabric, label-size)
+  let mx = calc.max(cell-size, labels.x)
+  let my = calc.max(cell-size, labels.y)
   (
-    calc.max(min-cells, calc.floor(width / cell-size - margins.x)),
-    calc.max(min-cells, calc.floor(height / cell-size - margins.y)),
+    calc.max(min-cells, calc.floor((width - 2 * mx) / cell-size)),
+    calc.max(min-cells, calc.floor((height - 2 * my) / cell-size)),
   )
 }
 
 // Computes the cell size at which `columns` cells (plus the grid number margins) fill the given width.
+// `label-size` is the size of the grid numbers on paper; `auto` scales them together with the cells.
 // Must be called within a context.
-#let cell-size-for(fabric, width, columns) = {
-  width / (columns + frame-margin-cells(fabric).x)
+#let cell-size-for(fabric, width, columns, label-size: auto) = {
+  if label-size == auto {
+    return width / (columns + frame-margin-cells(fabric).x)
+  }
+  let lx = label-margins(fabric, label-size).x
+  // The margin is either one cell (centering marks) or the room for the labels, whichever is larger.
+  let size = width / (columns + 2)
+  if size >= lx { size } else { (width - 2 * lx) / columns }
 }
 
 // Paginates the pattern and returns one content block per frame.
 //
 // When `cell-size` is `auto`, every frame is scaled to fit the available space (page).
 // Otherwise, every frame is drawn at a fixed scale, so that a single cell is exactly `cell-size` long.
+//
+// `label-size` is the size of the grid numbers on paper, which stays the same at any scale.
+// When `auto`, the grid numbers are scaled together with the cells.
 #let render-frames(
   pattern,
   color: true,
@@ -398,6 +437,7 @@
   show-grid-line-numbers: true,
   show-centering-marks: true,
   cell-size: auto,
+  label-size: auto,
 ) = {
   // A frame must be larger than the overlap; otherwise the pagination never advances.
   let frame-size = (
@@ -411,25 +451,32 @@
     preserved-overlap: preserved-overlap,
   ).map(bounds => {
     // `draw-frame` measures text, so it needs a known context.
-    let draw() = draw-frame(
+    // `k` is the ratio between the size on paper and the frame's own units.
+    let draw(k) = draw-frame(
       pattern,
       bounds,
       color: color,
       preserved-overlap: preserved-overlap,
       show-grid-line-numbers: show-grid-line-numbers,
       show-centering-marks: show-centering-marks,
+      label-size: if label-size == auto { default-label-size } else { label-size / k },
     )
 
     if cell-size == auto {
       layout(size => {
-        let (frame, w, h) = draw()
-        let s = calc.min(size.width / w, size.height / h)
+        let fit(drawn) = calc.min(size.width / drawn.at(1), size.height / drawn.at(2))
+        // The scale depends on the margins, and the margins depend on the label size at that scale:
+        // estimate the scale first, then draw the frame with the labels sized for it.
+        let s = fit(draw(1))
+        if label-size != auto { s = fit(draw(s)) }
+        let (frame, _, _) = draw(s)
         scale(s * 100%, reflow: true, frame)
       })
     } else {
       context {
-        let (frame, _, _) = draw()
-        scale((cell-size / cell) * 100%, reflow: true, frame)
+        let s = cell-size / cell
+        let (frame, _, _) = draw(s)
+        scale(s * 100%, reflow: true, frame)
       }
     }
   })

@@ -681,6 +681,7 @@ pdf-export-output-fit-to-page = Fit chart pages to the paper
 pdf-export-output-scale = Scale, %
 pdf-export-output-scale-description = 100% = the real size of the embroidery for the fabric count (e.g. 1.81 mm per cell on 14 count).
 pdf-export-output-margin = Page margins, mm
+pdf-export-output-label-size = Grid numbers size, pt
 pdf-export-output-overlap = Overlap between pages, cells
 pdf-export-output-color-chart = Color chart
 pdf-export-output-mono-chart = Black and white chart
