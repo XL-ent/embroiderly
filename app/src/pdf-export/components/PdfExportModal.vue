@@ -21,11 +21,12 @@ import { isEqual } from "es-toolkit";
 import { ref, computed, onMounted, onUnmounted, toRaw, watch, useTemplateRef } from "vue";
 
 import { useEditor, useFilePicker, useI18n } from "~/composables/";
-import { PatternPdf, PdfAsset } from "~/lib/pattern/";
+import { DEFAULT_FLOSS_ESTIMATE_SETTINGS, PatternPdf, PdfAsset } from "~/lib/pattern/";
 import { LoggerService, MetricsService } from "~/services/";
 import { useSettingsStore } from "~/settings/";
 import { usePatternFileStore, usePatternStore } from "~/stores/";
 
+import { createPdfFlossUsageAsset } from "../lib/floss-usage/";
 import {
   PDF_OUTPUT_SETTINGS_FILE_NAME,
   DEFAULT_PDF_OUTPUT_SETTINGS,
@@ -317,6 +318,11 @@ onMounted(async () => {
         .then((content) => new PdfAsset({ fileName: "pattern.oxs", content })),
       ...pdf.value.files,
       ...pdf.value.images,
+      // The thread use is always calculated from the current pattern and the floss usage window settings.
+      createPdfFlossUsageAsset(patternStore.pattern, {
+        ...DEFAULT_FLOSS_ESTIMATE_SETTINGS,
+        ...settingsStore.flossEstimate,
+      }),
       // The template always expects the output settings, so provide the defaults if they have not been saved yet.
       ...(pdf.value.files.some((file) => file.fileName === PDF_OUTPUT_SETTINGS_FILE_NAME)
         ? []

@@ -40,6 +40,21 @@ fn default_output_settings() -> PdfAsset {
   }
 }
 
+/// The default template expects the thread use to be provided as a file, see `floss-usage.json` in the app.
+fn floss_usage(pattern: &EmbroiderlyProject) -> PdfAsset {
+  let palette_size = pattern.pattern.palette.len();
+  let by_count = vec![r#"{"meters":1.5,"yards":1.6,"skeins":1}"#; 5].join(",");
+  let color = format!(r#"{{"meters":1.5,"yards":1.6,"skeins":1,"byCount":[{by_count}]}}"#);
+  let colors = vec![color.clone(); palette_size].join(",");
+  let content = format!(
+    r#"{{"fabricCount":14,"crossStrands":2,"lineStrands":1,"reserve":16,"counts":[11,14,16,18,20],"colors":[{colors}],"total":{color}}}"#
+  );
+  PdfAsset {
+    file_name: String::from("floss-usage.json"),
+    content: content.into_bytes(),
+  }
+}
+
 #[test]
 fn adds_files() {
   let mut exporter = PdfExporter::init(load_pattern(), vec![], vec![]);
@@ -102,9 +117,10 @@ fn removes_font() {
 
 #[test]
 fn exports_pattern() {
+  let pattern = load_pattern();
   let mut exporter = PdfExporter::init(
-    load_pattern(),
-    vec![default_output_settings()],
+    pattern.clone(),
+    vec![default_output_settings(), floss_usage(&pattern)],
     vec![
       load_fixel_normal_font(),
       load_fixel_italic_font(),
@@ -117,7 +133,7 @@ fn exports_pattern() {
 
   exporter.doc = output;
 
-  assert!(exporter.doc.as_ref().is_some_and(|doc| doc.pages().len() == 13));
+  assert!(exporter.doc.as_ref().is_some_and(|doc| doc.pages().len() == 15));
   assert!(diagnostics.is_empty());
 
   insta::with_settings!(
@@ -132,9 +148,10 @@ fn exports_pattern() {
 
 #[test]
 fn previews_pattern() {
+  let pattern = load_pattern();
   let mut exporter = PdfExporter::init(
-    load_pattern(),
-    vec![default_output_settings()],
+    pattern.clone(),
+    vec![default_output_settings(), floss_usage(&pattern)],
     vec![
       load_fixel_normal_font(),
       load_fixel_italic_font(),
@@ -147,7 +164,7 @@ fn previews_pattern() {
 
   exporter.doc = output;
 
-  assert!(exporter.doc.as_ref().is_some_and(|doc| doc.pages().len() == 13));
+  assert!(exporter.doc.as_ref().is_some_and(|doc| doc.pages().len() == 15));
   assert!(diagnostics.is_empty());
 
   let mut page = 0;
