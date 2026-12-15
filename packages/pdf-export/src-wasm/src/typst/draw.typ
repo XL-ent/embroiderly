@@ -156,20 +156,63 @@
   }
 }
 
-#let draw-grid(fabric, grid, bounds, overlap, show-numbers, show-marks, label-size: default-label-size) = {
+// Resolves the strokes of the grid lines in the frame's own units.
+// `grid-lines` is either `auto` (the pattern's grid settings, scaled together with the cells)
+// or a dictionary with `minor`, `major` and optionally `center` entries, each `(color: color, width: length)`
+// with the width measured on paper; `k` is the ratio between the size on paper and the frame's own units.
+#let resolve-grid-lines(grid, grid-lines, k) = {
+  if grid-lines == auto {
+    return (
+      minor: (paint: grid.minor-lines.color, thickness: grid.minor-lines.thickness * px),
+      major: (paint: grid.major-lines.color, thickness: grid.major-lines.thickness * px),
+      center: none,
+    )
+  }
+  let stroke-of(line) = if line == none { none } else { (paint: line.color, thickness: line.width / k) }
+  (
+    minor: stroke-of(grid-lines.minor),
+    major: stroke-of(grid-lines.major),
+    center: stroke-of(grid-lines.at("center", default: none)),
+  )
+}
+
+// Draws the grid of a frame.
+//
+// `numbers` sets where the grid numbers go:
+// - `"frame"`: at the top and left sides of every frame;
+// - `"contour"`: on every side of a frame that lies on the outer edge of the pattern,
+//   so frames from the middle of the pattern have no numbers.
+#let draw-grid(
+  fabric,
+  grid,
+  bounds,
+  overlap,
+  show-numbers,
+  show-marks,
+  label-size: default-label-size,
+  numbers: "frame",
+  lines: auto,
+) = {
   let label-gap = grid-label-gap-ratio * label-size
+  let strokes = if lines == auto { resolve-grid-lines(grid, auto, 1) } else { lines }
   let pw = bounds.width * cell
   let ph = bounds.height * cell
+
+  let contour = numbers == "contour"
+  let numbers-top = show-numbers and (not contour or bounds.y == 0)
+  let numbers-left = show-numbers and (not contour or bounds.x == 0)
+  let numbers-bottom = show-numbers and contour and bounds.y + bounds.height == fabric.height
+  let numbers-right = show-numbers and contour and bounds.x + bounds.width == fabric.width
+
+  let center-x = calc.floor(fabric.width / 2)
+  let center-y = calc.floor(fabric.height / 2)
 
   // Horizontal minor lines.
   for i in range(0, bounds.height + 1) {
     let y = i * cell
-    place(top + left, line(start: (0pt, y), end: (pw, y), stroke: (
-      paint: grid.minor-lines.color,
-      thickness: grid.minor-lines.thickness * px,
-    )))
+    place(top + left, line(start: (0pt, y), end: (pw, y), stroke: strokes.minor))
 
-    if show-marks and i + bounds.y == calc.floor(fabric.height / 2) {
+    if show-marks and i + bounds.y == center-y {
       let ya = if calc.rem(i + bounds.y, 10) == 0 { y - cell / 2 } else { y }
       draw-centering-mark(-cell, ya, "left")
       draw-centering-mark(pw, ya, "right")
@@ -179,12 +222,9 @@
   // Vertical minor lines.
   for i in range(0, bounds.width + 1) {
     let x = i * cell
-    place(top + left, line(start: (x, 0pt), end: (x, ph), stroke: (
-      paint: grid.minor-lines.color,
-      thickness: grid.minor-lines.thickness * px,
-    )))
+    place(top + left, line(start: (x, 0pt), end: (x, ph), stroke: strokes.minor))
 
-    if show-marks and i + bounds.x == calc.floor(fabric.width / 2) {
+    if show-marks and i + bounds.x == center-x {
       let xa = if calc.rem(i + bounds.x, 10) == 0 { x - cell / 2 } else { x }
       draw-centering-mark(xa, -cell, "top")
       draw-centering-mark(xa, ph, "bottom")
@@ -196,14 +236,11 @@
   for i in range(0, bounds.y + bounds.height + 1, step: grid.major-lines-interval) {
     if i >= h-threshold {
       let y = (i - bounds.y) * cell
-      place(top + left, line(start: (0pt, y), end: (pw, y), stroke: (
-        paint: grid.major-lines.color,
-        thickness: grid.major-lines.thickness * px,
-      )))
-      if show-numbers {
-        // Anchor the number's right-center just left of the line, vertically centered on it.
-        place(right + horizon, dx: -label-gap, dy: y, grid-label(i, size: label-size))
-      }
+      place(top + left, line(start: (0pt, y), end: (pw, y), stroke: strokes.major))
+      // Anchor the number's right-center just left of the line, vertically centered on it.
+      if numbers-left { place(right + horizon, dx: -label-gap, dy: y, grid-label(i, size: label-size)) }
+      // Anchor the number's left-center just right of the line.
+      if numbers-right { place(left + horizon, dx: pw + label-gap, dy: y, grid-label(i, size: label-size)) }
     }
   }
 
@@ -212,14 +249,23 @@
   for i in range(0, bounds.x + bounds.width + 1, step: grid.major-lines-interval) {
     if i >= v-threshold {
       let x = (i - bounds.x) * cell
-      place(top + left, line(start: (x, 0pt), end: (x, ph), stroke: (
-        paint: grid.major-lines.color,
-        thickness: grid.major-lines.thickness * px,
-      )))
-      if show-numbers {
-        // Anchor the number's bottom-center just above the line, horizontally centered on it.
-        place(center + bottom, dx: x, dy: -label-gap, grid-label(i, size: label-size))
-      }
+      place(top + left, line(start: (x, 0pt), end: (x, ph), stroke: strokes.major))
+      // Anchor the number's bottom-center just above the line, horizontally centered on it.
+      if numbers-top { place(center + bottom, dx: x, dy: -label-gap, grid-label(i, size: label-size)) }
+      // Anchor the number's top-center just below the line.
+      if numbers-bottom { place(center + top, dx: x, dy: ph + label-gap, grid-label(i, size: label-size)) }
+    }
+  }
+
+  // Center lines, on top of the rest of the grid.
+  if strokes.center != none {
+    if center-y >= bounds.y and center-y <= bounds.y + bounds.height {
+      let y = (center-y - bounds.y) * cell
+      place(top + left, line(start: (0pt, y), end: (pw, y), stroke: strokes.center))
+    }
+    if center-x >= bounds.x and center-x <= bounds.x + bounds.width {
+      let x = (center-x - bounds.x) * cell
+      place(top + left, line(start: (x, 0pt), end: (x, ph), stroke: strokes.center))
     }
   }
 }
@@ -281,6 +327,8 @@
   show-grid-line-numbers: true,
   show-centering-marks: true,
   label-size: default-label-size,
+  grid-numbers: "frame",
+  grid-lines: auto,
 ) = {
   let bx = bounds.x
   let by = bounds.y
@@ -333,6 +381,8 @@
       show-grid-line-numbers,
       show-centering-marks,
       label-size: label-size,
+      numbers: grid-numbers,
+      lines: grid-lines,
     )
     draw-line-stitches(pattern.palette, line-stitches)
     draw-node-stitches(pattern.palette, node-stitches)
@@ -429,6 +479,11 @@
 //
 // `label-size` is the size of the grid numbers on paper, which stays the same at any scale.
 // When `auto`, the grid numbers are scaled together with the cells.
+//
+// `grid-numbers` is `"frame"` (top and left of every frame) or `"contour"` (only along the outer edge of the pattern).
+//
+// `grid-lines` is `auto` (the pattern's grid settings, scaled together with the cells) or
+// `(minor: (color: .., width: ..), major: (..), center: (..) or none)` with widths measured on paper.
 #let render-frames(
   pattern,
   color: true,
@@ -438,6 +493,8 @@
   show-centering-marks: true,
   cell-size: auto,
   label-size: auto,
+  grid-numbers: "frame",
+  grid-lines: auto,
 ) = {
   // A frame must be larger than the overlap; otherwise the pagination never advances.
   let frame-size = (
@@ -460,6 +517,8 @@
       show-grid-line-numbers: show-grid-line-numbers,
       show-centering-marks: show-centering-marks,
       label-size: if label-size == auto { default-label-size } else { label-size / k },
+      grid-numbers: grid-numbers,
+      grid-lines: resolve-grid-lines(pattern.grid, grid-lines, k),
     )
 
     if cell-size == auto {

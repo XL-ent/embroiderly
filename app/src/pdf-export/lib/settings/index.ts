@@ -8,34 +8,88 @@ export const PDF_OUTPUT_SETTINGS_FILE_NAME = "export-settings.json";
 
 export type PdfPaper = "a4" | "us-letter" | "fit";
 
+/**
+ * How the chart is scaled:
+ * - `fit`: frames fill the page (ignored for the `fit` paper);
+ * - `percent`: `scale` percent of the real size of the stitched pattern;
+ * - `mm`: every cell is `cellSize` millimeters.
+ */
+export type PdfScaleMode = "fit" | "percent" | "mm";
+
+/** Where the grid numbers are: along the outer edge of the pattern, or at the top and left of every page. */
+export type PdfGridNumbers = "contour" | "frame";
+
+export const PDF_PLACEMENTS = [
+  "top-left",
+  "top-center",
+  "top-right",
+  "center-left",
+  "center",
+  "center-right",
+  "bottom-left",
+  "bottom-center",
+  "bottom-right",
+] as const;
+
+/** Where a chart frame sits on the page. */
+export type PdfPlacement = (typeof PDF_PLACEMENTS)[number];
+
 export interface PdfOutputSettings {
   /** Paper size. `fit` puts the whole pattern on a single page sized to the chart. */
   paper: PdfPaper;
-  /** Whether to scale chart frames to fill the page (ignored for the `fit` paper). */
-  fitToPage: boolean;
+  /** Page margins around the content (chart, text), in millimeters. */
+  margin: number;
+  /** Where a chart frame sits on the page. */
+  placement: PdfPlacement;
+  /** How many rows/columns are repeated on adjacent pages. */
+  overlap: number;
+
+  /** How the chart is scaled. */
+  scaleMode: PdfScaleMode;
   /** Chart scale in percent, where 100% is the real size of the stitched pattern for the fabric count. */
   scale: number;
+  /** Cell size in millimeters. */
+  cellSize: number;
+
+  /** Size of the grid numbers around the chart, in points. It doesn't depend on the chart scale. */
+  labelSize: number;
+  /** Where the grid numbers are. */
+  gridNumbers: PdfGridNumbers;
+  /** Grid line colors (hex, without `#`) and widths (millimeters on paper). */
+  minorLineColor: string;
+  minorLineWidth: number;
+  majorLineColor: string;
+  majorLineWidth: number;
+  /** Whether to draw the horizontal and vertical center lines. */
+  centerLines: boolean;
+  centerLineColor: string;
+  centerLineWidth: number;
+
   /** Whether to include the color chart. */
   colorChart: boolean;
   /** Whether to include the monochrome (symbols only) chart. */
   monoChart: boolean;
-  /** How many rows/columns are repeated on adjacent pages. */
-  overlap: number;
-  /** Page margins around the content (chart, text), in millimeters. */
-  margin: number;
-  /** Size of the grid numbers around the chart, in points. It doesn't depend on the chart scale. */
-  labelSize: number;
 }
 
 export const DEFAULT_PDF_OUTPUT_SETTINGS: Readonly<PdfOutputSettings> = Object.freeze({
   paper: "a4",
-  fitToPage: true,
+  margin: 25,
+  placement: "top-left",
+  overlap: 3,
+  scaleMode: "percent",
   scale: 100,
+  cellSize: 2.5,
+  labelSize: 8,
+  gridNumbers: "contour",
+  minorLineColor: "C8C8C8",
+  minorLineWidth: 0.1,
+  majorLineColor: "646464",
+  majorLineWidth: 0.25,
+  centerLines: true,
+  centerLineColor: "000000",
+  centerLineWidth: 0.5,
   colorChart: true,
   monoChart: true,
-  overlap: 3,
-  margin: 25,
-  labelSize: 8,
 });
 
 const decoder = new TextDecoder();
@@ -48,7 +102,10 @@ export function readPdfOutputSettings(files: PdfAsset[]): PdfOutputSettings {
 
   try {
     const parsed = JSON.parse(decoder.decode(file.content)) as Partial<PdfOutputSettings>;
-    return { ...DEFAULT_PDF_OUTPUT_SETTINGS, ...parsed };
+    const merged: Record<string, unknown> = { ...DEFAULT_PDF_OUTPUT_SETTINGS, ...parsed };
+    // Keep only the known keys, so that settings of older versions (e.g., `fitToPage`) don't linger.
+    const keys = Object.keys(DEFAULT_PDF_OUTPUT_SETTINGS);
+    return Object.fromEntries(keys.map((key) => [key, merged[key]])) as unknown as PdfOutputSettings;
   } catch {
     return { ...DEFAULT_PDF_OUTPUT_SETTINGS };
   }

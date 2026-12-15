@@ -681,7 +681,34 @@ pdf-export-output-paper = Формат паперу
 pdf-export-output-paper-a4 = A4
 pdf-export-output-paper-us-letter = US Letter
 pdf-export-output-paper-fit = По розміру схеми (одна сторінка)
-pdf-export-output-fit-to-page = Вписати схему в сторінку
+pdf-export-output-page = Сторінка
+pdf-export-output-placement = Розміщення схеми на аркуші
+pdf-export-output-placement-option =
+    { $value ->
+        [top-left] Зверху зліва
+        [top-center] Зверху по центру
+        [top-right] Зверху справа
+        [center-left] По центру зліва
+        [center] По центру
+        [center-right] По центру справа
+        [bottom-left] Знизу зліва
+        [bottom-center] Знизу по центру
+       *[bottom-right] Знизу справа
+    }
+pdf-export-output-scaling = Масштаб
+pdf-export-output-scale-mode-fit = Вписати схему в сторінку
+pdf-export-output-scale-mode-percent = У відсотках від реального розміру
+pdf-export-output-scale-mode-mm = Розмір клітинки в мм
+pdf-export-output-cell-size = Розмір клітинки, мм
+pdf-export-output-grid = Сітка
+pdf-export-output-grid-numbers = Нумерація сітки
+pdf-export-output-grid-numbers-contour = По контуру схеми
+pdf-export-output-grid-numbers-frame = Зверху й зліва на кожній сторінці
+pdf-export-output-minor-lines = Тонкі лінії: колір і товщина, мм
+pdf-export-output-major-lines = Основні лінії (кожні 10): колір і товщина, мм
+pdf-export-output-center-lines = Центральні лінії
+pdf-export-output-center-lines-style = Центральні лінії: колір і товщина, мм
+pdf-export-output-charts = Схеми
 pdf-export-output-scale = Масштаб, %
 pdf-export-output-scale-description = 100% = реальний розмір вишивки за каунтом тканини (напр., 1,81 мм на клітинку для 14 каунта).
 pdf-export-output-margin = Поля сторінки, мм
