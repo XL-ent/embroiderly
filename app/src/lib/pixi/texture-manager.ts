@@ -66,9 +66,8 @@ export class TextureManager {
     }
 
     // In the solid and mixed mode, full stitches are rendered as solid figures.
+    // They have no outline: the grid separates the cells, and with the grid hidden the colors join seamlessly.
     const figure = kind === FullStitchKind.Full ? createFullStitchSolidFigure() : createPetiteStitchSolidFigure();
-
-    if (this.#outlineStitches) figure.stroke(STITCH_OUTLINE);
 
     return this.#createTexture(figure);
   }
@@ -96,8 +95,7 @@ export class TextureManager {
       else figure = createQuarterStitchShapeFigure();
     }
 
-    if (this.#outlineStitches) figure.stroke(STITCH_OUTLINE);
-
+    // Like full stitches, part stitches have no outline.
     return this.#createTexture(figure);
   }
 
