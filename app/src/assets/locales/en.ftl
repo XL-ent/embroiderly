@@ -677,7 +677,34 @@ pdf-export-output-paper = Paper
 pdf-export-output-paper-a4 = A4
 pdf-export-output-paper-us-letter = US Letter
 pdf-export-output-paper-fit = Fit to pattern (one page)
-pdf-export-output-fit-to-page = Fit chart pages to the paper
+pdf-export-output-page = Page
+pdf-export-output-placement = Chart placement on the page
+pdf-export-output-placement-option =
+    { $value ->
+        [top-left] Top left
+        [top-center] Top center
+        [top-right] Top right
+        [center-left] Center left
+        [center] Center
+        [center-right] Center right
+        [bottom-left] Bottom left
+        [bottom-center] Bottom center
+       *[bottom-right] Bottom right
+    }
+pdf-export-output-scaling = Scale
+pdf-export-output-scale-mode-fit = Fit the chart to the page
+pdf-export-output-scale-mode-percent = Percent of the real size
+pdf-export-output-scale-mode-mm = Cell size in mm
+pdf-export-output-cell-size = Cell size, mm
+pdf-export-output-grid = Grid
+pdf-export-output-grid-numbers = Grid numbers
+pdf-export-output-grid-numbers-contour = Along the chart outline
+pdf-export-output-grid-numbers-frame = Top and left on every page
+pdf-export-output-minor-lines = Minor lines: color and width, mm
+pdf-export-output-major-lines = Major lines (every 10): color and width, mm
+pdf-export-output-center-lines = Center lines
+pdf-export-output-center-lines-style = Center lines: color and width, mm
+pdf-export-output-charts = Charts
 pdf-export-output-scale = Scale, %
 pdf-export-output-scale-description = 100% = the real size of the embroidery for the fabric count (e.g. 1.81 mm per cell on 14 count).
 pdf-export-output-margin = Page margins, mm

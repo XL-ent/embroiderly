@@ -34,6 +34,14 @@ describe("PDF output settings", () => {
     expect(readPdfOutputSettings([invalid])).toEqual(DEFAULT_PDF_OUTPUT_SETTINGS);
   });
 
+  test("drops settings of older versions", () => {
+    const legacy = new PdfAsset({
+      fileName: PDF_OUTPUT_SETTINGS_FILE_NAME,
+      content: new TextEncoder().encode('{"fitToPage":true,"scale":150}'),
+    });
+    expect(readPdfOutputSettings([legacy])).toEqual({ ...DEFAULT_PDF_OUTPUT_SETTINGS, scale: 150 });
+  });
+
   test("detects whether the template reads the settings", () => {
     expect(templateUsesOutputSettings('#let settings = json("export-settings.json")')).toBe(true);
     expect(templateUsesOutputSettings('#set page(paper: "a4")')).toBe(false);

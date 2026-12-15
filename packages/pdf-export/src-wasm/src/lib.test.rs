@@ -31,10 +31,12 @@ fn load_ursasoftware_font() -> PdfAsset {
 }
 
 /// The default template expects the output settings to be provided as a file.
+/// Output settings for the snapshot tests: the defaults, except that the chart is fitted to the page,
+/// so that the pattern spans several pages.
 fn default_output_settings() -> PdfAsset {
   PdfAsset {
     file_name: String::from("export-settings.json"),
-    content: b"{}".to_vec(),
+    content: br#"{"scaleMode":"fit"}"#.to_vec(),
   }
 }
 

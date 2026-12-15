@@ -1,10 +1,20 @@
 <script setup lang="ts">
-import { Button, Checkbox, FormField, InputNumber, RadioGroup } from "@embroiderly/ui";
+import {
+  Button,
+  Checkbox,
+  FormField,
+  FormFieldSet,
+  InputColor,
+  InputNumber,
+  RadioGroup,
+  Select,
+} from "@embroiderly/ui";
 
 import { computed } from "vue";
 
 import { useI18n } from "~/composables/";
 
+import { PDF_PLACEMENTS } from "../lib/settings/";
 import type { PdfOutputSettings } from "../lib/settings/";
 
 import AsideBlock from "./utils/AsideBlock.vue";
@@ -23,6 +33,25 @@ const paperOptions = computed(() => [
 
 const isFitPaper = computed(() => settings.value.paper === "fit");
 
+const placementOptions = computed(() =>
+  PDF_PLACEMENTS.map((value) => ({ label: fluent.$t("pdf-export-output-placement-option", { value }), value })),
+);
+
+const scaleModeOptions = computed(() => [
+  { label: fluent.$t("pdf-export-output-scale-mode-fit"), value: "fit" },
+  { label: fluent.$t("pdf-export-output-scale-mode-percent"), value: "percent" },
+  { label: fluent.$t("pdf-export-output-scale-mode-mm"), value: "mm" },
+]);
+// Fitting to the page makes no sense when the page grows to the size of the chart.
+const scaleMode = computed(() =>
+  isFitPaper.value && settings.value.scaleMode === "fit" ? "percent" : settings.value.scaleMode,
+);
+
+const gridNumbersOptions = computed(() => [
+  { label: fluent.$t("pdf-export-output-grid-numbers-contour"), value: "contour" },
+  { label: fluent.$t("pdf-export-output-grid-numbers-frame"), value: "frame" },
+]);
+
 function update<K extends keyof PdfOutputSettings>(key: K, value: PdfOutputSettings[K]) {
   settings.value = { ...settings.value, [key]: value };
 }
@@ -32,70 +61,147 @@ function update<K extends keyof PdfOutputSettings>(key: K, value: PdfOutputSetti
   <AsideBlock :title="$t('pdf-export-output')">
     <p v-if="!templateUsesSettings" :class="$style.warning">{{ $t("pdf-export-output-template-outdated") }}</p>
 
-    <FormField :label="$t('pdf-export-output-paper')">
+    <FormFieldSet :legend="$t('pdf-export-output-page')">
+      <FormField :label="$t('pdf-export-output-paper')">
+        <RadioGroup
+          :model-value="settings.paper"
+          :items="paperOptions"
+          @update:model-value="update('paper', $event as PdfOutputSettings['paper'])"
+        />
+      </FormField>
+
+      <FormField :label="$t('pdf-export-output-margin')">
+        <InputNumber
+          :model-value="settings.margin"
+          :min="5"
+          :max="50"
+          @update:model-value="update('margin', $event ?? 25)"
+        />
+      </FormField>
+
+      <FormField :label="$t('pdf-export-output-placement')">
+        <Select
+          :model-value="settings.placement"
+          :items="placementOptions"
+          :disabled="isFitPaper"
+          @update:model-value="update('placement', ($event ?? 'top-left') as PdfOutputSettings['placement'])"
+        />
+      </FormField>
+
+      <FormField :label="$t('pdf-export-output-overlap')">
+        <InputNumber
+          :model-value="settings.overlap"
+          :disabled="isFitPaper"
+          :min="0"
+          :max="10"
+          @update:model-value="update('overlap', $event ?? 0)"
+        />
+      </FormField>
+    </FormFieldSet>
+
+    <FormFieldSet :legend="$t('pdf-export-output-scaling')">
       <RadioGroup
-        :model-value="settings.paper"
-        :items="paperOptions"
-        @update:model-value="update('paper', $event as PdfOutputSettings['paper'])"
+        :model-value="scaleMode"
+        :items="scaleModeOptions"
+        @update:model-value="update('scaleMode', $event as PdfOutputSettings['scaleMode'])"
       />
-    </FormField>
 
-    <Checkbox
-      :model-value="isFitPaper ? false : settings.fitToPage"
-      :disabled="isFitPaper"
-      :label="$t('pdf-export-output-fit-to-page')"
-      @update:model-value="update('fitToPage', $event as boolean)"
-    />
+      <FormField :label="$t('pdf-export-output-scale')" :description="$t('pdf-export-output-scale-description')">
+        <InputNumber
+          :model-value="settings.scale"
+          :disabled="scaleMode !== 'percent'"
+          :min="25"
+          :max="400"
+          :step="5"
+          @update:model-value="update('scale', $event ?? 100)"
+        />
+      </FormField>
 
-    <FormField :label="$t('pdf-export-output-scale')" :description="$t('pdf-export-output-scale-description')">
-      <InputNumber
-        :model-value="settings.scale"
-        :disabled="!isFitPaper && settings.fitToPage"
-        :min="25"
-        :max="400"
-        :step="5"
-        @update:model-value="update('scale', $event ?? 100)"
+      <FormField :label="$t('pdf-export-output-cell-size')">
+        <InputNumber
+          :model-value="settings.cellSize"
+          :disabled="scaleMode !== 'mm'"
+          :min="0.5"
+          :max="20"
+          :step="0.1"
+          :format-options="{ maximumFractionDigits: 2 }"
+          @update:model-value="update('cellSize', $event ?? 2.5)"
+        />
+      </FormField>
+    </FormFieldSet>
+
+    <FormFieldSet :legend="$t('pdf-export-output-grid')">
+      <FormField :label="$t('pdf-export-output-grid-numbers')">
+        <RadioGroup
+          :model-value="settings.gridNumbers"
+          :items="gridNumbersOptions"
+          @update:model-value="update('gridNumbers', $event as PdfOutputSettings['gridNumbers'])"
+        />
+      </FormField>
+
+      <FormField :label="$t('pdf-export-output-label-size')">
+        <InputNumber
+          :model-value="settings.labelSize"
+          :min="4"
+          :max="16"
+          @update:model-value="update('labelSize', $event ?? 8)"
+        />
+      </FormField>
+
+      <FormField :label="$t('pdf-export-output-minor-lines')">
+        <InputColor :model-value="settings.minorLineColor" @update:model-value="update('minorLineColor', $event)" />
+        <InputNumber
+          :model-value="settings.minorLineWidth"
+          :min="0.05"
+          :max="2"
+          :step="0.05"
+          :format-options="{ maximumFractionDigits: 2 }"
+          @update:model-value="update('minorLineWidth', $event ?? 0.1)"
+        />
+      </FormField>
+
+      <FormField :label="$t('pdf-export-output-major-lines')">
+        <InputColor :model-value="settings.majorLineColor" @update:model-value="update('majorLineColor', $event)" />
+        <InputNumber
+          :model-value="settings.majorLineWidth"
+          :min="0.05"
+          :max="2"
+          :step="0.05"
+          :format-options="{ maximumFractionDigits: 2 }"
+          @update:model-value="update('majorLineWidth', $event ?? 0.25)"
+        />
+      </FormField>
+
+      <Checkbox
+        :model-value="settings.centerLines"
+        :label="$t('pdf-export-output-center-lines')"
+        @update:model-value="update('centerLines', $event as boolean)"
       />
-    </FormField>
+      <FormField v-if="settings.centerLines" :label="$t('pdf-export-output-center-lines-style')">
+        <InputColor :model-value="settings.centerLineColor" @update:model-value="update('centerLineColor', $event)" />
+        <InputNumber
+          :model-value="settings.centerLineWidth"
+          :min="0.05"
+          :max="3"
+          :step="0.05"
+          :format-options="{ maximumFractionDigits: 2 }"
+          @update:model-value="update('centerLineWidth', $event ?? 0.5)"
+        />
+      </FormField>
+    </FormFieldSet>
 
-    <FormField :label="$t('pdf-export-output-margin')">
-      <InputNumber
-        :model-value="settings.margin"
-        :min="5"
-        :max="50"
-        @update:model-value="update('margin', $event ?? 25)"
+    <FormFieldSet :legend="$t('pdf-export-output-charts')">
+      <Checkbox
+        :model-value="settings.colorChart"
+        :label="$t('pdf-export-output-color-chart')"
+        @update:model-value="update('colorChart', $event as boolean)"
       />
-    </FormField>
-
-    <FormField :label="$t('pdf-export-output-label-size')">
-      <InputNumber
-        :model-value="settings.labelSize"
-        :min="4"
-        :max="16"
-        @update:model-value="update('labelSize', $event ?? 8)"
+      <Checkbox
+        :model-value="settings.monoChart"
+        :label="$t('pdf-export-output-mono-chart')"
+        @update:model-value="update('monoChart', $event as boolean)"
       />
-    </FormField>
-
-    <FormField :label="$t('pdf-export-output-overlap')">
-      <InputNumber
-        :model-value="settings.overlap"
-        :disabled="isFitPaper"
-        :min="0"
-        :max="10"
-        @update:model-value="update('overlap', $event ?? 0)"
-      />
-    </FormField>
-
-    <Checkbox
-      :model-value="settings.colorChart"
-      :label="$t('pdf-export-output-color-chart')"
-      @update:model-value="update('colorChart', $event as boolean)"
-    />
-    <Checkbox
-      :model-value="settings.monoChart"
-      :label="$t('pdf-export-output-mono-chart')"
-      @update:model-value="update('monoChart', $event as boolean)"
-    />
+    </FormFieldSet>
 
     <Button
       variant="outline"

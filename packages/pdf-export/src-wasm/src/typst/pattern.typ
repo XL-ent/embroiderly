@@ -8,13 +8,40 @@
 #let setting(key, default) = settings.at(key, default: default)
 
 #let paper = setting("paper", "a4") // "a4", "us-letter" or "fit" (one page per the whole pattern).
-#let fit-to-page = setting("fitToPage", true) // Scale chart frames to fill the page.
+// How the chart is scaled:
+// - "fit": cells as large as possible, so that a page holds `fit-columns` columns;
+// - "percent": `scale` percent of the real size of the stitched pattern for the fabric count;
+// - "mm": every cell is `cellSize` millimeters.
+#let scale-mode = setting("scaleMode", "percent")
+#let fit-to-page = scale-mode == "fit"
 #let scale-percent = setting("scale", 100) // 100% = the real size of the stitched pattern.
+#let cell-size-mm = setting("cellSize", 2.5)
 #let show-color-chart = setting("colorChart", true)
 #let show-mono-chart = setting("monoChart", true)
 #let overlap = setting("overlap", 3)
 #let margin-mm = setting("margin", 25) // Page margins around the content, in millimeters.
 #let label-size = setting("labelSize", 8) * 1pt // Size of the grid numbers around the chart; doesn't depend on the scale.
+#let grid-numbers = setting("gridNumbers", "contour") // "contour" (outer edge of the pattern) or "frame" (every page).
+// Where a chart frame sits on the page: "top-left", "top-center", ..., "center", ..., "bottom-right".
+#let placement = setting("placement", "top-left")
+
+// Grid lines: colors are hex strings, widths are millimeters on paper and don't depend on the scale.
+#let grid-line(prefix, color, width) = (
+  color: rgb("#" + setting(prefix + "Color", color).trim("#")),
+  width: setting(prefix + "Width", width) * 1mm,
+)
+#let grid-lines = (
+  minor: grid-line("minorLine", "C8C8C8", 0.1),
+  major: grid-line("majorLine", "646464", 0.25),
+  center: if setting("centerLines", true) { grid-line("centerLine", "000000", 0.5) } else { none },
+)
+
+#let placement-alignment = {
+  let (v, h) = if placement == "center" { ("center", "center") } else { placement.split("-") }
+  let vertical = (top: top, center: horizon, bottom: bottom).at(v, default: top)
+  let horizontal = (left: left, center: center, right: right).at(h, default: left)
+  vertical + horizontal
+}
 
 #let text-paper = if paper == "fit" { "a4" } else { paper }
 #let page-margin = margin-mm * 1mm
@@ -87,7 +114,8 @@
 #let chart-frames(color) = {
   // 100% is the real size of the stitched pattern for the fabric count.
   let real-cell-size = 1in / pattern.fabric.count
-  let cell-size = real-cell-size * scale-percent / 100
+  let cell-size = if scale-mode == "mm" { cell-size-mm * 1mm } else { real-cell-size * scale-percent / 100 }
+  let options = (label-size: label-size, grid-numbers: grid-numbers, grid-lines: grid-lines)
 
   if paper == "fit" {
     // The whole pattern in a single frame at a fixed scale.
@@ -97,7 +125,7 @@
       frame-size: (pattern.fabric.width, pattern.fabric.height),
       preserved-overlap: 0,
       cell-size: cell-size,
-      label-size: label-size,
+      ..options,
     )
   }
 
@@ -128,7 +156,7 @@
     ),
     preserved-overlap: overlap,
     cell-size: cell-size,
-    label-size: label-size,
+    ..options,
   )
 }
 
@@ -144,7 +172,8 @@
     let frames = chart-frames(color)
     for (i, frame) in frames.enumerate(start: 1) {
       pagebreak(weak: true)
-      figure(frame, numbering: none, caption: frame-caption(i, frames.len()), gap: caption-gap)
+      let chart = figure(frame, numbering: none, caption: frame-caption(i, frames.len()), gap: caption-gap)
+      block(width: 100%, height: 100%, align(placement-alignment, box(chart)))
     }
   }
 }
