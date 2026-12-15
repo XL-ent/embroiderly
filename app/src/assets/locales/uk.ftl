@@ -426,6 +426,20 @@ floss-usage-french-knots = Фр. вузлики
 floss-usage-beads = Бісер
 floss-usage-description = Опис
 floss-usage-total = Разом
+floss-estimate-fabric-count = Канва (ct)
+floss-estimate-cross-strands = Складень (хрестик)
+floss-estimate-line-strands = Складень (бекстіч)
+floss-estimate-skein-strands = Ниток у мотку
+floss-estimate-skein-length = Довжина мотка (м)
+floss-estimate-reserve = Запас (%)
+floss-estimate-rounding = Округлення мотків
+floss-estimate-rounding-half = До ½
+floss-estimate-rounding-whole = До 1
+floss-estimate-reset = Скинути
+floss-estimate-meters = Нитка (м)
+floss-estimate-yards = Нитка (ярди)
+floss-estimate-skeins = Мотків
+floss-estimate-note = Довжина нитки — це довжина нитки з мотка в повну товщину (усі складення). Це оцінка: запас покриває хвостики, закріплення й переходи на виворіт. Канва тут не змінює схему.
 
 ## Grid properties.
 

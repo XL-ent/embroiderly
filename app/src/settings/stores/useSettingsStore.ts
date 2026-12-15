@@ -5,6 +5,8 @@ import { computed, ref, watch } from "vue";
 
 import { useI18n } from "~/composables/";
 import { useCloseAllPatterns } from "~/composables/core/";
+import { DEFAULT_FLOSS_ESTIMATE_SETTINGS } from "~/lib/pattern/floss-estimate.ts";
+import type { FlossEstimateSettings } from "~/lib/pattern/floss-estimate.ts";
 import { LayerLayout, WheelAction } from "~/lib/types/";
 import type { PatternOptions, RenderOptions, ViewportOptions } from "~/lib/types/";
 
@@ -150,6 +152,9 @@ export const useSettingsStore = defineStore(
       usePaletteItemColorForStitchTools: true,
     });
 
+    /** Settings of the skein estimate in the floss usage window. */
+    const flossEstimate = ref<FlossEstimateSettings>({ ...DEFAULT_FLOSS_ESTIMATE_SETTINGS });
+
     function openSettingsModal() {
       appSettingModal.open();
     }
@@ -267,6 +272,7 @@ export const useSettingsStore = defineStore(
         showOpenDemoPatternOption: true,
         usePaletteItemColorForStitchTools: true,
       };
+      flossEstimate.value = { ...DEFAULT_FLOSS_ESTIMATE_SETTINGS };
     }
 
     return {
@@ -277,6 +283,7 @@ export const useSettingsStore = defineStore(
       updater,
       telemetry,
       other,
+      flossEstimate,
       openSettingsModal,
       checkForUpdates,
       autoSaveIntervalInMillis,

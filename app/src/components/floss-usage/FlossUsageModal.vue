@@ -1,18 +1,55 @@
 <script setup lang="ts">
-import { Button, Dialog } from "@embroiderly/ui";
+import { Button, Dialog, FormField, InputNumber, Select } from "@embroiderly/ui";
 
-import { computed } from "vue";
+import { computed, ref } from "vue";
 
-import { calculateFlossUsage } from "~/lib/pattern/";
-import type { Pattern } from "~/lib/pattern/";
+import { useI18n } from "~/composables/";
+import { DEFAULT_FLOSS_ESTIMATE_SETTINGS, calculateFlossUsage, estimateFloss } from "~/lib/pattern/";
+import type { FlossEstimateSettings, Pattern } from "~/lib/pattern/";
+import { useSettingsStore } from "~/settings/";
 
 const props = defineProps<{ pattern: Pattern }>();
 const emit = defineEmits<{ close: [] }>();
 
+const { fluent } = useI18n();
+const settingsStore = useSettingsStore();
+
+// The fabric count only changes the estimate here, it doesn't change the pattern.
+const fabricCount = ref(props.pattern.fabric.count);
+const fabricCountOptions = computed(() =>
+  [...new Set([11, 14, 16, 18, 22, props.pattern.fabric.count])].sort((a, b) => a - b),
+);
+
+const roundingOptions = computed(() => [
+  { label: fluent.$t("floss-estimate-rounding-half"), value: "half" },
+  { label: fluent.$t("floss-estimate-rounding-whole"), value: "whole" },
+]);
+
+const estimateSettings = computed(() => ({ ...DEFAULT_FLOSS_ESTIMATE_SETTINGS, ...settingsStore.flossEstimate }));
+function updateSetting<K extends keyof FlossEstimateSettings>(key: K, value: FlossEstimateSettings[K]) {
+  settingsStore.flossEstimate = { ...estimateSettings.value, [key]: value };
+}
+
 const rows = computed(() => {
-  const { palette, layers, fabric } = props.pattern;
-  const usage = calculateFlossUsage(palette.length, layers.items, fabric.count);
-  return palette.itemsInVisualOrder.map((item) => ({ item, usage: usage[item.index]! }));
+  const { palette, layers } = props.pattern;
+  // Line lengths depend on the fabric count, so stitches are counted for the selected one.
+  const usage = calculateFlossUsage(palette.length, layers.items, fabricCount.value);
+  const estimate = estimateFloss(usage, fabricCount.value, estimateSettings.value);
+  return palette.itemsInVisualOrder.map((item) => ({
+    item,
+    usage: usage[item.index]!,
+    estimate: estimate[item.index]!,
+  }));
+});
+
+const estimateTotals = computed(() => {
+  const sum = { meters: 0, yards: 0, skeinsToBuy: 0 };
+  for (const { estimate } of rows.value) {
+    sum.meters += estimate.meters;
+    sum.yards += estimate.yards;
+    sum.skeinsToBuy += estimate.skeinsToBuy;
+  }
+  return sum;
 });
 
 const totals = computed(() => {
@@ -30,11 +67,75 @@ const showBeads = computed(() => totals.value.beads > 0);
 
 const formatLength = (cm: number) => (cm ? cm.toFixed(1) : "");
 const formatCount = (count: number) => (count ? count.toString() : "");
+const formatThread = (value: number) => (value ? value.toFixed(1) : "");
+const formatSkeins = (value: number) => (value ? value.toString() : "");
 </script>
 
 <template>
   <Dialog :title="$t('floss-usage')" :class="$style.dialog">
     <template #body>
+      <div :class="$style.settings">
+        <FormField :label="$t('floss-estimate-fabric-count')">
+          <Select v-model="fabricCount" :items="fabricCountOptions" />
+        </FormField>
+        <FormField :label="$t('floss-estimate-cross-strands')">
+          <InputNumber
+            :model-value="estimateSettings.crossStrands"
+            :min="1"
+            :max="6"
+            @update:model-value="updateSetting('crossStrands', $event ?? 2)"
+          />
+        </FormField>
+        <FormField :label="$t('floss-estimate-line-strands')">
+          <InputNumber
+            :model-value="estimateSettings.lineStrands"
+            :min="1"
+            :max="6"
+            @update:model-value="updateSetting('lineStrands', $event ?? 1)"
+          />
+        </FormField>
+        <FormField :label="$t('floss-estimate-skein-strands')">
+          <InputNumber
+            :model-value="estimateSettings.skeinStrands"
+            :min="1"
+            :max="12"
+            @update:model-value="updateSetting('skeinStrands', $event ?? 6)"
+          />
+        </FormField>
+        <FormField :label="$t('floss-estimate-skein-length')">
+          <InputNumber
+            :model-value="estimateSettings.skeinLength"
+            :min="1"
+            :max="100"
+            :step="0.5"
+            :format-options="{ maximumFractionDigits: 1 }"
+            @update:model-value="updateSetting('skeinLength', $event ?? 8)"
+          />
+        </FormField>
+        <FormField :label="$t('floss-estimate-reserve')">
+          <InputNumber
+            :model-value="estimateSettings.reserve"
+            :min="0"
+            :max="200"
+            :step="5"
+            @update:model-value="updateSetting('reserve', $event ?? 15)"
+          />
+        </FormField>
+        <FormField :label="$t('floss-estimate-rounding')">
+          <Select
+            :model-value="estimateSettings.rounding"
+            :items="roundingOptions"
+            @update:model-value="updateSetting('rounding', ($event ?? 'whole') as FlossEstimateSettings['rounding'])"
+          />
+        </FormField>
+        <Button
+          :label="$t('floss-estimate-reset')"
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          @click="settingsStore.flossEstimate = { ...DEFAULT_FLOSS_ESTIMATE_SETTINGS }"
+        />
+      </div>
       <div :class="$style.scroll">
         <table :class="$style.table">
           <thead>
@@ -50,11 +151,14 @@ const formatCount = (count: number) => (count ? count.toString() : "");
               <th v-if="showStraight" :class="$style.num">{{ $t("floss-usage-straight") }}</th>
               <th v-if="showFrenchKnots" :class="$style.num">{{ $t("floss-usage-french-knots") }}</th>
               <th v-if="showBeads" :class="$style.num">{{ $t("floss-usage-beads") }}</th>
+              <th :class="$style.num">{{ $t("floss-estimate-meters") }}</th>
+              <th :class="$style.num">{{ $t("floss-estimate-yards") }}</th>
+              <th :class="$style.num">{{ $t("floss-estimate-skeins") }}</th>
               <th>{{ $t("floss-usage-description") }}</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="{ item, usage } in rows" :key="item.index">
+            <tr v-for="{ item, usage, estimate } in rows" :key="item.index">
               <td><span :class="$style.swatch" :style="{ backgroundColor: item.hex }" /></td>
               <td>{{ item.brand }}</td>
               <td>{{ item.number }}</td>
@@ -66,6 +170,9 @@ const formatCount = (count: number) => (count ? count.toString() : "");
               <td v-if="showStraight" :class="$style.num">{{ formatLength(usage.straightLength) }}</td>
               <td v-if="showFrenchKnots" :class="$style.num">{{ formatCount(usage.frenchKnots) }}</td>
               <td v-if="showBeads" :class="$style.num">{{ formatCount(usage.beads) }}</td>
+              <td :class="$style.num">{{ formatThread(estimate.meters) }}</td>
+              <td :class="$style.num">{{ formatThread(estimate.yards) }}</td>
+              <td :class="$style.num">{{ formatSkeins(estimate.skeinsToBuy) }}</td>
               <td>{{ item.name }}</td>
             </tr>
           </tbody>
@@ -81,11 +188,15 @@ const formatCount = (count: number) => (count ? count.toString() : "");
               <td v-if="showStraight" :class="$style.num">{{ formatLength(totals.straightLength) }}</td>
               <td v-if="showFrenchKnots" :class="$style.num">{{ formatCount(totals.frenchKnots) }}</td>
               <td v-if="showBeads" :class="$style.num">{{ formatCount(totals.beads) }}</td>
+              <td :class="$style.num">{{ formatThread(estimateTotals.meters) }}</td>
+              <td :class="$style.num">{{ formatThread(estimateTotals.yards) }}</td>
+              <td :class="$style.num">{{ formatSkeins(estimateTotals.skeinsToBuy) }}</td>
               <td />
             </tr>
           </tfoot>
         </table>
       </div>
+      <p :class="$style.note">{{ $t("floss-estimate-note") }}</p>
     </template>
     <template #footer>
       <Button :label="$t('modal-close')" color="neutral" variant="outline" @click="emit('close')" />
@@ -95,18 +206,45 @@ const formatCount = (count: number) => (count ? count.toString() : "");
 
 <style module>
 .dialog[data-slot="content"] {
-  width: min(56rem, 95vw);
+  width: min(72rem, 95vw);
   max-width: none;
 }
 
+.settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--spacing) * 3);
+  align-items: flex-end;
+
+  margin-bottom: calc(var(--spacing) * 3);
+
+  & > * {
+    width: 8rem;
+  }
+
+  & > button {
+    width: auto;
+  }
+}
+
+.note {
+  margin-top: calc(var(--spacing) * 2);
+
+  font-size: var(--text-xs);
+
+  color: var(--text-color-muted);
+}
+
 .scroll {
-  max-height: 60vh;
   overflow: auto;
+
+  max-height: 60vh;
 }
 
 .table {
-  width: 100%;
   border-collapse: collapse;
+
+  width: 100%;
 
   font-size: var(--text-sm);
 
@@ -123,9 +261,9 @@ const formatCount = (count: number) => (count ? count.toString() : "");
     position: sticky;
     top: 0;
 
-    background-color: var(--background-color-default);
-
     font-weight: 600;
+
+    background-color: var(--background-color-default);
   }
 
   tfoot td {
@@ -136,16 +274,18 @@ const formatCount = (count: number) => (count ? count.toString() : "");
 }
 
 .num {
-  text-align: right !important;
   font-variant-numeric: tabular-nums;
+  text-align: right !important;
 }
 
 .swatch {
   display: inline-block;
+
   width: calc(var(--spacing) * 4);
   height: calc(var(--spacing) * 4);
   border: 1px solid var(--border-color-default);
   border-radius: var(--radius-sm);
+
   vertical-align: middle;
 }
 </style>
