@@ -10,7 +10,7 @@
 #let cell = 1pt
 #let px = cell / 14
 
-// 1px black outline shared by full/part stitches and french knots/beads.
+// 1px black outline of french knots and beads. Full and part stitches have no outline.
 #let outline = px + rgb("000000")
 
 // Grid line numbers: bold labels placed just outside the pattern area, with a small gap and padding.
@@ -59,7 +59,7 @@
       top + left,
       dx: stitch.x * cell,
       dy: stitch.y * cell,
-      rect(width: size, height: size, fill: fill, stroke: outline),
+      rect(width: size, height: size, fill: fill, stroke: none),
     )
 
     if palitem.symbol != none {
@@ -111,7 +111,7 @@
 
     place(top + left, dx: stitch.x * cell, dy: stitch.y * cell, polygon(
       fill: fill,
-      stroke: outline,
+      stroke: none,
       ..points,
     ))
 
