@@ -426,6 +426,20 @@ floss-usage-french-knots = French knots
 floss-usage-beads = Beads
 floss-usage-description = Description
 floss-usage-total = Total
+floss-estimate-fabric-count = Fabric count
+floss-estimate-cross-strands = Strands (cross)
+floss-estimate-line-strands = Strands (back)
+floss-estimate-skein-strands = Strands in skein
+floss-estimate-skein-length = Skein length (m)
+floss-estimate-reserve = Reserve (%)
+floss-estimate-rounding = Round skeins
+floss-estimate-rounding-half = Up to ½
+floss-estimate-rounding-whole = Up to 1
+floss-estimate-reset = Reset
+floss-estimate-meters = Thread (m)
+floss-estimate-yards = Thread (yd)
+floss-estimate-skeins = Skeins
+floss-estimate-note = Thread length is the length of a full skein thread (all strands). It is an estimate: the reserve covers tails, starts and travelling on the back. The fabric count here doesn't change the pattern.
 
 ## Grid properties.
 
