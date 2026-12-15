@@ -78,29 +78,68 @@
   table.cell(colspan: 2, [#pattern.info.description]),
 )
 
-// Palette.
-#table(
-  stroke: none,
-  columns: 5,
-  align: (center, center, left, left, left),
-  table.header[*Symbol*][*Color*][*Brand*][*Number*][*Color Name*],
-  table.hline(),
-  ..for palitem in pattern.palette {
-    (
-      [
-        #if palitem.symbol != none {
-          set text(font: palitem.symbol.font)
-          set align(center)
-          palitem.symbol.char
-        }
-      ],
-      box(width: 1.6em, height: 0.9em, fill: palitem.color, stroke: 0.5pt + black, baseline: 0.1em),
-      [#palitem.brand],
-      [#palitem.number],
-      [#palitem.name],
-    )
-  },
-)
+// Palette and thread use.
+// The app calculates the thread use from the pattern and the settings of the "Floss Usage" window,
+// and provides it as the `floss-usage.json` file.
+#let floss-usage = json("floss-usage.json")
+#let counts = floss-usage.counts
+
+#let symbol-cell(palitem) = {
+  if palitem.symbol != none {
+    set text(font: palitem.symbol.font)
+    palitem.symbol.char
+  }
+}
+#let swatch(palitem) = box(width: 1.6em, height: 0.9em, fill: palitem.color, stroke: 0.5pt + black, baseline: 0.1em)
+#let num(value) = if value == 0 { [] } else { [#calc.round(value, digits: 1)] }
+// The column of the pattern's own fabric count is bold.
+#let count-header(count, unit) = {
+  let label = [Aida #count \ (#unit)]
+  if count == floss-usage.fabricCount { strong(label) } else { label }
+}
+
+#let thread-table(unit, key, info) = {
+  let info-columns = if info { 5 } else { 3 }
+  table(
+    stroke: none,
+    columns: if info { (auto, auto, auto, auto, 1fr) } else { (auto, auto, 1fr) } + (auto,) * counts.len(),
+    align: (center, center) + (if info { (center, left, left) } else { (left,) }) + (right,) * counts.len(),
+    table.header(
+      ..if info { ([*Symbol*], [*Color*], [*Strands*], [*Number*], [*Color Name*]) } else {
+        ([*Symbol*], [*Color*], [*Number*])
+      },
+      ..counts.map(count => count-header(count, unit)),
+    ),
+    table.hline(),
+    ..for (palindex, palitem) in pattern.palette.enumerate() {
+      let use = floss-usage.colors.at(palindex)
+      (
+        symbol-cell(palitem),
+        swatch(palitem),
+        ..if info { ([#floss-usage.crossStrands],) },
+        [#palitem.brand #palitem.number],
+        ..if info { ([#palitem.name],) },
+        ..use.byCount.map(u => num(u.at(key))),
+      )
+    },
+    table.hline(),
+    table.cell(colspan: info-columns, align: left)[*Total*],
+    ..floss-usage.total.byCount.map(u => [*#num(u.at(key))*]),
+    ..if info {
+      (table.cell(colspan: info-columns, align: left)[*Skeins*], ..floss-usage.total.byCount.map(u => [*#u.skeins*]))
+    },
+  )
+}
+
+#[
+  #set text(size: 10pt)
+  *Thread use, meters.*
+  Strands: #floss-usage.crossStrands (cross), #floss-usage.lineStrands (back stitch) · Reserve: #floss-usage.reserve%
+  #thread-table("m", "meters", true)
+
+  *Thread use, yards.*
+  #thread-table("yd", "yards", false)
+]
 
 // Chart frames.
 #let fit-columns = 30 // How many columns a page holds when chart pages are fitted to the paper.
@@ -175,78 +214,3 @@
 // Monochrome pattern frames.
 #if show-mono-chart { render-chart(false) }
 
-// Thread use.
-// The app calculates it from the pattern and the settings of the "Floss Usage" window,
-// and provides it as the `floss-usage.json` file.
-#let floss-usage = json("floss-usage.json")
-
-#let symbol-cell(palitem) = {
-  if palitem.symbol != none {
-    set text(font: palitem.symbol.font)
-    palitem.symbol.char
-  }
-}
-#let swatch(palitem) = box(width: 1.6em, height: 0.9em, fill: palitem.color, stroke: 0.5pt + black, baseline: 0.1em)
-#let num(value) = if value == 0 { [] } else { [#calc.round(value, digits: 1)] }
-
-#pagebreak(weak: true)
-#set page(width: auto, height: auto) if paper == "fit"
-#set page(paper: text-paper, margin: page-margin) if paper != "fit"
-#set text(size: 10pt)
-
-#heading(level: 2)[Thread Use]
-Fabric: #pattern.fabric.kind #floss-usage.fabricCount ct ·
-Strands: #floss-usage.crossStrands (cross), #floss-usage.lineStrands (back stitch) ·
-Reserve: #floss-usage.reserve%
-
-#table(
-  stroke: none,
-  columns: (auto, auto, auto, auto, 1fr, auto, auto, auto),
-  align: (center, center, center, left, left, right, right, right),
-  table.header[*Symbol*][*Color*][*Strands*][*Number*][*Color Name*][*Thread Use* \ *(m)*][*Thread Use* \ *(yd)*][*Skeins*],
-  table.hline(),
-  ..for (palindex, palitem) in pattern.palette.enumerate() {
-    let use = floss-usage.colors.at(palindex)
-    (
-      symbol-cell(palitem),
-      swatch(palitem),
-      [#floss-usage.crossStrands],
-      [#palitem.brand #palitem.number],
-      [#palitem.name],
-      num(use.meters),
-      num(use.yards),
-      num(use.skeins),
-    )
-  },
-  table.hline(),
-  [], [], [], [*Total*], [], [*#num(floss-usage.total.meters)*], [*#num(floss-usage.total.yards)*], [*#num(floss-usage.total.skeins)*],
-)
-
-// A separate page, so that it can be left out of the printed pattern or put into a listing.
-#pagebreak()
-#heading(level: 2)[Thread Use by Fabric Count]
-Thread length in meters / yards for Aida of every count.
-
-#let count-columns = floss-usage.counts.len()
-#table(
-  stroke: none,
-  columns: 3 + count-columns,
-  align: (center, center, left) + (right,) * count-columns,
-  table.header(
-    [*Symbol*], [*Color*], [*Number*],
-    ..floss-usage.counts.map(count => [*Aida #count* \ m / yd]),
-  ),
-  table.hline(),
-  ..for (palindex, palitem) in pattern.palette.enumerate() {
-    let use = floss-usage.colors.at(palindex)
-    (
-      symbol-cell(palitem),
-      swatch(palitem),
-      [#palitem.brand #palitem.number],
-      ..use.byCount.map(u => if u.meters == 0 { [] } else { [#num(u.meters) / #num(u.yards)] }),
-    )
-  },
-  table.hline(),
-  [], [], [*Total*], ..floss-usage.total.byCount.map(u => [*#num(u.meters) / #num(u.yards)*]),
-  [], [], [*Skeins*], ..floss-usage.total.byCount.map(u => [*#u.skeins*]),
-)
