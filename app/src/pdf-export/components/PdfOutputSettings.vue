@@ -177,7 +177,7 @@ function update<K extends keyof PdfOutputSettings>(key: K, value: PdfOutputSetti
         :label="$t('pdf-export-output-center-lines')"
         @update:model-value="update('centerLines', $event as boolean)"
       />
-      <FormField v-if="settings.centerLines" :label="$t('pdf-export-output-center-lines-style')">
+      <FormField :label="$t('pdf-export-output-center-lines-style')">
         <InputColor :model-value="settings.centerLineColor" @update:model-value="update('centerLineColor', $event)" />
         <InputNumber
           :model-value="settings.centerLineWidth"

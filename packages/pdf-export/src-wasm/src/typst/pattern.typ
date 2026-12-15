@@ -34,6 +34,8 @@
   minor: grid-line("minorLine", "C8C8C8", 0.1),
   major: grid-line("majorLine", "646464", 0.25),
   center: if setting("centerLines", true) { grid-line("centerLine", "000000", 0.5) } else { none },
+  // The outline around the pattern looks the same as the center lines.
+  outline: grid-line("centerLine", "000000", 0.5),
 )
 
 #let placement-alignment = {
@@ -52,13 +54,7 @@
   description: [#pattern.info.description],
 )
 
-#let page-header = context [
-  #set text(10pt)
-  Page #counter(page).display("1") #h(1em)
-  #emph[#pattern.info.title] #h(1fr) #emph[#pattern.info.author]
-]
-
-#set page(paper: text-paper, margin: page-margin, header: page-header)
+#set page(paper: text-paper, margin: page-margin)
 #set text(font: "Fixel", size: 14pt)
 
 // Pattern info.
@@ -107,8 +103,6 @@
 )
 
 // Chart frames.
-#let caption-gap = 0.4em
-#let frame-caption(i, n) = [Frame #i/#n]
 #let fit-columns = 30 // How many columns a page holds when chart pages are fitted to the paper.
 
 #let chart-frames(color) = {
@@ -132,9 +126,7 @@
   // The free area of the page.
   let (width, height) = if paper == "us-letter" { (8.5in, 11in) } else { (210mm, 297mm) }
   let area-width = width - 2 * page-margin
-  // Leave room for the "Frame i/n" caption under a frame. Must be called within a context.
-  let caption-height = measure(figure(box(), numbering: none, caption: frame-caption(99, 99), gap: caption-gap)).height
-  let area-height = height - 2 * page-margin - caption-height
+  let area-height = height - 2 * page-margin
 
   let cell-size = if fit-to-page {
     // Cells as large as possible, so that `fit-columns` columns fill the page width.
@@ -170,10 +162,9 @@
     }
   } else {
     let frames = chart-frames(color)
-    for (i, frame) in frames.enumerate(start: 1) {
+    for frame in frames {
       pagebreak(weak: true)
-      let chart = figure(frame, numbering: none, caption: frame-caption(i, frames.len()), gap: caption-gap)
-      block(width: 100%, height: 100%, align(placement-alignment, box(chart)))
+      block(width: 100%, height: 100%, align(placement-alignment, box(frame)))
     }
   }
 }

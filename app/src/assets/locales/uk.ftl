@@ -707,7 +707,7 @@ pdf-export-output-grid-numbers-frame = Зверху й зліва на кожн�
 pdf-export-output-minor-lines = Тонкі лінії: колір і товщина, мм
 pdf-export-output-major-lines = Основні лінії (кожні 10): колір і товщина, мм
 pdf-export-output-center-lines = Центральні лінії
-pdf-export-output-center-lines-style = Центральні лінії: колір і товщина, мм
+pdf-export-output-center-lines-style = Центральні лінії й контур схеми: колір і товщина, мм
 pdf-export-output-charts = Схеми
 pdf-export-output-scale = Масштаб, %
 pdf-export-output-scale-description = 100% = реальний розмір вишивки за каунтом тканини (напр., 1,81 мм на клітинку для 14 каунта).

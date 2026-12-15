@@ -60,7 +60,7 @@ export interface PdfOutputSettings {
   minorLineWidth: number;
   majorLineColor: string;
   majorLineWidth: number;
-  /** Whether to draw the horizontal and vertical center lines. */
+  /** Whether to draw the horizontal and vertical center lines. The outline of the chart uses the same style. */
   centerLines: boolean;
   centerLineColor: string;
   centerLineWidth: number;

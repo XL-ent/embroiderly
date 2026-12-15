@@ -703,7 +703,7 @@ pdf-export-output-grid-numbers-frame = Top and left on every page
 pdf-export-output-minor-lines = Minor lines: color and width, mm
 pdf-export-output-major-lines = Major lines (every 10): color and width, mm
 pdf-export-output-center-lines = Center lines
-pdf-export-output-center-lines-style = Center lines: color and width, mm
+pdf-export-output-center-lines-style = Center lines and chart outline: color and width, mm
 pdf-export-output-charts = Charts
 pdf-export-output-scale = Scale, %
 pdf-export-output-scale-description = 100% = the real size of the embroidery for the fabric count (e.g. 1.81 mm per cell on 14 count).
