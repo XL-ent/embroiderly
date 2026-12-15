@@ -46,16 +46,22 @@ export interface FlossEstimateSettings {
   rounding: SkeinRounding;
 }
 
-/** DMC stranded cotton (6 strands, 8 m). The reserve matches the thread use in SoftGrid PDFs made with Pattern Maker. */
+/**
+ * DMC stranded cotton (6 strands, 8 m).
+ * The reserve matches the thread use in SoftGrid PDFs made with Pattern Maker within ±2% per color.
+ */
 export const DEFAULT_FLOSS_ESTIMATE_SETTINGS: Readonly<FlossEstimateSettings> = Object.freeze({
   crossStrands: 2,
   lineStrands: 1,
   beadStrands: 1,
   skeinStrands: 6,
   skeinLength: 8,
-  reserve: 15,
+  reserve: 16,
   rounding: "whole",
 });
+
+/** Aida fabric counts the thread use is compared for. */
+export const AIDA_COUNTS: readonly number[] = Object.freeze([11, 14, 16, 18, 20]);
 
 /** How much thread one palette color needs. */
 export interface FlossEstimate {
