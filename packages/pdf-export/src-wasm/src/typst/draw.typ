@@ -158,21 +158,26 @@
 
 // Resolves the strokes of the grid lines in the frame's own units.
 // `grid-lines` is either `auto` (the pattern's grid settings, scaled together with the cells)
-// or a dictionary with `minor`, `major` and optionally `center` entries, each `(color: color, width: length)`
+// or a dictionary with `minor`, `major` and optionally `center` and `outline` entries, each `(color: color, width: length)`
 // with the width measured on paper; `k` is the ratio between the size on paper and the frame's own units.
-#let resolve-grid-lines(grid, grid-lines, k) = {
+// `outline` is drawn along the outer edge of the pattern.
+// When `color` is `false` (a monochrome chart), the lines are converted to shades of gray.
+#let resolve-grid-lines(grid, grid-lines, k, color: true) = {
+  let paint(c) = if color { c } else { luma(c) }
   if grid-lines == auto {
     return (
-      minor: (paint: grid.minor-lines.color, thickness: grid.minor-lines.thickness * px),
-      major: (paint: grid.major-lines.color, thickness: grid.major-lines.thickness * px),
+      minor: (paint: paint(grid.minor-lines.color), thickness: grid.minor-lines.thickness * px),
+      major: (paint: paint(grid.major-lines.color), thickness: grid.major-lines.thickness * px),
       center: none,
+      outline: none,
     )
   }
-  let stroke-of(line) = if line == none { none } else { (paint: line.color, thickness: line.width / k) }
+  let stroke-of(line) = if line == none { none } else { (paint: paint(line.color), thickness: line.width / k) }
   (
     minor: stroke-of(grid-lines.minor),
     major: stroke-of(grid-lines.major),
     center: stroke-of(grid-lines.at("center", default: none)),
+    outline: stroke-of(grid-lines.at("outline", default: none)),
   )
 }
 
@@ -254,6 +259,19 @@
       if numbers-top { place(center + bottom, dx: x, dy: -label-gap, grid-label(i, size: label-size)) }
       // Anchor the number's top-center just below the line.
       if numbers-bottom { place(center + top, dx: x, dy: ph + label-gap, grid-label(i, size: label-size)) }
+    }
+  }
+
+  // The outline of the pattern, on the frame sides that lie on the outer edge of the pattern.
+  let outline-stroke = strokes.at("outline", default: none)
+  if outline-stroke != none {
+    if bounds.y == 0 { place(top + left, line(start: (0pt, 0pt), end: (pw, 0pt), stroke: outline-stroke)) }
+    if bounds.x == 0 { place(top + left, line(start: (0pt, 0pt), end: (0pt, ph), stroke: outline-stroke)) }
+    if bounds.y + bounds.height == fabric.height {
+      place(top + left, line(start: (0pt, ph), end: (pw, ph), stroke: outline-stroke))
+    }
+    if bounds.x + bounds.width == fabric.width {
+      place(top + left, line(start: (pw, 0pt), end: (pw, ph), stroke: outline-stroke))
     }
   }
 
@@ -483,7 +501,8 @@
 // `grid-numbers` is `"frame"` (top and left of every frame) or `"contour"` (only along the outer edge of the pattern).
 //
 // `grid-lines` is `auto` (the pattern's grid settings, scaled together with the cells) or
-// `(minor: (color: .., width: ..), major: (..), center: (..) or none)` with widths measured on paper.
+// `(minor: (color: .., width: ..), major: (..), center: (..) or none, outline: (..) or none)` with widths measured on paper.
+// On a monochrome chart (`color: false`), the grid lines are drawn in shades of gray.
 #let render-frames(
   pattern,
   color: true,
@@ -518,7 +537,7 @@
       show-centering-marks: show-centering-marks,
       label-size: if label-size == auto { default-label-size } else { label-size / k },
       grid-numbers: grid-numbers,
-      grid-lines: resolve-grid-lines(pattern.grid, grid-lines, k),
+      grid-lines: resolve-grid-lines(pattern.grid, grid-lines, k, color: color),
     )
 
     if cell-size == auto {

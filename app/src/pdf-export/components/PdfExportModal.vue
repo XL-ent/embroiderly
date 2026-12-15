@@ -479,8 +479,9 @@ onUnmounted(() => service.destroy());
 
 <style module>
 .dialog[data-slot="content"] > [data-slot="body"] {
+  overflow: hidden;
   display: grid;
-  grid-template: "aside settings toolbar" auto "aside settings main" 1fr / auto auto 1fr;
+  grid-template: "aside settings toolbar" auto "aside settings main" minmax(0, 1fr) / auto auto 1fr;
 
   padding: 0;
 }
@@ -507,10 +508,14 @@ onUnmounted(() => service.destroy());
 }
 
 .aside-block {
+  overflow-y: auto;
   grid-area: settings;
 
   width: var(--container-xs);
   height: 100%;
+
+  /* Scroll the side panel itself rather than stretching the whole dialog (and the preview). */
+  min-height: 0;
   border-right: 1px solid var(--border-color-default);
 }
 
