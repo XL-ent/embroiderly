@@ -72,37 +72,35 @@
 #let swatch(palitem) = box(width: 8.5pt, height: 8.5pt, fill: palitem.color, stroke: 0.25pt + black, baseline: 1pt)
 #let num(value) = if value == 0 { [] } else { [#calc.round(value, digits: 1)] }
 
-// Thread use by fabric count, in two small tables side by side under the legend: meters and yards.
-// The rows follow the legend's order, so only the color swatch identifies a thread here:
-// thread numbers appear once, in the legend (Pattern Keeper reads them from there).
-#let thread-table(title, key, with-swatch) = {
+// Thread use by fabric count, in two tables side by side under the legend: meters and yards.
+// Each row is keyed by the thread number.
+#let thread-table(title, key) = {
   // The column of the pattern's own fabric count is bold.
   let header(count) = if count == floss-usage.fabricCount { strong[#count] } else { [#count] }
   table(
     stroke: none,
-    inset: (x: 4pt, y: 0pt),
-    rows: 12pt, // The same row height in both tables, so that their rows line up.
-    columns: if with-swatch { 1 } else { 0 } + counts.len(),
-    align: (if with-swatch { (center + horizon,) } else { () }) + (right + horizon,) * counts.len(),
+    inset: (x: 4pt, y: 2pt),
+    columns: (auto,) + (1fr,) * counts.len(),
+    align: (left,) + (right,) * counts.len(),
     table.header(
-      table.cell(colspan: counts.len() + if with-swatch { 1 } else { 0 }, align: left)[*#title*],
-      ..if with-swatch { ([],) },
+      table.cell(colspan: counts.len() + 1, inset: (x: 0pt, y: 4pt))[*#title*],
+      [*DMC*],
       ..counts.map(header),
     ),
     table.hline(stroke: 0.5pt),
     ..for (palindex, palitem) in pattern.palette.enumerate() {
       let use = floss-usage.colors.at(palindex)
-      (..if with-swatch { (swatch(palitem),) }, ..use.byCount.map(u => num(u.at(key))))
+      ([#palitem.number], ..use.byCount.map(u => num(u.at(key))))
     },
   )
 }
 
 #let thread-use = {
-  set text(size: 8pt)
+  set text(size: 9pt)
   grid(
-    columns: 2,
+    columns: (1fr, 1fr),
     column-gutter: 2em,
-    thread-table("Thread use, m (Aida)", "meters", true), thread-table("Thread use, yd (Aida)", "yards", false),
+    thread-table("Thread Use by Aida count, meters", "meters"), thread-table("Thread Use by Aida count, yards", "yards"),
   )
 }
 
@@ -128,7 +126,7 @@
   #table(
     stroke: none,
     columns: 5,
-    inset: (x: 4pt, y: 2pt),
+    inset: (x: 4pt, y: 1.2pt),
     align: (left + horizon, right + horizon, left + horizon, left + horizon, left + horizon),
     table.header([*Symbol*], [*Strands*], [*Type*], [*Number*], [*Color*]),
     table.hline(stroke: 1pt),
@@ -137,12 +135,11 @@
         [
           #swatch(palitem)
           #h(1.2em)
-          // The symbol on white, so that it's readable for any thread color; the color is in the swatch.
-          // No fixed height: the box takes the symbol's baseline, so the symbol is on one line with the row text
-          // (Pattern Keeper links a symbol to its thread by the legend row). The empty box is a strut for a blank symbol.
-          #box(width: 10pt, fill: white, stroke: 0.25pt + black, outset: (top: 1.5pt, bottom: 2.5pt))[
-            #box(height: 6.5pt)#h(1fr)#text(size: 9pt, symbol-cell(palitem))#h(1fr)
-          ]
+          // As in Pattern Maker's legend: the symbol in a cell filled with the thread color.
+          #box(width: 8.5pt, height: 8.5pt, fill: palitem.color, stroke: 0.25pt + black, baseline: 1.3pt, align(
+            center + horizon,
+            text(size: 8.8pt, fill: black, symbol-cell(palitem)),
+          ))
         ],
         [#floss-usage.crossStrands],
         [#palitem.brand],
@@ -229,5 +226,5 @@
 // The legend and the thread use, after the chart.
 #pagebreak(weak: true)
 #legend
-#v(1em)
+#v(2em)
 #thread-use
