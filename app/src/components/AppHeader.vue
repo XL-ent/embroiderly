@@ -23,7 +23,7 @@ import { useEditor, useEditorModals, useFilePicker, useI18n } from "~/composable
 import { useTour } from "~/composables/core/";
 import { Fabric, deserializeFabricColors } from "~/lib/pattern/";
 import { useSettingsStore } from "~/settings/";
-import { usePatternFileStore, usePatternStore } from "~/stores/";
+import { WorkspaceLayout, useEditorStateStore, usePatternFileStore, usePatternStore } from "~/stores/";
 import { getSystemInfo } from "~/utils/system.ts";
 import { isMainWindow, openWindow } from "~/utils/windows.ts";
 
@@ -40,6 +40,7 @@ const filePicker = useFilePicker();
 const patternStore = usePatternStore();
 const patternFileStore = usePatternFileStore();
 const settingsStore = useSettingsStore();
+const editorStateStore = useEditorStateStore();
 
 // This variable is needed for the conditional component rendering.
 // We must declare it in the setup function, since template doesn't have access to global variables.
@@ -298,10 +299,26 @@ const appMenu = computed(() => {
     ],
   ];
 
+  const layoutItem = (layout: WorkspaceLayout, label: string) => ({
+    type: "checkbox",
+    label,
+    checked: editorStateStore.workspaceLayout === layout,
+    onSelect: () => (editorStateStore.workspaceLayout = layout),
+  });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const windowItems: any[][] = [
+    [
+      layoutItem(WorkspaceLayout.Single, fluent.$t("app-menu-window-layout-single")),
+      layoutItem(WorkspaceLayout.Columns, fluent.$t("app-menu-window-layout-columns")),
+      layoutItem(WorkspaceLayout.Rows, fluent.$t("app-menu-window-layout-rows")),
+    ],
+  ];
+
   const desktopMenubarMenus: MenubarMenu[] = [
     { label: fluent.$t("app-menu-file"), items: fileItems },
     { label: fluent.$t("app-menu-pattern"), hidden: patternStore.pattern.isNil, items: patternItems },
     { label: fluent.$t("app-menu-tools"), items: toolsItems },
+    { label: fluent.$t("app-menu-window"), items: windowItems },
     { label: fluent.$t("app-menu-help"), items: helpItems },
   ];
 
@@ -312,6 +329,7 @@ const appMenu = computed(() => {
         ? []
         : [{ label: fluent.$t("app-menu-pattern"), children: patternItems as DropdownMenuItem[][] }]),
       { label: fluent.$t("app-menu-tools"), children: toolsItems as DropdownMenuItem[][] },
+      { label: fluent.$t("app-menu-window"), children: windowItems as DropdownMenuItem[][] },
       { label: fluent.$t("app-menu-help"), children: helpItems as DropdownMenuItem[][] },
     ],
   ];

@@ -2,7 +2,7 @@ import { useConfirm, useToast } from "@embroiderly/ui";
 import { readFile } from "@tauri-apps/plugin-fs";
 
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { markRaw, ref, shallowReactive } from "vue";
 
 import { useEditor, useFilePicker, useI18n } from "~/composables/";
 import { NoFileHandleError, UnsavedChangesError, UnsupportedPatternTypeError } from "~/lib/errors.ts";
@@ -32,6 +32,14 @@ export const usePatternFileStore = defineStore(
 
     const loading = ref(false);
 
+    /**
+     * Patterns already loaded into the frontend, by ID.
+     * Several workspace panes may show patterns at once, and each pane keeps the same `Pattern` object,
+     * so its canvas keeps the zoom and position when another pane becomes active.
+     * Only the active pattern is edited, so an inactive one never gets stale.
+     */
+    const loadedPatterns = shallowReactive(new Map<string, Pattern>());
+
     function switchPattern(id: string) {
       currentPatternId.value = id;
     }
@@ -42,6 +50,7 @@ export const usePatternFileStore = defineStore(
     }
 
     function removeOpenedPattern(id: string) {
+      loadedPatterns.delete(id);
       const index = openedPatterns.value.findIndex((p) => p.id === id);
       if (index !== -1) openedPatterns.value.splice(index, 1);
     }
@@ -58,6 +67,28 @@ export const usePatternFileStore = defineStore(
       } finally {
         loading.value = false;
       }
+    }
+
+    /** Returns the already loaded pattern or loads it from the editor and keeps it for the next calls. */
+    const loadingPatterns = new Map<string, Promise<Pattern>>();
+    function getPattern(id: string): Promise<Pattern> {
+      const loaded = loadedPatterns.get(id);
+      if (loaded) return Promise.resolve(loaded);
+
+      // Several panes may ask for the same pattern at once: they must all get the same object.
+      let promise = loadingPatterns.get(id);
+      if (!promise) {
+        promise = loadPattern(id)
+          .then((pattern) => {
+            const raw = markRaw(pattern);
+            // The pattern may have been closed while it was loading.
+            if (openedPatterns.value.some((p) => p.id === id) && !loadedPatterns.has(id)) loadedPatterns.set(id, raw);
+            return loadedPatterns.get(id) ?? raw;
+          })
+          .finally(() => loadingPatterns.delete(id));
+        loadingPatterns.set(id, promise);
+      }
+      return promise;
     }
 
     /** Adds a Borsh-serialized pattern directly to the editor. Returns the pattern ID. */
@@ -335,6 +366,8 @@ export const usePatternFileStore = defineStore(
       switchPattern,
       updateOpenedPattern,
       loadPattern,
+      loadedPatterns,
+      getPattern,
       addPattern,
       openPattern,
       createPattern,

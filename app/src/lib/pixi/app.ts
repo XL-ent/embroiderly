@@ -79,6 +79,8 @@ export class PatternApplication extends EventTarget {
     });
 
     this.#viewport.init(this.#pixi.renderer.events.domElement, options?.viewport);
+    // The viewport assumes the window size until told otherwise, so the first "fit" would be off-center in a smaller wrapper.
+    this.#viewport.resizeScreen(width, height);
     this.#pixi.stage = this.#viewport;
 
     this.#textureManager = new TextureManager(this.#pixi.renderer, options?.textureManager);

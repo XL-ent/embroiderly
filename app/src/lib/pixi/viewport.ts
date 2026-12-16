@@ -97,6 +97,9 @@ export class PatternViewport extends Container {
       eventMode: "static",
       interactiveChildren: true,
     });
+    // The default options also set `interactive: false`, which Pixi.js turns into `eventMode: "passive"`
+    // once its events module is loaded (i.e. for every canvas created after the first one), so the viewport would ignore the pointer.
+    this.eventMode = "static";
     this.addChildAt(this.content, 0);
   }
 
