@@ -11,7 +11,7 @@
 //! - character codes in the content streams, widths and the `ToUnicode` map are switched to the original glyph IDs,
 //!   so that `CIDToGIDMap /Identity` keeps working.
 //!
-//! Text fonts are left as is.
+//! Text fonts stay subset, but get a `cmap` table built from their `ToUnicode` maps.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
@@ -28,13 +28,9 @@ pub struct SymbolFont<'a> {
   pub data: &'a [u8],
 }
 
-/// Embeds the given symbol fonts completely and with their original glyph IDs.
-/// Returns the rewritten PDF, or the original one when it doesn't use any of the fonts.
+/// Embeds the given symbol fonts completely and with their original glyph IDs,
+/// and adds `cmap` tables to the other (subset) fonts.
 pub fn embed_symbol_fonts(pdf: Vec<u8>, fonts: &[SymbolFont<'_>]) -> Result<Vec<u8>> {
-  if fonts.is_empty() {
-    return Ok(pdf);
-  }
-
   let mut doc = Document::load_mem(&pdf).context("Failed to parse the exported PDF")?;
 
   // Font dictionaries (Type0) to rewrite with their glyph remapping (subset GID -> original GID).
@@ -141,8 +137,20 @@ pub fn embed_symbol_fonts(pdf: Vec<u8>, fonts: &[SymbolFont<'_>]) -> Result<Vec<
     remaps.insert(type0_id, remap);
   }
 
-  if remaps.is_empty() {
-    return Ok(pdf);
+  // The other (text) fonts stay subset, but get a `cmap` table built from their `ToUnicode` maps,
+  // like the fonts in the PDFs that Pattern Keeper reads well (it reads the legend text with them).
+  let other_type0_ids: Vec<ObjectId> = doc
+    .objects
+    .iter()
+    .filter_map(|(id, obj)| {
+      let dict = obj.as_dict().ok()?;
+      let is_type0 = dict.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"Type0".as_slice());
+      (is_type0 && !remaps.contains_key(id)).then_some(*id)
+    })
+    .collect();
+  let mut patched_font_files = HashSet::new();
+  for type0_id in other_type0_ids {
+    let _ = add_cmap_to_font(&mut doc, type0_id, &mut patched_font_files);
   }
 
   // Rewrite the character codes in every content stream that uses the fonts.
@@ -159,6 +167,156 @@ pub fn embed_symbol_fonts(pdf: Vec<u8>, fonts: &[SymbolFont<'_>]) -> Result<Vec<
   let mut out = Vec::new();
   doc.save_to(&mut out).context("Failed to write the PDF")?;
   Ok(out)
+}
+
+/// Adds a `cmap` table (built from the `ToUnicode` map) to the embedded TrueType font program of a Type0 font.
+fn add_cmap_to_font(doc: &mut Document, type0_id: ObjectId, patched: &mut HashSet<ObjectId>) -> Result<()> {
+  let to_unicode_id = doc.get_dictionary(type0_id)?.get(b"ToUnicode")?.as_reference()?;
+  let to_unicode = parse_to_unicode(&doc.get_object(to_unicode_id)?.as_stream()?.decompressed_content()?);
+  let cid_font_id = doc.get_dictionary(type0_id)?.get(b"DescendantFonts")?.as_array()?[0].as_reference()?;
+  let descriptor_id = doc.get_dictionary(cid_font_id)?.get(b"FontDescriptor")?.as_reference()?;
+  let font_file_id = doc.get_dictionary(descriptor_id)?.get(b"FontFile2")?.as_reference()?;
+  if !patched.insert(font_file_id) {
+    return Ok(());
+  }
+
+  // Character -> glyph ID (== CID with `CIDToGIDMap /Identity`), single BMP characters only.
+  let mut mappings: BTreeMap<u16, u16> = BTreeMap::new();
+  for (&cid, text) in &to_unicode {
+    let mut units = text.encode_utf16();
+    if let (Some(unit), None) = (units.next(), units.next())
+      && unit != 0xFFFF
+    {
+      mappings.entry(unit).or_insert(cid);
+    }
+  }
+  if mappings.is_empty() {
+    return Ok(());
+  }
+
+  let data = doc.get_object(font_file_id)?.as_stream()?.decompressed_content()?;
+  let Some(font) = add_sfnt_table(&data, *b"cmap", &build_cmap(&mappings)) else {
+    return Ok(());
+  };
+
+  let mut dict = Dictionary::new();
+  dict.set("Length1", font.len() as i64);
+  let mut stream = Stream::new(dict, font);
+  let _ = stream.compress();
+  *doc.get_object_mut(font_file_id)? = Object::Stream(stream);
+  Ok(())
+}
+
+/// Builds a `cmap` table with a single format 4 subtable (Windows, Unicode BMP).
+fn build_cmap(mappings: &BTreeMap<u16, u16>) -> Vec<u8> {
+  // One segment per character, plus the required final 0xFFFF segment.
+  let mut segments: Vec<(u16, u16)> = mappings.iter().map(|(&ch, &gid)| (ch, gid)).collect();
+  segments.push((0xFFFF, 0));
+  let seg_count = segments.len() as u16;
+  let seg_count_x2 = seg_count * 2;
+  let entry_selector = 15 - seg_count.leading_zeros() as u16; // floor(log2(seg_count))
+  let search_range = 2 * (1 << entry_selector);
+  let range_shift = seg_count_x2 - search_range;
+
+  let mut sub = Vec::new();
+  let length = 16 + 8 * usize::from(seg_count);
+  for value in [4u16, length as u16, 0, seg_count_x2, search_range, entry_selector, range_shift] {
+    sub.extend_from_slice(&value.to_be_bytes());
+  }
+  for &(ch, _) in &segments {
+    sub.extend_from_slice(&ch.to_be_bytes()); // endCode
+  }
+  sub.extend_from_slice(&0u16.to_be_bytes()); // reservedPad
+  for &(ch, _) in &segments {
+    sub.extend_from_slice(&ch.to_be_bytes()); // startCode
+  }
+  for &(ch, gid) in &segments {
+    let delta = if ch == 0xFFFF { 1 } else { gid.wrapping_sub(ch) };
+    sub.extend_from_slice(&delta.to_be_bytes()); // idDelta
+  }
+  for _ in &segments {
+    sub.extend_from_slice(&0u16.to_be_bytes()); // idRangeOffset
+  }
+
+  let mut table = Vec::new();
+  table.extend_from_slice(&0u16.to_be_bytes()); // version
+  table.extend_from_slice(&1u16.to_be_bytes()); // numTables
+  table.extend_from_slice(&3u16.to_be_bytes()); // platformID: Windows
+  table.extend_from_slice(&1u16.to_be_bytes()); // encodingID: Unicode BMP
+  table.extend_from_slice(&12u32.to_be_bytes()); // offset
+  table.extend_from_slice(&sub);
+  table
+}
+
+/// Adds (or replaces) a table in a TrueType font file. Returns `None` if the data isn't a TrueType font.
+fn add_sfnt_table(data: &[u8], tag: [u8; 4], table: &[u8]) -> Option<Vec<u8>> {
+  let read_u16 = |offset: usize| -> Option<u16> { Some(u16::from_be_bytes(data.get(offset..offset + 2)?.try_into().ok()?)) };
+  let read_u32 = |offset: usize| -> Option<u32> { Some(u32::from_be_bytes(data.get(offset..offset + 4)?.try_into().ok()?)) };
+
+  let version = read_u32(0)?;
+  if version != 0x0001_0000 && version != u32::from_be_bytes(*b"true") {
+    return None;
+  }
+  let num_tables = usize::from(read_u16(4)?);
+
+  let mut tables: BTreeMap<[u8; 4], Vec<u8>> = BTreeMap::new();
+  for i in 0..num_tables {
+    let record = 12 + 16 * i;
+    let tag: [u8; 4] = data.get(record..record + 4)?.try_into().ok()?;
+    let offset = read_u32(record + 8)? as usize;
+    let length = read_u32(record + 12)? as usize;
+    tables.insert(tag, data.get(offset..offset + length)?.to_vec());
+  }
+  tables.insert(tag, table.to_vec());
+  if let Some(head) = tables.get_mut(b"head")
+    && head.len() >= 12
+  {
+    head[8..12].copy_from_slice(&[0; 4]); // checkSumAdjustment, recomputed below
+  }
+
+  let checksum = |bytes: &[u8]| -> u32 {
+    bytes.chunks(4).fold(0u32, |sum, chunk| {
+      let mut word = [0u8; 4];
+      word[..chunk.len()].copy_from_slice(chunk);
+      sum.wrapping_add(u32::from_be_bytes(word))
+    })
+  };
+
+  let num_tables = tables.len() as u16;
+  let entry_selector = 15 - num_tables.leading_zeros() as u16;
+  let search_range = 16 * (1u16 << entry_selector);
+  let range_shift = num_tables * 16 - search_range;
+
+  let mut out = Vec::new();
+  out.extend_from_slice(&version.to_be_bytes());
+  for value in [num_tables, search_range, entry_selector, range_shift] {
+    out.extend_from_slice(&value.to_be_bytes());
+  }
+  let mut offset = 12 + 16 * tables.len();
+  let mut body = Vec::new();
+  let mut head_offset = None;
+  for (tag, table) in &tables {
+    out.extend_from_slice(tag);
+    out.extend_from_slice(&checksum(table).to_be_bytes());
+    out.extend_from_slice(&(offset as u32).to_be_bytes());
+    out.extend_from_slice(&(table.len() as u32).to_be_bytes());
+    if tag == b"head" {
+      head_offset = Some(offset);
+    }
+    body.extend_from_slice(table);
+    while body.len() % 4 != 0 {
+      body.push(0);
+    }
+    offset = 12 + 16 * tables.len() + body.len();
+  }
+  out.extend_from_slice(&body);
+
+  if let Some(head_offset) = head_offset {
+    let adjustment = 0xB1B0_AFBAu32.wrapping_sub(checksum(&out));
+    out[head_offset + 8..head_offset + 12].copy_from_slice(&adjustment.to_be_bytes());
+  }
+
+  Some(out)
 }
 
 /// Removes the `ABCDEF+` subset tag from a font name.

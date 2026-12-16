@@ -11,7 +11,7 @@
 #let px = cell / 14
 
 // 1px black outline of french knots and beads. Full and part stitches have no outline.
-#let outline = px + rgb("000000")
+#let outline-of(cell) = cell / 14 + rgb("000000")
 
 // Grid line numbers: bold labels placed just outside the pattern area, with a small gap and padding.
 // The gap and the padding are proportional to the label size.
@@ -44,12 +44,12 @@
   }
 }
 
-#let draw-centering-mark(x, y, position) = {
+#let draw-centering-mark(x, y, position, cell: cell) = {
   let points = centering-mark-points(position).map(((cx, cy)) => (cx * cell, cy * cell))
   place(top + left, dx: x, dy: y, polygon(fill: rgb("A9A9A9"), stroke: none, ..points))
 }
 
-#let draw-full-stitches(palette, stitches, color) = {
+#let draw-full-stitches(palette, stitches, color, cell: cell) = {
   for stitch in stitches {
     let palitem = palette.at(stitch.palindex)
     let size = if stitch.kind == "petite" { cell / 2 } else { cell }
@@ -104,7 +104,7 @@
   }
 }
 
-#let draw-part-stitches(palette, stitches, color) = {
+#let draw-part-stitches(palette, stitches, color, cell: cell) = {
   for stitch in stitches {
     let palitem = palette.at(stitch.palindex)
     let fill = if color { palitem.color } else { white }
@@ -130,7 +130,7 @@
   }
 }
 
-#let draw-line-stitches(palette, stitches) = {
+#let draw-line-stitches(palette, stitches, cell: cell) = {
   for stitch in stitches {
     let palitem = palette.at(stitch.palindex)
     place(
@@ -144,7 +144,7 @@
   }
 }
 
-#let draw-node-stitches(palette, stitches) = {
+#let draw-node-stitches(palette, stitches, cell: cell) = {
   for stitch in stitches {
     let palitem = palette.at(stitch.palindex)
     let radius = 0.25 * cell
@@ -152,7 +152,7 @@
       top + left,
       dx: stitch.x * cell - radius,
       dy: stitch.y * cell - radius,
-      circle(radius: radius, fill: palitem.color, stroke: outline),
+      circle(radius: radius, fill: palitem.color, stroke: outline-of(cell)),
     )
   }
 }
@@ -163,7 +163,8 @@
 // with the width measured on paper; `k` is the ratio between the size on paper and the frame's own units.
 // `outline` is drawn along the outer edge of the pattern.
 // When `color` is `false` (a monochrome chart), the lines are converted to shades of gray.
-#let resolve-grid-lines(grid, grid-lines, k, color: true) = {
+#let resolve-grid-lines(grid, grid-lines, k, color: true, cell: cell) = {
+  let px = cell / 14
   let paint(c) = if color { c } else { luma(c) }
   if grid-lines == auto {
     return (
@@ -198,9 +199,10 @@
   label-size: default-label-size,
   numbers: "frame",
   lines: auto,
+  cell: cell,
 ) = {
   let label-gap = grid-label-gap-ratio * label-size
-  let strokes = if lines == auto { resolve-grid-lines(grid, auto, 1) } else { lines }
+  let strokes = if lines == auto { resolve-grid-lines(grid, auto, 1, cell: cell) } else { lines }
   let pw = bounds.width * cell
   let ph = bounds.height * cell
 
@@ -220,8 +222,8 @@
 
     if show-marks and i + bounds.y == center-y {
       let ya = if calc.rem(i + bounds.y, 10) == 0 { y - cell / 2 } else { y }
-      draw-centering-mark(-cell, ya, "left")
-      draw-centering-mark(pw, ya, "right")
+      draw-centering-mark(-cell, ya, "left", cell: cell)
+      draw-centering-mark(pw, ya, "right", cell: cell)
     }
   }
 
@@ -232,8 +234,8 @@
 
     if show-marks and i + bounds.x == center-x {
       let xa = if calc.rem(i + bounds.x, 10) == 0 { x - cell / 2 } else { x }
-      draw-centering-mark(xa, -cell, "top")
-      draw-centering-mark(xa, ph, "bottom")
+      draw-centering-mark(xa, -cell, "top", cell: cell)
+      draw-centering-mark(xa, ph, "bottom", cell: cell)
     }
   }
 
@@ -289,7 +291,7 @@
   }
 }
 
-#let draw-overlapping-zones(bounds, overlap) = {
+#let draw-overlapping-zones(bounds, overlap, cell: cell) = {
   if overlap != 0 {
     let dim = silver.transparentize(50%)
     if bounds.x > 0 {
@@ -348,6 +350,7 @@
   label-size: default-label-size,
   grid-numbers: "frame",
   grid-lines: auto,
+  cell: cell,
 ) = {
   let bx = bounds.x
   let by = bounds.y
@@ -390,8 +393,8 @@
   // Everything is drawn in pattern-local coordinates whose origin is the top-left corner of the pattern area.
   // Grid numbers and centering marks sit at negative coordinates around it.
   let content = box(width: 0pt, height: 0pt, {
-    draw-full-stitches(pattern.palette, full-stitches, color)
-    draw-part-stitches(pattern.palette, part-stitches, color)
+    draw-full-stitches(pattern.palette, full-stitches, color, cell: cell)
+    draw-part-stitches(pattern.palette, part-stitches, color, cell: cell)
     draw-grid(
       pattern.fabric,
       pattern.grid,
@@ -402,10 +405,11 @@
       label-size: label-size,
       numbers: grid-numbers,
       lines: grid-lines,
+      cell: cell,
     )
-    draw-line-stitches(pattern.palette, line-stitches)
-    draw-node-stitches(pattern.palette, node-stitches)
-    draw-overlapping-zones(bounds, preserved-overlap)
+    draw-line-stitches(pattern.palette, line-stitches, cell: cell)
+    draw-node-stitches(pattern.palette, node-stitches, cell: cell)
+    draw-overlapping-zones(bounds, preserved-overlap, cell: cell)
   })
 
   // Reserve a margin around the pattern.
@@ -528,35 +532,34 @@
     preserved-overlap: preserved-overlap,
   ).map(bounds => {
     // `draw-frame` measures text, so it needs a known context.
-    // `k` is the ratio between the size on paper and the frame's own units.
-    let draw(k) = draw-frame(
+    // Frames are drawn at their final size (no scaling transform), so that the chart symbols have
+    // their real font size in the PDF: Pattern Keeper takes the symbol size from the font size alone.
+    let draw(c) = draw-frame(
       pattern,
       bounds,
       color: color,
       preserved-overlap: preserved-overlap,
       show-grid-line-numbers: show-grid-line-numbers,
       show-centering-marks: show-centering-marks,
-      label-size: if label-size == auto { default-label-size } else { label-size / k },
+      label-size: if label-size == auto { 0.8 * c } else { label-size },
       grid-numbers: grid-numbers,
-      grid-lines: resolve-grid-lines(pattern.grid, grid-lines, k, color: color),
+      grid-lines: resolve-grid-lines(pattern.grid, grid-lines, 1, color: color, cell: c),
+      cell: c,
     )
 
     if cell-size == auto {
       layout(size => {
         let fit(drawn) = calc.min(size.width / drawn.at(1), size.height / drawn.at(2))
-        // The scale depends on the margins, and the margins depend on the label size at that scale:
-        // estimate the scale first, then draw the frame with the labels sized for it.
-        let s = fit(draw(1))
-        if label-size != auto { s = fit(draw(s)) }
-        let (frame, _, _) = draw(s)
-        scale(s * 100%, reflow: true, frame)
+        // The margins around the cells don't scale with them when the label size is fixed,
+        // so refine the cell size a few times.
+        let c = cell * fit(draw(cell))
+        if label-size != auto {
+          for _ in range(3) { c = c * fit(draw(c)) }
+        }
+        draw(c).at(0)
       })
     } else {
-      context {
-        let s = cell-size / cell
-        let (frame, _, _) = draw(s)
-        scale(s * 100%, reflow: true, frame)
-      }
+      context draw(cell-size).at(0)
     }
   })
 }
