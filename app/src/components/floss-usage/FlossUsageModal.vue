@@ -30,6 +30,9 @@ const estimateSettings = computed(() => ({ ...DEFAULT_FLOSS_ESTIMATE_SETTINGS, .
 function updateSetting<K extends keyof FlossEstimateSettings>(key: K, value: FlossEstimateSettings[K]) {
   settingsStore.flossEstimate = { ...estimateSettings.value, [key]: value };
 }
+function resetSettings() {
+  settingsStore.flossEstimate = { ...DEFAULT_FLOSS_ESTIMATE_SETTINGS };
+}
 
 const rows = computed(() => {
   const { palette, layers } = props.pattern;
@@ -161,7 +164,7 @@ const formatSkeins = (value: number) => (value ? value.toString() : "");
           color="neutral"
           variant="ghost"
           size="sm"
-          @click="settingsStore.flossEstimate = { ...DEFAULT_FLOSS_ESTIMATE_SETTINGS }"
+          @click="resetSettings"
         />
       </div>
       <Tabs :items="tabs" color="neutral" size="sm">
