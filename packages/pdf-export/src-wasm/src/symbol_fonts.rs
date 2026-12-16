@@ -1,0 +1,418 @@
+//! Post-processing of exported PDFs for Pattern Keeper.
+//!
+//! Typst (via krilla) embeds every font as a subset whose glyphs are renumbered and which has no `cmap` table.
+//! PDF viewers render such fonts fine, but Pattern Keeper reads the chart symbols from the embedded font programs
+//! and can't display (or even misidentifies) them.
+//!
+//! Patterns that Pattern Keeper reads well (e.g. from Pattern Maker, printed with "Microsoft: Print To PDF")
+//! embed the symbol fonts with their original glyph IDs and `cmap` tables.
+//! This module rewrites the exported PDF the same way for the symbol fonts:
+//! - the font program is replaced with the original (complete) font,
+//! - character codes in the content streams, widths and the `ToUnicode` map are switched to the original glyph IDs,
+//!   so that `CIDToGIDMap /Identity` keeps working.
+//!
+//! Text fonts are left as is.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fmt::Write as _;
+
+use anyhow::{Context as _, Result, anyhow};
+use lopdf::content::Content;
+use lopdf::{Dictionary, Document, Object, ObjectId, Stream, StringFormat};
+
+/// A symbol font to embed completely.
+pub struct SymbolFont<'a> {
+  /// The PostScript name, which is used as the `BaseFont` (without a subset tag) in PDF.
+  pub post_script_name: String,
+  /// The font file data. Must be a single font (not a collection).
+  pub data: &'a [u8],
+}
+
+/// Embeds the given symbol fonts completely and with their original glyph IDs.
+/// Returns the rewritten PDF, or the original one when it doesn't use any of the fonts.
+pub fn embed_symbol_fonts(pdf: Vec<u8>, fonts: &[SymbolFont<'_>]) -> Result<Vec<u8>> {
+  if fonts.is_empty() {
+    return Ok(pdf);
+  }
+
+  let mut doc = Document::load_mem(&pdf).context("Failed to parse the exported PDF")?;
+
+  // Font dictionaries (Type0) to rewrite with their glyph remapping (subset GID -> original GID).
+  let mut remaps: HashMap<ObjectId, HashMap<u16, u16>> = HashMap::new();
+  // One complete font program per font, shared by all font dictionaries that use it.
+  let mut font_files: HashMap<String, ObjectId> = HashMap::new();
+
+  let type0_ids: Vec<ObjectId> = doc
+    .objects
+    .iter()
+    .filter_map(|(id, obj)| {
+      let dict = obj.as_dict().ok()?;
+      let is_type0 = dict.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"Type0".as_slice());
+      is_type0.then_some(*id)
+    })
+    .collect();
+
+  for type0_id in type0_ids {
+    let base_font = {
+      let dict = doc.get_dictionary(type0_id)?;
+      String::from_utf8_lossy(dict.get(b"BaseFont")?.as_name()?).into_owned()
+    };
+    let post_script_name = strip_subset_tag(&base_font);
+    let Some(font) = fonts.iter().find(|font| font.post_script_name == post_script_name) else {
+      continue;
+    };
+    let face =
+      ttf_parser::Face::parse(font.data, 0).map_err(|e| anyhow!("Failed to parse font {post_script_name}: {e}"))?;
+
+    // Subset GID (== CID) -> Unicode text, from the `ToUnicode` map.
+    let to_unicode_id = doc.get_dictionary(type0_id)?.get(b"ToUnicode")?.as_reference()?;
+    let to_unicode = parse_to_unicode(&doc.get_object(to_unicode_id)?.as_stream()?.decompressed_content()?);
+
+    // Subset GID -> original GID, via the original font's `cmap`.
+    let mut remap = HashMap::new();
+    remap.insert(0, 0);
+    for (&cid, text) in &to_unicode {
+      let mut chars = text.chars();
+      if let (Some(ch), None) = (chars.next(), chars.next())
+        && let Some(gid) = face.glyph_index(ch)
+      {
+        remap.insert(cid, gid.0);
+      }
+    }
+
+    // The complete font program.
+    let font_file_id = *font_files.entry(post_script_name.to_string()).or_insert_with(|| {
+      let mut dict = Dictionary::new();
+      dict.set("Length1", font.data.len() as i64);
+      let mut stream = Stream::new(dict, font.data.to_vec());
+      let _ = stream.compress();
+      doc.add_object(stream)
+    });
+
+    // Rewrite the CIDFont and its descriptor.
+    let cid_font_id = doc.get_dictionary(type0_id)?.get(b"DescendantFonts")?.as_array()?[0].as_reference()?;
+    let descriptor_id = doc
+      .get_dictionary(cid_font_id)?
+      .get(b"FontDescriptor")?
+      .as_reference()?;
+
+    let units_per_em = f64::from(face.units_per_em());
+    let mut widths: BTreeMap<u16, i64> = BTreeMap::new();
+    for &gid in remap.values() {
+      let advance = face.glyph_hor_advance(ttf_parser::GlyphId(gid)).unwrap_or(0);
+      widths.insert(gid, (f64::from(advance) * 1000.0 / units_per_em).round() as i64);
+    }
+    let w: Vec<Object> = widths
+      .iter()
+      .flat_map(|(&gid, &width)| {
+        [
+          Object::Integer(i64::from(gid)),
+          Object::Array(vec![Object::Integer(width)]),
+        ]
+      })
+      .collect();
+
+    {
+      let cid_font = doc.get_dictionary_mut(cid_font_id)?;
+      cid_font.set("BaseFont", Object::Name(post_script_name.as_bytes().to_vec()));
+      cid_font.set("W", Object::Array(w));
+      cid_font.set("CIDToGIDMap", Object::Name(b"Identity".to_vec()));
+    }
+    {
+      let descriptor = doc.get_dictionary_mut(descriptor_id)?;
+      descriptor.set("FontName", Object::Name(post_script_name.as_bytes().to_vec()));
+      descriptor.set("FontFile2", Object::Reference(font_file_id));
+      // Only valid for subsets.
+      descriptor.remove(b"CIDSet");
+    }
+    doc
+      .get_dictionary_mut(type0_id)?
+      .set("BaseFont", Object::Name(post_script_name.as_bytes().to_vec()));
+
+    // A new `ToUnicode` map keyed by the original glyph IDs.
+    let new_to_unicode = to_unicode
+      .iter()
+      .filter_map(|(cid, text)| remap.get(cid).map(|&gid| (gid, text.clone())))
+      .collect::<BTreeMap<_, _>>();
+    let mut stream = Stream::new(Dictionary::new(), write_to_unicode(&new_to_unicode));
+    let _ = stream.compress();
+    *doc.get_object_mut(to_unicode_id)? = Object::Stream(stream);
+
+    remaps.insert(type0_id, remap);
+  }
+
+  if remaps.is_empty() {
+    return Ok(pdf);
+  }
+
+  // Rewrite the character codes in every content stream that uses the fonts.
+  let mut visited = HashSet::new();
+  let pages: Vec<ObjectId> = doc.get_pages().into_values().collect();
+  for page_id in pages {
+    let resources = page_resources(&doc, page_id);
+    let contents = page_contents(&doc, page_id);
+    for content_id in contents {
+      rewrite_content_stream(&mut doc, content_id, resources.as_ref(), &remaps, &mut visited)?;
+    }
+  }
+
+  let mut out = Vec::new();
+  doc.save_to(&mut out).context("Failed to write the PDF")?;
+  Ok(out)
+}
+
+/// Removes the `ABCDEF+` subset tag from a font name.
+fn strip_subset_tag(name: &str) -> &str {
+  match name.split_once('+') {
+    Some((tag, rest)) if tag.len() == 6 && tag.chars().all(|c| c.is_ascii_uppercase()) => rest,
+    _ => name,
+  }
+}
+
+/// Parses the `bfchar` and `bfrange` entries of a `ToUnicode` `CMap` with 2-byte codes.
+fn parse_to_unicode(data: &[u8]) -> BTreeMap<u16, String> {
+  let text = String::from_utf8_lossy(data);
+  let mut map = BTreeMap::new();
+
+  let hex_tokens = |s: &str| -> Vec<String> {
+    s.split('<')
+      .skip(1)
+      .filter_map(|part| part.split_once('>').map(|(hex, _)| hex.trim().to_string()))
+      .collect()
+  };
+  let decode_utf16 = |hex: &str| -> Option<String> {
+    let units: Vec<u16> = (0..hex.len())
+      .step_by(4)
+      .filter_map(|i| hex.get(i..i + 4).and_then(|h| u16::from_str_radix(h, 16).ok()))
+      .collect();
+    String::from_utf16(&units).ok()
+  };
+
+  let mut mode = "";
+  for line in text.lines() {
+    let line = line.trim();
+    if line.ends_with("beginbfchar") {
+      mode = "char";
+      continue;
+    }
+    if line.ends_with("beginbfrange") {
+      mode = "range";
+      continue;
+    }
+    if line.starts_with("endbf") {
+      mode = "";
+      continue;
+    }
+    let tokens = hex_tokens(line);
+    match (mode, tokens.as_slice()) {
+      ("char", [code, dst]) => {
+        if let (Ok(code), Some(dst)) = (u16::from_str_radix(code, 16), decode_utf16(dst)) {
+          map.insert(code, dst);
+        }
+      }
+      ("range", [lo, hi, dst]) => {
+        if let (Ok(lo), Ok(hi), Ok(dst)) = (
+          u16::from_str_radix(lo, 16),
+          u16::from_str_radix(hi, 16),
+          u32::from_str_radix(dst, 16),
+        ) {
+          for (offset, code) in (lo..=hi).enumerate() {
+            if let Some(ch) = char::from_u32(dst + offset as u32) {
+              map.insert(code, ch.to_string());
+            }
+          }
+        }
+      }
+      _ => {}
+    }
+  }
+
+  map
+}
+
+/// Writes a `ToUnicode` `CMap` with 2-byte codes.
+fn write_to_unicode(map: &BTreeMap<u16, String>) -> Vec<u8> {
+  let mut out = String::from(
+    "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n\
+     /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n\
+     /CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n\
+     1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n",
+  );
+  let entries: Vec<_> = map.iter().collect();
+  for chunk in entries.chunks(100) {
+    let _ = writeln!(out, "{} beginbfchar", chunk.len());
+    for (code, text) in chunk {
+      let _ = write!(out, "<{code:04X}> <");
+      for unit in text.encode_utf16() {
+        let _ = write!(out, "{unit:04X}");
+      }
+      out.push_str(">\n");
+    }
+    out.push_str("endbfchar\n");
+  }
+  out.push_str("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n");
+  out.into_bytes()
+}
+
+/// The resources dictionary of a page, following inheritance from the page tree.
+fn page_resources(doc: &Document, page_id: ObjectId) -> Option<Dictionary> {
+  let mut node = doc.get_dictionary(page_id).ok()?;
+  loop {
+    if let Ok(resources) = node.get(b"Resources") {
+      return doc.dereference(resources).ok()?.1.as_dict().ok().cloned();
+    }
+    let parent = node.get(b"Parent").ok()?.as_reference().ok()?;
+    node = doc.get_dictionary(parent).ok()?;
+  }
+}
+
+/// The content stream IDs of a page.
+fn page_contents(doc: &Document, page_id: ObjectId) -> Vec<ObjectId> {
+  let Ok(page) = doc.get_dictionary(page_id) else {
+    return Vec::new();
+  };
+  match page.get(b"Contents") {
+    Ok(Object::Reference(id)) => match doc.get_object(*id) {
+      Ok(Object::Array(items)) => items.iter().filter_map(|item| item.as_reference().ok()).collect(),
+      _ => vec![*id],
+    },
+    Ok(Object::Array(items)) => items.iter().filter_map(|item| item.as_reference().ok()).collect(),
+    _ => Vec::new(),
+  }
+}
+
+/// Maps the font resource names of a resources dictionary to the font dictionaries that are remapped.
+fn remapped_font_names(
+  doc: &Document,
+  resources: Option<&Dictionary>,
+  remaps: &HashMap<ObjectId, HashMap<u16, u16>>,
+) -> HashMap<Vec<u8>, ObjectId> {
+  let mut names = HashMap::new();
+  let Some(fonts) = resources
+    .and_then(|res| res.get(b"Font").ok())
+    .and_then(|fonts| doc.dereference(fonts).ok())
+    .and_then(|(_, fonts)| fonts.as_dict().ok())
+  else {
+    return names;
+  };
+  for (name, font) in fonts.iter() {
+    if let Ok(id) = font.as_reference()
+      && remaps.contains_key(&id)
+    {
+      names.insert(name.clone(), id);
+    }
+  }
+  names
+}
+
+/// Rewrites the character codes of the remapped fonts in a content stream and in the form `XObjects` it draws.
+fn rewrite_content_stream(
+  doc: &mut Document,
+  stream_id: ObjectId,
+  resources: Option<&Dictionary>,
+  remaps: &HashMap<ObjectId, HashMap<u16, u16>>,
+  visited: &mut HashSet<ObjectId>,
+) -> Result<()> {
+  if !visited.insert(stream_id) {
+    return Ok(());
+  }
+
+  let font_names = remapped_font_names(doc, resources, remaps);
+
+  // Form XObjects drawn by this stream, with their own resources.
+  let xobjects: Vec<(ObjectId, Option<Dictionary>)> = resources
+    .and_then(|res| res.get(b"XObject").ok())
+    .and_then(|xobjects| doc.dereference(xobjects).ok())
+    .and_then(|(_, xobjects)| xobjects.as_dict().ok())
+    .map_or_else(Vec::new, |xobjects| {
+      xobjects
+        .iter()
+        .filter_map(|(_, xobject)| xobject.as_reference().ok())
+        .filter_map(|id| {
+          let stream = doc.get_object(id).ok()?.as_stream().ok()?;
+          let is_form = stream.dict.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"Form".as_slice());
+          if !is_form {
+            return None;
+          }
+          let own = stream
+            .dict
+            .get(b"Resources")
+            .ok()
+            .and_then(|res| doc.dereference(res).ok())
+            .and_then(|(_, res)| res.as_dict().ok().cloned());
+          Some((id, own.or_else(|| resources.cloned())))
+        })
+        .collect()
+    });
+
+  if !font_names.is_empty() {
+    let stream = doc.get_object(stream_id)?.as_stream()?;
+    let data = stream.decompressed_content()?;
+    let mut content = Content::decode(&data)?;
+
+    let mut current: Option<&HashMap<u16, u16>> = None;
+    let mut changed = false;
+    for op in &mut content.operations {
+      match op.operator.as_str() {
+        "Tf" => {
+          current = op
+            .operands
+            .first()
+            .and_then(|name| name.as_name().ok())
+            .and_then(|name| font_names.get(name))
+            .and_then(|id| remaps.get(id));
+        }
+        "Tj" | "'" | "\"" | "TJ" => {
+          let Some(remap) = current else { continue };
+          for operand in &mut op.operands {
+            changed |= remap_operand(operand, remap);
+          }
+        }
+        _ => {}
+      }
+    }
+
+    if changed {
+      let encoded = content.encode()?;
+      let stream = doc.get_object_mut(stream_id)?.as_stream_mut()?;
+      stream.set_plain_content(encoded);
+      let _ = stream.compress();
+    }
+  }
+
+  for (xobject_id, xobject_resources) in xobjects {
+    rewrite_content_stream(doc, xobject_id, xobject_resources.as_ref(), remaps, visited)?;
+  }
+
+  Ok(())
+}
+
+/// Remaps 2-byte character codes in a string operand (or in the strings of a `TJ` array).
+fn remap_operand(operand: &mut Object, remap: &HashMap<u16, u16>) -> bool {
+  match operand {
+    Object::String(bytes, format) => {
+      let mut changed = false;
+      for pair in bytes.as_chunks_mut::<2>().0 {
+        let code = u16::from_be_bytes([pair[0], pair[1]]);
+        if let Some(&gid) = remap.get(&code)
+          && gid != code
+        {
+          pair.copy_from_slice(&gid.to_be_bytes());
+          changed = true;
+        }
+      }
+      if changed {
+        *format = StringFormat::Hexadecimal;
+      }
+      changed
+    }
+    Object::Array(items) => {
+      let mut changed = false;
+      for item in items {
+        changed |= remap_operand(item, remap);
+      }
+      changed
+    }
+    _ => false,
+  }
+}

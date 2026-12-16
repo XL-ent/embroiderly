@@ -53,7 +53,8 @@
   for stitch in stitches {
     let palitem = palette.at(stitch.palindex)
     let size = if stitch.kind == "petite" { cell / 2 } else { cell }
-    let fill = if color { palitem.color } else { none }
+    // On a monochrome chart, cells are filled with white: invisible, but it lets Pattern Keeper find the cells.
+    let fill = if color { palitem.color } else { white }
 
     place(
       top + left,
@@ -106,7 +107,7 @@
 #let draw-part-stitches(palette, stitches, color) = {
   for stitch in stitches {
     let palitem = palette.at(stitch.palindex)
-    let fill = if color { palitem.color } else { none }
+    let fill = if color { palitem.color } else { white }
     let points = part-stitch-points(stitch.kind, stitch.direction).map(((vx, vy)) => (vx * cell, vy * cell))
 
     place(top + left, dx: stitch.x * cell, dy: stitch.y * cell, polygon(
