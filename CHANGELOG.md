@@ -1,0 +1,57 @@
+# Changelog
+
+Changes in the fork XL-ent/embroiderly, made from the pull requests merged into `dev`.
+Do not edit by hand: run `pnpm fork:changelog`.
+
+## Unreleased
+
+### Інше (Unreleased)
+
+- ci: run checks on PRs into dev in the fork ([#37](https://github.com/XL-ent/embroiderly/pull/37))
+
+## 0.9.0 (2026-12-16)
+
+### Нове (0.9.0)
+
+- Replace palette item color with a catalog color ([#1](https://github.com/XL-ent/embroiderly/pull/1))
+- Add an eyedropper for picking palette colors from the canvas ([#2](https://github.com/XL-ent/embroiderly/pull/2))
+- Make stitch symbols bigger and bolder ([#5](https://github.com/XL-ent/embroiderly/pull/5))
+- Space-drag panning, right-click eraser, ready-to-draw full stitch ([#7](https://github.com/XL-ent/embroiderly/pull/7))
+- Highlight selected color, floss usage, gaps view, cross look, solid rulers ([#8](https://github.com/XL-ent/embroiderly/pull/8))
+- Параметри виводу PDF в UI (формат, масштаб, схеми) ([#9](https://github.com/XL-ent/embroiderly/pull/9))
+- Поля сторінки в параметрах виводу PDF ([#10](https://github.com/XL-ent/embroiderly/pull/10))
+- Кнопка «Скинути шаблон» завжди доступна ([#12](https://github.com/XL-ent/embroiderly/pull/12))
+- feat(pdf-export): fixed-size grid numbers, color swatches in palette table ([#14](https://github.com/XL-ent/embroiderly/pull/14))
+- feat(pdf-export): cell size in mm, outline grid numbers, placement, grid line styles, center lines ([#15](https://github.com/XL-ent/embroiderly/pull/15))
+- feat(pdf-export): scrollable side panel, gray grid on mono charts, chart outline, no captions ([#16](https://github.com/XL-ent/embroiderly/pull/16))
+- feat: no outline around full and part stitches (canvas and PDF) ([#17](https://github.com/XL-ent/embroiderly/pull/17))
+- feat(floss-usage): оцінка мотків (м / ярди / мотки) ([#18](https://github.com/XL-ent/embroiderly/pull/18))
+- feat: запас 16%, вкладка «За канвою», сторінки Thread Use у PDF ([#19](https://github.com/XL-ent/embroiderly/pull/19))
+- feat(pdf-export): витрата ниток на першій сторінці разом з палітрою ([#20](https://github.com/XL-ent/embroiderly/pull/20))
+- feat(pdf-export): Pattern Keeper compatibility (full symbol fonts, PM-style legend, PDF 1.7) ([#21](https://github.com/XL-ent/embroiderly/pull/21))
+- Update DMC palette: replace discontinued numbers, add Ombre ([#28](https://github.com/XL-ent/embroiderly/pull/28))
+- Compact palette panel, fit buttons next to zoom ([#29](https://github.com/XL-ent/embroiderly/pull/29))
+- PDF export: faster rendering in Pattern Keeper ([#30](https://github.com/XL-ent/embroiderly/pull/30))
+- Keep the close button visible on long document tabs ([#32](https://github.com/XL-ent/embroiderly/pull/32))
+- feat: open patterns in separate windows (#12) ([#34](https://github.com/XL-ent/embroiderly/pull/34))
+- feat: several patterns side by side in one window (#12) ([#35](https://github.com/XL-ent/embroiderly/pull/35))
+
+### Виправлення (0.9.0)
+
+- Fix closing the app with unsaved patterns ([#3](https://github.com/XL-ent/embroiderly/pull/3))
+- Fix dragging the window by the header ([#4](https://github.com/XL-ent/embroiderly/pull/4))
+- Fix imported symbol fonts with uppercase extensions not loading ([#6](https://github.com/XL-ent/embroiderly/pull/6))
+- fix(pdf-export): keep thread use on the first page ([#22](https://github.com/XL-ent/embroiderly/pull/22))
+
+### Інше (0.9.0)
+
+- PDF: 100% = реальний розмір, схема заповнює сторінку ([#11](https://github.com/XL-ent/embroiderly/pull/11))
+- Dev: прибрати цикл перезбірки wasm (вікно перезавантажувалось) ([#13](https://github.com/XL-ent/embroiderly/pull/13))
+- PDF: Pattern Keeper fixes (real-size symbols, cmap, legend baseline) ([#23](https://github.com/XL-ent/embroiderly/pull/23))
+- PDF: no first page; thread use tables under the legend ([#24](https://github.com/XL-ent/embroiderly/pull/24))
+- PDF: thread use keyed by DMC, legend symbol cell like Pattern Maker ([#25](https://github.com/XL-ent/embroiderly/pull/25))
+- PDF: Pattern Maker legend layout (monospaced) for Pattern Keeper ([#26](https://github.com/XL-ent/embroiderly/pull/26))
+- PDF: design size by Aida count ([#27](https://github.com/XL-ent/embroiderly/pull/27))
+- Palette: duplicates with confirmation, auto symbols, merge colors, delete unused ([#31](https://github.com/XL-ent/embroiderly/pull/31))
+- docs: complete DEVELOPMENT.md setup steps ([#33](https://github.com/XL-ent/embroiderly/pull/33))
+- build: fork release 0.9.0 without the updater ([#36](https://github.com/XL-ent/embroiderly/pull/36))
