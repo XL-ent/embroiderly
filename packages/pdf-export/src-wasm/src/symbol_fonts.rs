@@ -12,6 +12,12 @@
 //!   so that `CIDToGIDMap /Identity` keeps working.
 //!
 //! Text fonts stay subset, but get a `cmap` table built from their `ToUnicode` maps.
+//!
+//! Pattern Keeper renders such PDFs slowly. Two more changes make it fast (tested by hand in Pattern Keeper):
+//! - the outlines of the symbol-font glyphs that the PDF doesn't use are removed
+//!   (glyph IDs, `cmap` and metrics stay as they are),
+//! - ICC-based color spaces are replaced with the device color spaces (`DeviceRGB`, `DeviceGray`),
+//!   like in the PDFs from Pattern Maker.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
@@ -35,8 +41,10 @@ pub fn embed_symbol_fonts(pdf: Vec<u8>, fonts: &[SymbolFont<'_>]) -> Result<Vec<
 
   // Font dictionaries (Type0) to rewrite with their glyph remapping (subset GID -> original GID).
   let mut remaps: HashMap<ObjectId, HashMap<u16, u16>> = HashMap::new();
-  // One complete font program per font, shared by all font dictionaries that use it.
+  // One font program per font, shared by all font dictionaries that use it.
   let mut font_files: HashMap<String, ObjectId> = HashMap::new();
+  // The glyphs used by each font (by the original GIDs), to strip the outlines of the others.
+  let mut used_glyphs: HashMap<String, (&[u8], HashSet<u16>)> = HashMap::new();
 
   let type0_ids: Vec<ObjectId> = doc
     .objects
@@ -76,14 +84,15 @@ pub fn embed_symbol_fonts(pdf: Vec<u8>, fonts: &[SymbolFont<'_>]) -> Result<Vec<
       }
     }
 
-    // The complete font program.
-    let font_file_id = *font_files.entry(post_script_name.to_string()).or_insert_with(|| {
-      let mut dict = Dictionary::new();
-      dict.set("Length1", font.data.len() as i64);
-      let mut stream = Stream::new(dict, font.data.to_vec());
-      let _ = stream.compress();
-      doc.add_object(stream)
-    });
+    // The font program (written below, once all used glyphs are known).
+    let font_file_id = *font_files
+      .entry(post_script_name.to_string())
+      .or_insert_with(|| doc.add_object(Object::Null));
+    used_glyphs
+      .entry(post_script_name.to_string())
+      .or_insert_with(|| (font.data, HashSet::new()))
+      .1
+      .extend(remap.values().copied());
 
     // Rewrite the CIDFont and its descriptor.
     let cid_font_id = doc.get_dictionary(type0_id)?.get(b"DescendantFonts")?.as_array()?[0].as_reference()?;
@@ -137,6 +146,17 @@ pub fn embed_symbol_fonts(pdf: Vec<u8>, fonts: &[SymbolFont<'_>]) -> Result<Vec<
     remaps.insert(type0_id, remap);
   }
 
+  for (name, (data, glyphs)) in &used_glyphs {
+    let data = strip_unused_glyphs(data, glyphs).unwrap_or_else(|| data.to_vec());
+    let mut dict = Dictionary::new();
+    dict.set("Length1", data.len() as i64);
+    let mut stream = Stream::new(dict, data);
+    let _ = stream.compress();
+    *doc.get_object_mut(font_files[name])? = Object::Stream(stream);
+  }
+
+  use_device_color_spaces(&mut doc);
+
   // The other (text) fonts stay subset, but get a `cmap` table built from their `ToUnicode` maps,
   // like the fonts in the PDFs that Pattern Keeper reads well (it reads the legend text with them).
   let other_type0_ids: Vec<ObjectId> = doc
@@ -174,7 +194,10 @@ fn add_cmap_to_font(doc: &mut Document, type0_id: ObjectId, patched: &mut HashSe
   let to_unicode_id = doc.get_dictionary(type0_id)?.get(b"ToUnicode")?.as_reference()?;
   let to_unicode = parse_to_unicode(&doc.get_object(to_unicode_id)?.as_stream()?.decompressed_content()?);
   let cid_font_id = doc.get_dictionary(type0_id)?.get(b"DescendantFonts")?.as_array()?[0].as_reference()?;
-  let descriptor_id = doc.get_dictionary(cid_font_id)?.get(b"FontDescriptor")?.as_reference()?;
+  let descriptor_id = doc
+    .get_dictionary(cid_font_id)?
+    .get(b"FontDescriptor")?
+    .as_reference()?;
   let font_file_id = doc.get_dictionary(descriptor_id)?.get(b"FontFile2")?.as_reference()?;
   if !patched.insert(font_file_id) {
     return Ok(());
@@ -220,7 +243,15 @@ fn build_cmap(mappings: &BTreeMap<u16, u16>) -> Vec<u8> {
 
   let mut sub = Vec::new();
   let length = 16 + 8 * usize::from(seg_count);
-  for value in [4u16, length as u16, 0, seg_count_x2, search_range, entry_selector, range_shift] {
+  for value in [
+    4u16,
+    length as u16,
+    0,
+    seg_count_x2,
+    search_range,
+    entry_selector,
+    range_shift,
+  ] {
     sub.extend_from_slice(&value.to_be_bytes());
   }
   for &(ch, _) in &segments {
@@ -250,8 +281,15 @@ fn build_cmap(mappings: &BTreeMap<u16, u16>) -> Vec<u8> {
 
 /// Adds (or replaces) a table in a TrueType font file. Returns `None` if the data isn't a TrueType font.
 fn add_sfnt_table(data: &[u8], tag: [u8; 4], table: &[u8]) -> Option<Vec<u8>> {
-  let read_u16 = |offset: usize| -> Option<u16> { Some(u16::from_be_bytes(data.get(offset..offset + 2)?.try_into().ok()?)) };
-  let read_u32 = |offset: usize| -> Option<u32> { Some(u32::from_be_bytes(data.get(offset..offset + 4)?.try_into().ok()?)) };
+  replace_sfnt_tables(data, &[(tag, table.to_vec())])
+}
+
+/// Rebuilds an sfnt (TrueType) font with the given tables added or replaced.
+fn replace_sfnt_tables(data: &[u8], replacements: &[([u8; 4], Vec<u8>)]) -> Option<Vec<u8>> {
+  let read_u16 =
+    |offset: usize| -> Option<u16> { Some(u16::from_be_bytes(data.get(offset..offset + 2)?.try_into().ok()?)) };
+  let read_u32 =
+    |offset: usize| -> Option<u32> { Some(u32::from_be_bytes(data.get(offset..offset + 4)?.try_into().ok()?)) };
 
   let version = read_u32(0)?;
   if version != 0x0001_0000 && version != u32::from_be_bytes(*b"true") {
@@ -267,7 +305,9 @@ fn add_sfnt_table(data: &[u8], tag: [u8; 4], table: &[u8]) -> Option<Vec<u8>> {
     let length = read_u32(record + 12)? as usize;
     tables.insert(tag, data.get(offset..offset + length)?.to_vec());
   }
-  tables.insert(tag, table.to_vec());
+  for (tag, table) in replacements {
+    tables.insert(*tag, table.clone());
+  }
   if let Some(head) = tables.get_mut(b"head")
     && head.len() >= 12
   {
@@ -317,6 +357,171 @@ fn add_sfnt_table(data: &[u8], tag: [u8; 4], table: &[u8]) -> Option<Vec<u8>> {
   }
 
   Some(out)
+}
+
+/// Removes the outlines of all glyphs except the given ones (and the components they use) from a TrueType font.
+/// Glyph IDs, `cmap` and metrics stay the same. Returns `None` for fonts without `glyf` outlines.
+fn strip_unused_glyphs(data: &[u8], keep: &HashSet<u16>) -> Option<Vec<u8>> {
+  let face = ttf_parser::RawFace::parse(data, 0).ok()?;
+  let head = face.table(ttf_parser::Tag::from_bytes(b"head"))?;
+  let maxp = face.table(ttf_parser::Tag::from_bytes(b"maxp"))?;
+  let loca = face.table(ttf_parser::Tag::from_bytes(b"loca"))?;
+  let glyf = face.table(ttf_parser::Tag::from_bytes(b"glyf"))?;
+
+  let read_u16 = |bytes: &[u8], offset: usize| -> Option<u16> {
+    Some(u16::from_be_bytes(bytes.get(offset..offset + 2)?.try_into().ok()?))
+  };
+  let read_u32 = |bytes: &[u8], offset: usize| -> Option<u32> {
+    Some(u32::from_be_bytes(bytes.get(offset..offset + 4)?.try_into().ok()?))
+  };
+
+  let long_loca = read_u16(head, 50)? == 1;
+  let num_glyphs = usize::from(read_u16(maxp, 4)?);
+  let glyph_range = |gid: usize| -> Option<(usize, usize)> {
+    if long_loca {
+      Some((read_u32(loca, gid * 4)? as usize, read_u32(loca, gid * 4 + 4)? as usize))
+    } else {
+      Some((
+        usize::from(read_u16(loca, gid * 2)?) * 2,
+        usize::from(read_u16(loca, gid * 2 + 2)?) * 2,
+      ))
+    }
+  };
+
+  // Keep `.notdef` and the components of the composite glyphs.
+  let mut keep: HashSet<u16> = keep
+    .iter()
+    .copied()
+    .filter(|&gid| usize::from(gid) < num_glyphs)
+    .collect();
+  keep.insert(0);
+  let mut queue: Vec<u16> = keep.iter().copied().collect();
+  while let Some(gid) = queue.pop() {
+    let (start, end) = glyph_range(usize::from(gid))?;
+    let glyph = glyf.get(start..end)?;
+    if glyph.len() < 10 || i16::from_be_bytes([glyph[0], glyph[1]]) >= 0 {
+      continue;
+    }
+    let mut offset = 10;
+    loop {
+      let flags = read_u16(glyph, offset)?;
+      let component = read_u16(glyph, offset + 2)?;
+      if keep.insert(component) {
+        queue.push(component);
+      }
+      offset += 4 + if flags & 0x0001 != 0 { 4 } else { 2 };
+      offset += if flags & 0x0008 != 0 {
+        2
+      } else if flags & 0x0040 != 0 {
+        4
+      } else if flags & 0x0080 != 0 {
+        8
+      } else {
+        0
+      };
+      if flags & 0x0020 == 0 {
+        break;
+      }
+    }
+  }
+
+  let mut new_glyf = Vec::new();
+  let mut new_loca = Vec::with_capacity((num_glyphs + 1) * 4);
+  for gid in 0..num_glyphs {
+    new_loca.extend_from_slice(&(new_glyf.len() as u32).to_be_bytes());
+    if keep.contains(&(gid as u16)) {
+      let (start, end) = glyph_range(gid)?;
+      new_glyf.extend_from_slice(glyf.get(start..end)?);
+      while new_glyf.len() % 4 != 0 {
+        new_glyf.push(0);
+      }
+    }
+  }
+  new_loca.extend_from_slice(&(new_glyf.len() as u32).to_be_bytes());
+
+  let mut new_head = head.to_vec();
+  new_head[50..52].copy_from_slice(&1u16.to_be_bytes()); // indexToLocFormat: long
+
+  replace_sfnt_tables(
+    data,
+    &[(*b"glyf", new_glyf), (*b"loca", new_loca), (*b"head", new_head)],
+  )
+}
+
+/// Replaces ICC-based color spaces with the device color spaces of the same number of components.
+fn use_device_color_spaces(doc: &mut Document) {
+  fn device_color_space(doc: &Document, object: &Object) -> Option<&'static [u8]> {
+    let (_, object) = doc.dereference(object).ok()?;
+    let array = object.as_array().ok()?;
+    if array.first()?.as_name().ok()? != b"ICCBased" {
+      return None;
+    }
+    let (_, profile) = doc.dereference(array.get(1)?).ok()?;
+    match profile.as_stream().ok()?.dict.get(b"N").ok()?.as_i64().ok()? {
+      1 => Some(b"DeviceGray"),
+      3 => Some(b"DeviceRGB"),
+      4 => Some(b"DeviceCMYK"),
+      _ => None,
+    }
+  }
+
+  fn replace_in(doc: &Document, color_spaces: &mut Dictionary) {
+    let replacements: Vec<(Vec<u8>, &'static [u8])> = color_spaces
+      .iter()
+      .filter_map(|(name, value)| device_color_space(doc, value).map(|device| (name.clone(), device)))
+      .collect();
+    for (name, device) in replacements {
+      color_spaces.set(name, Object::Name(device.to_vec()));
+    }
+  }
+
+  const fn object_dict(object: &mut Object) -> Option<&mut Dictionary> {
+    match object {
+      Object::Dictionary(dict) => Some(dict),
+      Object::Stream(stream) => Some(&mut stream.dict),
+      _ => None,
+    }
+  }
+
+  // `ColorSpace` resource dictionaries are inline in a resources dictionary, which is inline in a page
+  // (or form XObject) or a separate object, or are separate objects themselves.
+  let ids: Vec<ObjectId> = doc.objects.keys().copied().collect();
+  for id in ids {
+    let mut object = doc.objects.get(&id).cloned().unwrap_or(Object::Null);
+    let Some(dict) = object_dict(&mut object) else { continue };
+    let mut changed = false;
+    let mut referenced = Vec::new();
+
+    let visit = |color_space: &mut Object, changed: &mut bool, referenced: &mut Vec<ObjectId>| match color_space {
+      Object::Dictionary(color_spaces) => {
+        let before = color_spaces.clone();
+        replace_in(doc, color_spaces);
+        *changed |= *color_spaces != before;
+      }
+      Object::Reference(cs_id) => referenced.push(*cs_id),
+      _ => {}
+    };
+
+    if let Ok(color_space) = dict.get_mut(b"ColorSpace") {
+      visit(color_space, &mut changed, &mut referenced);
+    }
+    if let Ok(Object::Dictionary(resources)) = dict.get_mut(b"Resources")
+      && let Ok(color_space) = resources.get_mut(b"ColorSpace")
+    {
+      visit(color_space, &mut changed, &mut referenced);
+    }
+
+    if changed {
+      doc.objects.insert(id, object);
+    }
+    for cs_id in referenced {
+      let mut cs_object = doc.objects.get(&cs_id).cloned().unwrap_or(Object::Null);
+      if let Object::Dictionary(color_spaces) = &mut cs_object {
+        replace_in(doc, color_spaces);
+        doc.objects.insert(cs_id, cs_object);
+      }
+    }
+  }
 }
 
 /// Removes the `ABCDEF+` subset tag from a font name.
