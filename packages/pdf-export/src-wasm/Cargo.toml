@@ -24,6 +24,10 @@ typst-layout = { workspace = true }
 typst-pdf = { workspace = true }
 typst-render = { workspace = true }
 
+# Post-processing exported PDFs (Pattern Keeper compatibility)
+lopdf = { version = "0.48", default-features = false, features = ["wasm_js"] }
+ttf-parser = { workspace = true }
+
 # Error handling
 anyhow = { workspace = true }
 

@@ -99,14 +99,14 @@
 }
 
 #let thread-table(unit, key, info) = {
-  let info-columns = if info { 5 } else { 3 }
+  let info-columns = if info { 4 } else { 2 }
   table(
     stroke: none,
-    columns: if info { (auto, auto, auto, auto, 1fr) } else { (auto, auto, 1fr) } + (auto,) * counts.len(),
-    align: (center, center) + (if info { (center, left, left) } else { (left,) }) + (right,) * counts.len(),
+    columns: if info { (auto, auto, auto, 1fr) } else { (auto, 1fr) } + (auto,) * counts.len(),
+    align: (center,) + (if info { (center, left, left) } else { (left,) }) + (right,) * counts.len(),
     table.header(
-      ..if info { ([*Symbol*], [*Color*], [*Strands*], [*Number*], [*Color Name*]) } else {
-        ([*Symbol*], [*Color*], [*Number*])
+      ..if info { ([*Color*], [*Strands*], [*Number*], [*Color Name*]) } else {
+        ([*Color*], [*Number*])
       },
       ..counts.map(count => count-header(count, unit)),
     ),
@@ -114,7 +114,6 @@
     ..for (palindex, palitem) in pattern.palette.enumerate() {
       let use = floss-usage.colors.at(palindex)
       (
-        symbol-cell(palitem),
         swatch(palitem),
         ..if info { ([#floss-usage.crossStrands],) },
         [#palitem.brand #palitem.number],
@@ -131,7 +130,7 @@
   )
 }
 
-#[
+#let thread-use = [
   #set text(size: 10pt)
   *Thread use, meters.*
   Strands: #floss-usage.crossStrands (cross), #floss-usage.lineStrands (back stitch) · Reserve: #floss-usage.reserve%
@@ -139,6 +138,52 @@
 
   *Thread use, yards.*
   #thread-table("yd", "yards", false)
+]
+
+// The legend, in the same layout as Pattern Maker's, which Pattern Keeper recognizes:
+// a "Floss Used for Full Stitches:" table with the Symbol, Strands, Type, Number and Color columns,
+// placed after the chart. Chart symbols must appear only in the chart and in this table.
+#let legend = [
+  #set text(size: 10pt)
+  #let fabric = pattern.fabric
+  #let size-cm(stitches) = calc.round(stitches / fabric.count * 2.54, digits: 2)
+  #table(
+    stroke: none,
+    columns: 2,
+    inset: (x: 0pt, y: 2pt),
+    column-gutter: 1.5em,
+    [*Fabric:*], [#fabric.kind #fabric.count, #fabric.name],
+    [], [#{ str(fabric.width) + "w" } X #{ str(fabric.height) + "h" } Stitches],
+    [*Size:*], [#fabric.count Count, #size-cm(fabric.width)w X #size-cm(fabric.height)h cm],
+  )
+
+  #v(1em)
+  *Floss Used for Full Stitches:*
+  #table(
+    stroke: none,
+    columns: 5,
+    inset: (x: 4pt, y: 2pt),
+    align: (left + horizon, right + horizon, left + horizon, left + horizon, left + horizon),
+    table.header([*Symbol*], [*Strands*], [*Type*], [*Number*], [*Color*]),
+    table.hline(stroke: 1pt),
+    ..for palitem in pattern.palette {
+      (
+        [
+          #box(width: 8.5pt, height: 8.5pt, fill: palitem.color, stroke: 0.25pt + black, baseline: 1pt)
+          #h(1.2em)
+          // The symbol on white, so that it's readable for any thread color; the color is in the swatch.
+          #box(width: 9pt, height: 9pt, fill: white, stroke: 0.25pt + black, baseline: 1.5pt, align(
+            center + horizon,
+            text(size: 8pt, symbol-cell(palitem)),
+          ))
+        ],
+        [#floss-usage.crossStrands],
+        [#palitem.brand],
+        [#palitem.number],
+        [#palitem.name],
+      )
+    },
+  )
 ]
 
 // Chart frames.
@@ -214,3 +259,9 @@
 // Monochrome pattern frames.
 #if show-mono-chart { render-chart(false) }
 
+// Legend and thread use, after the chart.
+#pagebreak(weak: true)
+#legend
+
+#pagebreak()
+#thread-use

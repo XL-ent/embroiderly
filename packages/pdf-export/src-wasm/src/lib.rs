@@ -11,6 +11,7 @@ use wasm_bindgen::prelude::*;
 
 mod conversion;
 mod path;
+mod symbol_fonts;
 mod world;
 
 #[cfg(test)]
@@ -24,6 +25,9 @@ pub struct PdfExporter {
 
   font_book: LazyHash<FontBook>,
   library: LazyHash<Library>,
+
+  /// The font families of the palette symbols (lowercase), whose fonts are embedded completely for Pattern Keeper.
+  symbol_font_families: Vec<String>,
 
   doc: Option<PagedDocument>,
 }
@@ -111,6 +115,14 @@ impl PdfExporter {
       .collect();
 
     let font_book = FontBook::from_fonts(fonts.values());
+    let mut symbol_font_families: Vec<String> = embproj
+      .pattern
+      .palette
+      .iter()
+      .filter_map(|palitem| palitem.symbol.as_ref().map(|symbol| symbol.font.to_lowercase()))
+      .collect();
+    symbol_font_families.sort();
+    symbol_font_families.dedup();
     let library = Library::builder()
       .with_inputs({
         let mut inputs = Dict::new();
@@ -127,6 +139,8 @@ impl PdfExporter {
 
       font_book: LazyHash::new(font_book),
       library: LazyHash::new(library),
+
+      symbol_font_families,
 
       doc: None,
     }
@@ -184,6 +198,29 @@ impl PdfExporter {
     }
   }
 
+  /// Embeds the palette symbol fonts completely, so that Pattern Keeper can read the chart symbols.
+  /// Falls back to the PDF as exported by Typst if anything goes wrong.
+  fn embed_symbol_fonts(&self, pdf: Vec<u8>) -> Vec<u8> {
+    let fonts: Vec<symbol_fonts::SymbolFont<'_>> = self
+      .fonts
+      .values()
+      .filter(|font| self.symbol_font_families.contains(&font.info().family.to_lowercase()))
+      // Font collections can't be embedded as is.
+      .filter(|font| !font.data().as_slice().starts_with(b"ttcf"))
+      .filter_map(|font| {
+        Some(symbol_fonts::SymbolFont {
+          post_script_name: font.post_script_name()?,
+          data: font.data().as_slice(),
+        })
+      })
+      .collect();
+
+    match symbol_fonts::embed_symbol_fonts(pdf.clone(), &fonts) {
+      Ok(result) => result,
+      Err(_) => pdf,
+    }
+  }
+
   fn export_impl(&self) -> CompilationOutput<Vec<u8>> {
     if self.doc.is_none() {
       return CompilationOutput {
@@ -196,14 +233,15 @@ impl PdfExporter {
       self.doc.as_ref().unwrap(),
       &typst_pdf::PdfOptions {
         creator: typst::foundations::Smart::Custom(Some(format!("Embroiderly {}", env!("CARGO_PKG_VERSION")))),
-        standards: typst_pdf::PdfStandards::new(&[typst_pdf::PdfStandard::V_2_0])
-          .expect("PDF v2.0 can't conflict, as it is the only specified PDF standard."),
+        // Pattern Keeper reads PDF 1.7 patterns well (e.g., the ones from Pattern Maker).
+        standards: typst_pdf::PdfStandards::new(&[typst_pdf::PdfStandard::V_1_7])
+          .expect("PDF v1.7 can't conflict, as it is the only specified PDF standard."),
         ..Default::default()
       },
     );
     match result {
       Ok(buf) => CompilationOutput {
-        output: Some(buf),
+        output: Some(self.embed_symbol_fonts(buf)),
         diagnostics: Vec::new(),
       },
 
