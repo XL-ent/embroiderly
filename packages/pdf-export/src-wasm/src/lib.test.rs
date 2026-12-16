@@ -26,7 +26,9 @@ fn load_liberation_mono_fonts() -> Vec<PdfAsset> {
   ["LiberationMono-Regular.ttf", "LiberationMono-Bold.ttf"]
     .into_iter()
     .map(|name| {
-      let file_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../app/public/fonts").join(name);
+      let file_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../app/public/fonts")
+        .join(name);
       PdfAsset {
         file_name: name.to_string(),
         content: std::fs::read(file_path).unwrap(),

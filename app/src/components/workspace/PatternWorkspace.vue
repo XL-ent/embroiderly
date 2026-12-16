@@ -426,6 +426,7 @@ async function loadSymbolFonts(fonts: string[]) {
 .canvas[data-pan="ready"] {
   cursor: grab !important;
 }
+
 .canvas[data-pan="active"] {
   cursor: grabbing !important;
 }
