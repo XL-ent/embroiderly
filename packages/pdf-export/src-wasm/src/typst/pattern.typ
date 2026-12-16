@@ -104,51 +104,65 @@
   )
 }
 
-// The legend, in the same layout as Pattern Maker's, which Pattern Keeper recognizes:
-// a "Floss Used for Full Stitches:" table with the Symbol, Strands, Type, Number and Color columns,
-// placed after the chart. Chart symbols must appear only in the chart and in this table.
-#let legend = [
-  #set text(size: 10pt)
-  #let fabric = pattern.fabric
-  #let size-cm(stitches) = calc.round(stitches / fabric.count * 2.54, digits: 2)
-  #table(
-    stroke: none,
-    columns: 2,
-    inset: (x: 0pt, y: 2pt),
-    column-gutter: 1.5em,
-    [*Fabric:*], [#fabric.kind #fabric.count, #fabric.name],
-    [], [#{ str(fabric.width) + "w" } X #{ str(fabric.height) + "h" } Stitches],
-    [*Size:*], [#fabric.count Count, #size-cm(fabric.width)w X #size-cm(fabric.height)h cm],
-  )
+// The legend, a copy of Pattern Maker's legend, which Pattern Keeper reads thread numbers from:
+// the "Floss Used for Full Stitches:" table with the Symbol, Strands, Type, Number and Color columns,
+// set in a monospaced font (Liberation Mono, metrically compatible with Pattern Maker's Courier New)
+// at the same positions as in Pattern Maker's charts, after the chart, one row per thread.
+// Pattern Keeper parses this layout by columns, so keep the font, sizes and positions as they are.
+// Chart symbols must appear only in the chart and in this table.
+#let legend-margin = 36pt
+#let legend = {
+  set page(margin: legend-margin)
+  set text(font: "Liberation Mono", size: 10pt, top-edge: "baseline", bottom-edge: "baseline")
+  let fabric = pattern.fabric
+  let size-cm(stitches) = calc.round(stitches / fabric.count * 2.54, digits: 2)
+  // Places `body` with its baseline at `y` points from the top-left corner of the page area.
+  let at(x, y, body) = place(top + left, dx: x * 1pt, dy: y * 1pt, body)
 
-  #v(1em)
-  *Floss Used for Full Stitches:*
-  #table(
-    stroke: none,
-    columns: 5,
-    inset: (x: 4pt, y: 1.2pt),
-    align: (left + horizon, right + horizon, left + horizon, left + horizon, left + horizon),
-    table.header([*Symbol*], [*Strands*], [*Type*], [*Number*], [*Color*]),
-    table.hline(stroke: 1pt),
-    ..for palitem in pattern.palette {
-      (
-        [
-          #swatch(palitem)
-          #h(1.2em)
-          // As in Pattern Maker's legend: the symbol in a cell filled with the thread color.
-          #box(width: 8.5pt, height: 8.5pt, fill: palitem.color, stroke: 0.25pt + black, baseline: 1.3pt, align(
-            center + horizon,
-            text(size: 8.8pt, fill: black, symbol-cell(palitem)),
-          ))
-        ],
-        [#floss-usage.crossStrands],
-        [#palitem.brand],
-        [#palitem.number],
-        [#palitem.name],
-      )
-    },
-  )
-]
+  let page-height = if paper == "us-letter" { 11in } else { 297mm }
+  let first-row = 118.2
+  let row-step = 11.4
+  let rows-per-page = calc.floor((page-height - 2 * legend-margin - 4pt - first-row * 1pt) / (row-step * 1pt)) + 1
+  let chunks = pattern.palette.chunks(rows-per-page)
+
+  for (chunk-index, chunk) in chunks.enumerate() {
+    if chunk-index != 0 { pagebreak() }
+    if chunk-index == 0 {
+      at(0, 37.44, strong[Fabric:])
+      at(53, 37.44)[#fabric.kind #fabric.count, #fabric.name]
+      at(53, 48.84)[#{ str(fabric.width) + "w" } X #{ str(fabric.height) + "h" } Stitches]
+      at(0, 60.24, strong[Size:])
+      at(53, 60.24)[#fabric.count Count, #size-cm(fabric.width)w X #size-cm(fabric.height)h cm]
+    }
+    at(0, 94.44, strong[Floss Used for Full Stitches:])
+    at(16, 105.84, strong[Symbol])
+    at(60, 105.84, strong[Strands])
+    at(108, 105.84, strong[Type])
+    at(140, 105.84, strong[Number])
+    at(185, 105.84, strong[Color])
+    at(0, 109.5, line(length: 318pt, stroke: 0.6pt))
+    for (i, palitem) in chunk.enumerate() {
+      let y = first-row + row-step * i
+      // The thread color, and the symbol in a cell filled with the thread color.
+      at(1.2, y - 6.6, box(width: 8.45pt, height: 8.45pt, fill: palitem.color, stroke: 0.27pt + black))
+      at(30.5, y - 6.96, box(width: 8.33pt, height: 8.33pt, fill: palitem.color, stroke: 0.24pt + black, align(
+        center + horizon,
+        text(size: 8.8pt, top-edge: "cap-height", fill: black, symbol-cell(palitem)),
+      )))
+      at(82, y)[#floss-usage.crossStrands]
+      at(107, y)[#palitem.brand]
+      at(140, y)[#palitem.number]
+      at(185, y)[#palitem.name]
+    }
+    // The placed content takes no room in the flow: reserve it, so that what follows goes below the table.
+    v((first-row + row-step * (chunk.len() - 1) + 4) * 1pt)
+  }
+
+  // The thread use, under the legend, in the usual font.
+  v(2em)
+  set text(font: "Fixel", top-edge: "cap-height", bottom-edge: "baseline")
+  thread-use
+}
 
 // Chart frames.
 #let fit-columns = 30 // How many columns a page holds when chart pages are fitted to the paper.
@@ -226,5 +240,3 @@
 // The legend and the thread use, after the chart.
 #pagebreak(weak: true)
 #legend
-#v(2em)
-#thread-use

@@ -32,4 +32,6 @@ Different components are subject to different license terms:
   Licensed under the [SIL Open Font License](https://github.com/MacPaw/Fixel/blob/main/OFL.txt) (see <https://fixel.macpaw.com/>).
 - **Monaspace** font (bundled in `app/public/fonts/`): © GitHub Inc.
   Licensed under the [SIL Open Font License](https://github.com/githubnext/monaspace/blob/main/LICENSE) (see <https://monaspace.githubnext.com/>).
+- **Liberation Mono** font (bundled in `app/public/fonts/`, used for the legend of exported PDFs): © 2010 Google Corporation, © 2012 Red Hat, Inc.
+  Licensed under the [SIL Open Font License](https://github.com/liberationfonts/liberation-fonts/blob/main/LICENSE) (see <https://github.com/liberationfonts/liberation-fonts>).
 - **Demo Patterns** (bundled in `app/public/demo/`): Copyrighted by their original authors (see [app/public/demo/notes.txt](./app/public/demo/notes.txt)).
