@@ -140,6 +140,9 @@
   #thread-table("yd", "yards", false)
 ]
 
+// Thread use, on the first page (without symbols: they appear only in the chart and the legend).
+#thread-use
+
 // The legend, in the same layout as Pattern Maker's, which Pattern Keeper recognizes:
 // a "Floss Used for Full Stitches:" table with the Symbol, Strands, Type, Number and Color columns,
 // placed after the chart. Chart symbols must appear only in the chart and in this table.
@@ -259,9 +262,6 @@
 // Monochrome pattern frames.
 #if show-mono-chart { render-chart(false) }
 
-// Legend and thread use, after the chart.
+// The legend, after the chart.
 #pagebreak(weak: true)
 #legend
-
-#pagebreak()
-#thread-use
