@@ -6,6 +6,7 @@ pub use error::*;
 mod format;
 pub use format::{PaletteFormat, PatternFormat};
 
+pub mod dmc_update;
 pub mod embproj;
 pub mod oxs;
 pub mod pmaker;
@@ -20,6 +21,10 @@ pub fn parse_pattern(data: &[u8], file_name: &str) -> Result<EmbroiderlyProject>
     PatternFormat::Oxs => oxs::parse_pattern(data),
     PatternFormat::EmbProj => embproj::parse_pattern(data),
   }
+  .map(|mut embproj| {
+    dmc_update::update_discontinued_dmc(&mut embproj);
+    embproj
+  })
   .map_err(Error::FailedToParse)
 }
 
