@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { Tooltip } from "@embroiderly/ui";
 
-import type { BasePaletteItem, PaletteSettings } from "~/lib/pattern/";
+import { computed } from "vue";
+
+import { BrandPaletteItem, PaletteSettings } from "~/lib/pattern/";
+import type { BasePaletteItem } from "~/lib/pattern/";
 
 interface PaletteItemProps {
   paletteItem: BasePaletteItem;
@@ -12,6 +15,21 @@ interface PaletteItemProps {
 defineOptions({ inheritAttrs: false });
 
 const { paletteItem, selected, displaySettings } = defineProps<PaletteItemProps>();
+
+/**
+ * The title split into the main part (brand and number) and the color name.
+ * The name is rendered separately, so it can be truncated or hidden in narrow panels while the number stays visible.
+ */
+const title = computed(() => {
+  const full = paletteItem.getTitle(displaySettings);
+  if (!(paletteItem instanceof BrandPaletteItem) || paletteItem.blends?.length || !displaySettings.showColorNames) {
+    return { main: full, name: "" };
+  }
+
+  const main = paletteItem.getTitle(new PaletteSettings({ ...displaySettings, showColorNames: false }));
+  if (!main || !paletteItem.name) return { main: full, name: "" };
+  return { main, name: `, ${paletteItem.name}` };
+});
 </script>
 
 <template>
@@ -29,7 +47,8 @@ const { paletteItem, selected, displaySettings } = defineProps<PaletteItemProps>
     >
       <slot />
       <span v-show="!displaySettings.colorOnly" :class="$style.title">
-        {{ paletteItem.getTitle(displaySettings) }}
+        <span :class="$style.main">{{ title.main }}</span>
+        <span v-if="title.name" :class="$style.name">{{ title.name }}</span>
       </span>
     </div>
   </Tooltip>
@@ -37,6 +56,9 @@ const { paletteItem, selected, displaySettings } = defineProps<PaletteItemProps>
 
 <style module>
 .root {
+  /* Lets the title react to the item width (see the container query below). */
+  container-type: inline-size;
+
   display: flex;
   gap: calc(var(--spacing) * 2);
   align-items: center;
@@ -57,9 +79,35 @@ const { paletteItem, selected, displaySettings } = defineProps<PaletteItemProps>
 }
 
 .title {
+  display: flex;
+
+  min-width: 0;
+
+  white-space: nowrap;
+}
+
+.main {
   overflow: hidden;
 
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.main + .name {
+  overflow: hidden;
+
+  min-width: 0;
+
+  text-overflow: ellipsis;
+}
+
+.main:has(+ .name) {
+  flex-shrink: 0;
+}
+
+/* In a narrow item, show only the symbol and the number. */
+@container (width < 8rem) {
+  .name {
+    display: none;
+  }
 }
 </style>

@@ -23,8 +23,10 @@ describe("CanvasZoomControls", () => {
     // Input number.
     await expect.element(screen.getByRole("spinbutton")).toBeVisible();
 
-    // Dropdown trigger button.
-    await expect.element(page.getByRole("button", { expanded: false })).toBeVisible();
+    // Fit buttons.
+    await expect.element(screen.getByRole("button", { name: "Fit", exact: true })).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Fit Width" })).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Fit Height" })).toBeVisible();
 
     // Slider for zoom level.
     await expect.element(screen.getByRole("slider")).toBeVisible();
@@ -42,8 +44,10 @@ describe("CanvasZoomControls", () => {
     // Input number.
     await expect.element(screen.getByRole("spinbutton")).toBeDisabled();
 
-    // Dropdown button.
-    await expect.element(page.getByRole("button", { expanded: false })).toBeDisabled();
+    // Fit buttons.
+    await expect.element(screen.getByRole("button", { name: "Fit", exact: true })).toBeDisabled();
+    await expect.element(screen.getByRole("button", { name: "Fit Width" })).toBeDisabled();
+    await expect.element(screen.getByRole("button", { name: "Fit Height" })).toBeDisabled();
 
     // Slider for zoom level.
     await expect.element(screen.getByRole("slider")).toHaveAttribute("data-disabled");
@@ -129,59 +133,22 @@ describe("CanvasZoomControls", () => {
     });
   });
 
-  describe("dropdown menu", () => {
-    test("displays zoom options", async () => {
-      const screen = await renderComponent(CanvasZoomControlsWrapper, {
-        props: { modelValue: 50 },
-      });
-
-      await userEvent.click(page.getByRole("button", { expanded: false }));
-
-      await expect.element(screen.getByRole("menuitem", { name: "Fit" }).first()).toBeVisible();
-      await expect.element(screen.getByRole("menuitem", { name: "Fit Width" })).toBeVisible();
-      await expect.element(screen.getByRole("menuitem", { name: "Fit Height" })).toBeVisible();
-    });
-
-    test('clicking "Fit" item emits update:modelValue event with "fit"', async () => {
+  describe("fit buttons", () => {
+    test.each([
+      ["Fit", "fit"],
+      ["Fit Width", "fit-width"],
+      ["Fit Height", "fit-height"],
+    ])('clicking "%s" button emits update:modelValue event with "%s"', async (name, expected) => {
       const onUpdateModelValue = vi.fn();
 
       const screen = await renderComponent(CanvasZoomControlsWrapper, {
         props: { modelValue: 50, "onUpdate:modelValue": onUpdateModelValue },
       });
 
-      await userEvent.click(page.getByRole("button", { expanded: false }));
-      await userEvent.click(screen.getByRole("menuitem", { name: "Fit" }).first());
+      await userEvent.click(screen.getByRole("button", { name, exact: true }));
 
       expect(onUpdateModelValue).toHaveBeenCalledTimes(1);
-      expect(onUpdateModelValue).toHaveBeenCalledWith("fit");
-    });
-
-    test('clicking "Fit Width" item emits update:modelValue event with "fit-width"', async () => {
-      const onUpdateModelValue = vi.fn();
-
-      const screen = await renderComponent(CanvasZoomControlsWrapper, {
-        props: { modelValue: 50, "onUpdate:modelValue": onUpdateModelValue },
-      });
-
-      await userEvent.click(page.getByRole("button", { expanded: false }));
-      await userEvent.click(screen.getByRole("menuitem", { name: "Fit Width" }));
-
-      expect(onUpdateModelValue).toHaveBeenCalledTimes(1);
-      expect(onUpdateModelValue).toHaveBeenCalledWith("fit-width");
-    });
-
-    test('clicking "Fit Height" item emits update:modelValue event with "fit-height"', async () => {
-      const onUpdateModelValue = vi.fn();
-
-      const screen = await renderComponent(CanvasZoomControlsWrapper, {
-        props: { modelValue: 50, "onUpdate:modelValue": onUpdateModelValue },
-      });
-
-      await userEvent.click(page.getByRole("button", { expanded: false }));
-      await userEvent.click(screen.getByRole("menuitem", { name: "Fit Height" }));
-
-      expect(onUpdateModelValue).toHaveBeenCalledTimes(1);
-      expect(onUpdateModelValue).toHaveBeenCalledWith("fit-height");
+      expect(onUpdateModelValue).toHaveBeenCalledWith(expected);
     });
   });
 

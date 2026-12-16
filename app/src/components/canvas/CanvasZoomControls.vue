@@ -1,10 +1,8 @@
 <script lang="ts" setup>
-import { Button, ButtonIcon, DropdownMenu, FormFieldGroup, InputNumber, Slider } from "@embroiderly/ui";
-import type { DropdownMenuItem } from "@embroiderly/ui";
+import { ButtonIcon, FormFieldGroup, InputNumber, Slider } from "@embroiderly/ui";
 
-import { computed, ref, watch } from "vue";
+import { ref, watch } from "vue";
 
-import { useI18n } from "~/composables/";
 import type { ZoomState } from "~/lib/types/";
 
 const {
@@ -22,8 +20,6 @@ const emit = defineEmits<{
   "update:model-value": [ZoomState];
 }>();
 
-const { fluent } = useI18n();
-
 const lastNumericZoom = ref(typeof zoom === "number" ? zoom : 100);
 watch(
   () => zoom,
@@ -35,11 +31,11 @@ watch(
   { immediate: true },
 );
 
-const zoomOptions = computed<DropdownMenuItem[]>(() => [
-  { label: fluent.$t("canvas-zoom-fit"), shortcut: "Control+0", onSelect: () => emit("update:model-value", "fit") },
-  { label: fluent.$t("canvas-zoom-fit-width"), onSelect: () => emit("update:model-value", "fit-width") },
-  { label: fluent.$t("canvas-zoom-fit-height"), onSelect: () => emit("update:model-value", "fit-height") },
-]);
+const fitOptions = [
+  { value: "fit", icon: "zoom-fit", label: "canvas-zoom-fit", shortcut: "Control+0" },
+  { value: "fit-width", icon: "zoom-fit-width", label: "canvas-zoom-fit-width" },
+  { value: "fit-height", icon: "zoom-fit-height", label: "canvas-zoom-fit-height" },
+] as const;
 
 function zoomIn() {
   if (disabled) return;
@@ -54,6 +50,22 @@ function zoomOut() {
 
 <template>
   <div :class="$style.root">
+    <div :class="$style.fit">
+      <ButtonIcon
+        v-for="option in fitOptions"
+        :key="option.value"
+        color="neutral"
+        variant="ghost"
+        :icon="option.icon"
+        size="sm"
+        :tooltip="$t(option.label)"
+        :shortcut="'shortcut' in option ? option.shortcut : undefined"
+        :delay-duration="200"
+        :disabled="disabled"
+        @click="emit('update:model-value', option.value)"
+      />
+    </div>
+
     <FormFieldGroup :class="$style.zoom">
       <InputNumber
         :model-value="lastNumericZoom"
@@ -66,10 +78,6 @@ function zoomOut() {
         :class="$style.input"
         @update:model-value="emit('update:model-value', $event!)"
       />
-
-      <DropdownMenu :items="zoomOptions" :disabled="disabled">
-        <Button color="neutral" variant="outline" size="sm" icon="chevron-down" :disabled="disabled" />
-      </DropdownMenu>
     </FormFieldGroup>
 
     <div :class="$style.controls">
@@ -117,8 +125,17 @@ function zoomOut() {
   align-items: center;
 }
 
+.fit {
+  display: flex;
+  flex-shrink: 0;
+  column-gap: calc(var(--spacing) * 0.5);
+  align-items: center;
+}
+
 .zoom {
-  width: calc(var(--spacing) * 16);
+  flex-shrink: 0;
+
+  width: calc(var(--spacing) * 12);
 }
 
 .controls {

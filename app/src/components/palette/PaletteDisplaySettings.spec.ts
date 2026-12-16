@@ -29,7 +29,6 @@ describe("PaletteDisplaySettings", () => {
     await expect.element(screen.getByRole("switch", { name: "Color only" })).toBeVisible();
     await expect.element(screen.getByRole("checkbox", { name: "Show stitch symbols" })).toBeVisible();
     await expect.element(screen.getByRole("checkbox", { name: "Contrasting stitch symbols" })).toBeVisible();
-    await expect.element(screen.getByRole("checkbox", { name: "Show thread brands" })).toBeVisible();
     await expect.element(screen.getByRole("checkbox", { name: "Show color numbers" })).toBeVisible();
     await expect.element(screen.getByRole("checkbox", { name: "Show color names" })).toBeVisible();
   });
@@ -89,7 +88,6 @@ describe("PaletteDisplaySettings", () => {
 
     await expect.element(screen.getByRole("checkbox", { name: "Show stitch symbols" })).toBeDisabled();
     await expect.element(screen.getByRole("checkbox", { name: "Contrasting stitch symbols" })).toBeDisabled();
-    await expect.element(screen.getByRole("checkbox", { name: "Show thread brands" })).toBeDisabled();
     await expect.element(screen.getByRole("checkbox", { name: "Show color numbers" })).toBeDisabled();
     await expect.element(screen.getByRole("checkbox", { name: "Show color names" })).toBeDisabled();
   });

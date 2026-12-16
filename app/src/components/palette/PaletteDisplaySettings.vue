@@ -45,12 +45,6 @@ function updateSettings<K extends keyof PaletteSettings>(key: K, value: PaletteS
           @update:model-value="updateSettings('stitchSymbolsOnContrastBackground', $event as boolean)"
         />
         <Checkbox
-          :model-value="props.settings.showColorBrands"
-          :disabled="props.settings.colorOnly"
-          :label="$t('palette-show-brand')"
-          @update:model-value="updateSettings('showColorBrands', $event as boolean)"
-        />
-        <Checkbox
           :model-value="props.settings.showColorNumbers"
           :disabled="props.settings.colorOnly"
           :label="$t('palette-show-number')"
