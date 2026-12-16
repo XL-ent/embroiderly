@@ -175,10 +175,11 @@
           #box(width: 8.5pt, height: 8.5pt, fill: palitem.color, stroke: 0.25pt + black, baseline: 1pt)
           #h(1.2em)
           // The symbol on white, so that it's readable for any thread color; the color is in the swatch.
-          #box(width: 9pt, height: 9pt, fill: white, stroke: 0.25pt + black, baseline: 1.5pt, align(
-            center + horizon,
-            text(size: 8pt, symbol-cell(palitem)),
-          ))
+          // No fixed height: the box takes the symbol's baseline, so the symbol is on one line with the row text
+          // (Pattern Keeper links a symbol to its thread by the legend row). The empty box is a strut for a blank symbol.
+          #box(width: 10pt, fill: white, stroke: 0.25pt + black, outset: (top: 1.5pt, bottom: 2.5pt))[
+            #box(height: 6.5pt)#h(1fr)#text(size: 9pt, symbol-cell(palitem))#h(1fr)
+          ]
         ],
         [#floss-usage.crossStrands],
         [#palitem.brand],
