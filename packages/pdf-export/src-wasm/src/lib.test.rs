@@ -22,6 +22,19 @@ fn load_fixel_italic_font() -> PdfAsset {
   }
 }
 
+fn load_liberation_mono_fonts() -> Vec<PdfAsset> {
+  ["LiberationMono-Regular.ttf", "LiberationMono-Bold.ttf"]
+    .into_iter()
+    .map(|name| {
+      let file_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../app/public/fonts").join(name);
+      PdfAsset {
+        file_name: name.to_string(),
+        content: std::fs::read(file_path).unwrap(),
+      }
+    })
+    .collect()
+}
+
 fn load_ursasoftware_font() -> PdfAsset {
   let file_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../app/public/symbols/Ursasoftware.ttf");
   PdfAsset {
@@ -125,7 +138,10 @@ fn exports_pattern() {
       load_fixel_normal_font(),
       load_fixel_italic_font(),
       load_ursasoftware_font(),
-    ],
+    ]
+    .into_iter()
+    .chain(load_liberation_mono_fonts())
+    .collect::<Vec<_>>(),
   );
 
   let CompilationOutput { output, diagnostics } =
@@ -156,7 +172,10 @@ fn previews_pattern() {
       load_fixel_normal_font(),
       load_fixel_italic_font(),
       load_ursasoftware_font(),
-    ],
+    ]
+    .into_iter()
+    .chain(load_liberation_mono_fonts())
+    .collect::<Vec<_>>(),
   );
 
   let CompilationOutput { output, diagnostics } =

@@ -306,6 +306,10 @@ onMounted(async () => {
   const baseFonts = await loadFonts([
     "/fonts/FixelVariable.ttf",
     "/fonts/FixelVariableItalic.ttf",
+    // A monospaced font (metrically compatible with Courier New) for the legend, as in Pattern Maker's charts:
+    // Pattern Keeper reads thread numbers from the legend by the columns of this layout.
+    "/fonts/LiberationMono-Regular.ttf",
+    "/fonts/LiberationMono-Bold.ttf",
     ...patternStore.pattern.palette.usedSymbolFonts,
   ]);
 
