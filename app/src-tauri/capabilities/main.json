@@ -19,8 +19,6 @@
     "fs:allow-read-file",
     { "identifier": "opener:allow-open-path", "allow": [{ "path": "$RESOURCE/help/*.pdf" }] },
     "process:allow-restart",
-    "updater:allow-check",
-    "updater:allow-download-and-install",
     "log:allow-log"
   ]
 }

@@ -21,7 +21,7 @@ const tabs = computed<TabsItem[]>(() => [
   { label: i18n.fluent.$t("settings-interface"), slot: "ui" },
   { label: i18n.fluent.$t("settings-startup"), slot: "startup" },
   { label: i18n.fluent.$t("settings-workarea"), slot: "workarea" },
-  { label: i18n.fluent.$t("settings-updater"), slot: "updater" },
+  ...(__TAURI__ ? [] : [{ label: i18n.fluent.$t("settings-updater"), slot: "updater" }]),
   { label: i18n.fluent.$t("settings-telemetry"), slot: "telemetry" },
   { label: i18n.fluent.$t("settings-other"), slot: "other" },
 ]);

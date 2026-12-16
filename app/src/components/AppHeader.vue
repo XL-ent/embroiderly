@@ -339,7 +339,9 @@ const appMenu = computed(() => {
 
 const manageOptions = computed<DropdownMenuItem[][]>(() => [
   [{ label: fluent.$t("settings"), shortcut: "Control+,", onSelect: () => settingsStore.openSettingsModal() }],
-  [{ label: fluent.$t("updater-check-for-updates"), onSelect: () => settingsStore.checkForUpdates() }],
+  ...(__TAURI__
+    ? []
+    : [[{ label: fluent.$t("updater-check-for-updates"), onSelect: () => settingsStore.checkForUpdates() }]]),
 ]);
 
 /** The ID of the pattern whose tab was right-clicked last. */
