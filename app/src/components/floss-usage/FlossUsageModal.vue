@@ -159,13 +159,7 @@ const formatSkeins = (value: number) => (value ? value.toString() : "");
             @update:model-value="updateSetting('rounding', ($event ?? 'whole') as FlossEstimateSettings['rounding'])"
           />
         </FormField>
-        <Button
-          :label="$t('floss-estimate-reset')"
-          color="neutral"
-          variant="ghost"
-          size="sm"
-          @click="resetSettings"
-        />
+        <Button :label="$t('floss-estimate-reset')" color="neutral" variant="ghost" size="sm" @click="resetSettings" />
       </div>
       <Tabs :items="tabs" color="neutral" size="sm">
         <template #stitches>
