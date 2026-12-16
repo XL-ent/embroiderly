@@ -7,28 +7,43 @@ import { computed, useTemplateRef, watch } from "vue";
 
 import { PatternCanvas } from "~/components/canvas/";
 import type { PatternCanvasProps } from "~/components/canvas/";
-import { useEditor, useFilePicker, useI18n, useToolItems } from "~/composables/";
+import { useEditor, useFilePicker, useI18n, usePaletteSymbols, useToolItems } from "~/composables/";
+import { PaletteItem } from "~/lib/pattern/";
+import type { Pattern } from "~/lib/pattern/";
 import { StitchGraphics } from "~/lib/pixi/";
 import { getMouseButtons } from "~/lib/pixi/utils/";
-import { StitchTool, tools } from "~/lib/tools/";
+import { EyedropperTool, StitchTool, tools } from "~/lib/tools/";
 import type { PatternEditorTool, PatternEditorToolContext } from "~/lib/tools/";
 import type { ToolEventDetail, TransformEventDetail } from "~/lib/types/";
 import { LoggerService } from "~/services/";
-import { PaletteMode, useEditorStateStore, usePatternStore, usePatternFileStore } from "~/stores/";
+import { PaletteMode, useEditorStateStore, usePatternStore } from "~/stores/";
 import { addSymbolFonts } from "~/utils/font-face.ts";
+
+export interface PatternWorkspaceProps extends Omit<PatternCanvasProps, "pattern"> {
+  /** The pattern shown in this workspace. */
+  pattern: Pattern;
+  /**
+   * Whether this workspace shows the active pattern (the one edited by the tools, palette and panels).
+   * An inactive workspace only displays its pattern: a click activates it,
+   * while the eyedropper picks a color from it into the active pattern's palette.
+   */
+  active?: boolean;
+}
 
 defineOptions({ inheritAttrs: false });
 
-const props = defineProps<Omit<PatternCanvasProps, "pattern">>();
+const { pattern, active = true, ...canvasProps } = defineProps<PatternWorkspaceProps>();
 
-const { events, files } = useEditor();
+const emit = defineEmits<{ activate: [] }>();
+
+const { files } = useEditor();
+const { pickFreeSymbol } = usePaletteSymbols();
 const filePicker = useFilePicker();
 const { fluent } = useI18n();
 const toast = useToast();
 
 const editorStateStore = useEditorStateStore();
 const patternStore = usePatternStore();
-const patternFileStore = usePatternFileStore();
 
 const patternCanvas = useTemplateRef<InstanceType<typeof PatternCanvas>>("patternCanvas");
 
@@ -118,12 +133,8 @@ const canvasContextMenuOptions = computed<ContextMenuItem[][]>(() => {
   ];
 });
 
-events.on("pattern-info:update", (patternInfo) => {
-  patternFileStore.updateOpenedPattern(patternStore.pattern.id, patternInfo.title);
-});
-
 watch(
-  () => patternStore.pattern,
+  () => pattern,
   async (pattern, oldPattern) => {
     if (pattern.isNil || pattern.id === oldPattern?.id) return;
     await loadSymbolFonts(pattern.palette.usedSymbolFonts);
@@ -134,11 +145,14 @@ watch(
 watch(
   () => editorStateStore.selectedTool,
   () => {
-    if (patternStore.pattern.isNil) return;
+    if (!active || pattern.isNil) return;
     patternCanvas.value?.blurReferenceImage();
   },
   { immediate: true },
 );
+
+/** The last known zoom of this canvas, so it can be shown in the footer when this workspace becomes active. */
+let currentScale: number | undefined;
 
 let ignoreNextWatch = false;
 watch(
@@ -148,8 +162,20 @@ watch(
       ignoreNextWatch = false;
       return;
     }
+    // The zoom of another workspace or the one synced from this canvas on activation.
+    if (!active || (typeof zoom === "number" && currentScale !== undefined && zoom === Math.round(currentScale))) {
+      return;
+    }
 
     patternCanvas.value?.setCanvasZoom(zoom);
+  },
+);
+
+// When this workspace becomes active, show its own zoom instead of resetting it.
+watch(
+  () => active,
+  (active) => {
+    if (active && currentScale !== undefined) editorStateStore.canvasZoom = Math.round(currentScale);
   },
 );
 
@@ -169,8 +195,7 @@ const isEyedropperCursor = computed(() => isShiftPressed.value || editorStateSto
 
 /** Selects the palette item of the stitch under the pointer, if any. */
 function pickPaletteItem({ event, end }: ToolEventDetail) {
-  const stitch =
-    event.target instanceof StitchGraphics ? event.target.stitch : patternStore.pattern.findStitchAt(end.x, end.y);
+  const stitch = event.target instanceof StitchGraphics ? event.target.stitch : pattern.findStitchAt(end.x, end.y);
   if (stitch === undefined) return;
 
   editorStateStore.selectedPaletteItemIndex = stitch.palindex;
@@ -179,7 +204,58 @@ function pickPaletteItem({ event, end }: ToolEventDetail) {
   if (!(editorStateStore.selectedTool instanceof StitchTool)) editorStateStore.selectedTool = tools.FullStitch;
 }
 
+/**
+ * Picks the color of the stitch under the pointer in this (inactive) pattern into the active pattern's palette.
+ * The color is matched by brand and number; if the active palette has no such color, it is added there.
+ */
+async function pickPaletteItemIntoActivePattern({ event, end }: ToolEventDetail) {
+  const target = patternStore.pattern;
+  if (target.isNil) return;
+
+  const stitch = event.target instanceof StitchGraphics ? event.target.stitch : pattern.findStitchAt(end.x, end.y);
+  const source = stitch === undefined ? undefined : pattern.palette.get(stitch.palindex);
+  if (source === undefined) return;
+
+  const findInTarget = () =>
+    target.palette.items.findIndex((pi) => pi.brand === source.brand && pi.number === source.number);
+
+  let palindex = findInTarget();
+  if (palindex === -1) {
+    // Keep the symbol of the source pattern if the active palette doesn't use it yet, otherwise pick a free one.
+    const symbolIsUsed =
+      source.symbol !== undefined &&
+      target.palette.items.some(
+        (pi) => pi.symbol?.font === source.symbol!.font && pi.symbol?.code === source.symbol!.code,
+      );
+    const symbol = source.symbol && !symbolIsUsed ? source.symbol : await pickFreeSymbol(target.palette.items);
+
+    await patternStore.addPaletteItem(
+      new PaletteItem(target.palette.length, {
+        brand: source.brand,
+        number: source.number,
+        name: source.name,
+        color: source.hex.slice(1),
+        blends: source.blends ?? null,
+        symbol: symbol ? { code: symbol.code, font: symbol.font } : null,
+      }),
+    );
+    palindex = findInTarget();
+    if (palindex === -1) return;
+  }
+
+  editorStateStore.selectedPaletteItemIndex = palindex;
+  if (!(editorStateStore.selectedTool instanceof StitchTool)) editorStateStore.selectedTool = tools.FullStitch;
+}
+
 async function handleToolMainAction(detail: ToolEventDetail) {
+  if (!active) {
+    if (detail.event.type !== "pointerdown") return;
+    // `instanceof`, since the selected tool is wrapped into a reactive proxy.
+    if (detail.modifiers.mod2 || editorStateStore.selectedTool instanceof EyedropperTool) {
+      if (editorStateStore.paletteMode !== PaletteMode.Editing) await pickPaletteItemIntoActivePattern(detail);
+    } else emit("activate");
+    return;
+  }
   if (patternStore.pattern.isNil || editorStateStore.paletteMode === PaletteMode.Editing) return;
   if (detail.event.type === "pointerdown") {
     isPickingPaletteItem = detail.modifiers.mod2 || editorStateStore.selectedTool === tools.Eyedropper;
@@ -189,6 +265,10 @@ async function handleToolMainAction(detail: ToolEventDetail) {
 }
 
 async function handleToolAntiAction(detail: ToolEventDetail) {
+  if (!active) {
+    if (detail.event.type === "pointerdown") emit("activate");
+    return;
+  }
   if (patternStore.pattern.isNil || editorStateStore.paletteMode === PaletteMode.Editing) return;
   if (detail.event.type === "pointerdown" && getMouseButtons(detail.event).right) {
     // The right button erases stitches with any selected tool.
@@ -201,6 +281,7 @@ async function handleToolAntiAction(detail: ToolEventDetail) {
 }
 
 async function handleToolRelease(detail: ToolEventDetail) {
+  if (!active) return;
   if (patternStore.pattern.isNil || editorStateStore.paletteMode === PaletteMode.Editing) return;
   if (isErasingWithRightButton) {
     // Close the eraser's transaction even if released outside, so the whole stroke is undone in one step.
@@ -219,6 +300,9 @@ async function handleToolRelease(detail: ToolEventDetail) {
 }
 
 function handleTransform(detail: TransformEventDetail) {
+  currentScale = detail.scale;
+  if (!active) return;
+
   const scale = Math.round(detail.scale);
   if (editorStateStore.canvasZoom !== scale) {
     ignoreNextWatch = true;
@@ -311,13 +395,13 @@ async function loadSymbolFonts(fonts: string[]) {
 </script>
 
 <template>
-  <ContextMenu :items="canvasContextMenuOptions">
+  <ContextMenu :items="canvasContextMenuOptions" :disabled="!active">
     <PatternCanvas
       ref="patternCanvas"
-      v-bind="{ ...$attrs, ...props }"
-      :pattern="patternStore.pattern"
+      v-bind="{ ...$attrs, ...canvasProps }"
+      :pattern="pattern"
       :highlighted-palette-item="
-        editorStateStore.highlightSelectedColor ? editorStateStore.selectedPaletteItemIndex : undefined
+        active && editorStateStore.highlightSelectedColor ? editorStateStore.selectedPaletteItemIndex : undefined
       "
       :show-gaps="editorStateStore.showGaps"
       :class="[$style.canvas, { [$style.eyedropper]: isEyedropperCursor }]"

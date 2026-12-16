@@ -17,6 +17,16 @@ export const enum PaletteMode {
   Editing = "editing",
 }
 
+/** How open patterns are arranged in the workspace. */
+export const enum WorkspaceLayout {
+  /** Only the active pattern is shown (switched by tabs). */
+  Single = "single",
+  /** All open patterns are shown side by side. */
+  Columns = "columns",
+  /** All open patterns are shown one under another. */
+  Rows = "rows",
+}
+
 export const useEditorStateStore = defineStore(
   "embroiderly-pattern-editor-state",
   () => {
@@ -40,14 +50,15 @@ export const useEditorStateStore = defineStore(
 
     const canvasZoom = ref<ZoomState>(1);
 
+    const workspaceLayout = ref(WorkspaceLayout.Single);
+
+    // The zoom is not reset: it is synced from the canvas of the pattern that becomes active.
     function $reset() {
       selectedTool.value = tools.FullStitch;
       selectedPaletteItemIndex.value = undefined;
       selectedLayerIndex.value = 0;
 
       paletteMode.value = PaletteMode.Regular;
-
-      canvasZoom.value = 1;
     }
 
     return {
@@ -62,6 +73,7 @@ export const useEditorStateStore = defineStore(
       highlightSelectedColor,
       showGaps,
       canvasZoom,
+      workspaceLayout,
       $reset,
     };
   },
@@ -74,6 +86,7 @@ export const useEditorStateStore = defineStore(
         "palettePanelSize",
         "canvasPanelCollapsed",
         "canvasPanelSize",
+        "workspaceLayout",
       ],
     },
   },

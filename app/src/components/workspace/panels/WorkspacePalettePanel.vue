@@ -15,12 +15,10 @@ import { computed, reactive, ref, shallowRef, useTemplateRef, watch } from "vue"
 
 import { PaletteCatalog, PaletteDisplaySettings, PaletteList, PaletteListItem } from "~/components/palette/";
 import { StitchSymbols } from "~/components/symbols/";
-import { useEditor, useEditorModals, useI18n } from "~/composables/";
+import { useEditorModals, useI18n, usePaletteSymbols } from "~/composables/";
 import { PaletteItem, PaletteSettings, SortPaletteBy, Symbol, findUnusedPalindexes } from "~/lib/pattern/";
 import type { BrandPaletteItem } from "~/lib/pattern/";
-import { LoggerService } from "~/services/";
 import { PaletteMode, useEditorStateStore, usePatternStore } from "~/stores/";
-import { addSymbolFonts } from "~/utils/font-face.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface WorkspacePalettePanelProps extends SplitterPanelProps {}
@@ -40,7 +38,7 @@ const { fluent } = useI18n();
 const toast = useToast();
 const confirm = useConfirm();
 const modals = useEditorModals();
-const { files } = useEditor();
+const { pickFreeSymbol } = usePaletteSymbols();
 
 const panel = useTemplateRef("panel");
 
@@ -389,43 +387,6 @@ async function handleReplacePaletteItemThread(thread: BrandPaletteItem) {
   await patternStore.setPaletteItemThread(palindex, thread);
 }
 
-const DEFAULT_SYMBOL_FONT = "Ursasoftware";
-
-/** Loads a symbol font into the document if it is not loaded yet, so its symbols can be rendered. */
-async function ensureSymbolFontLoaded(font: string) {
-  for (const fontFace of document.fonts) {
-    if (fontFace.family.replaceAll('"', "") === font) return;
-  }
-  // @ts-expect-error The `FontFace` constructor do accept `TypedArray`s.
-  const fontFace = new FontFace(font, await files.loadFontContent(font));
-  addSymbolFonts(await fontFace.load());
-}
-
-/**
- * Picks the first symbol that no palette item uses yet.
- * It is taken from the font most palette symbols use, so new symbols look like the existing ones.
- */
-async function pickFreeSymbol(): Promise<Symbol | undefined> {
-  const items = patternStore.pattern.palette.items;
-
-  const fontUsage = new Map<string, number>();
-  for (const pi of items) if (pi.symbol) fontUsage.set(pi.symbol.font, (fontUsage.get(pi.symbol.font) ?? 0) + 1);
-  const font = [...fontUsage.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? DEFAULT_SYMBOL_FONT;
-
-  try {
-    const usedCodes = new Set(items.filter((pi) => pi.symbol?.font === font).map((pi) => pi.symbol!.code));
-    // Skip the space and control characters.
-    const code = Array.from(await files.loadFontCodePoints(font)).find((cp) => cp > 0x20 && !usedCodes.has(cp));
-    if (code === undefined) return undefined;
-
-    await ensureSymbolFontLoaded(font);
-    return new Symbol({ code, font });
-  } catch (err) {
-    LoggerService.error(`Failed to pick a symbol from the font "${font}": ${err}`);
-    return undefined;
-  }
-}
-
 async function handleAddPaletteItem(catalogItem: PaletteItem) {
   const items = patternStore.pattern.palette.items;
   // The same color may be in the palette several times, but the user has to confirm it.
@@ -439,7 +400,7 @@ async function handleAddPaletteItem(catalogItem: PaletteItem) {
   }
 
   // Every new color gets a symbol right away, so there are no colors without symbols.
-  const symbol = catalogItem.symbol ?? (await pickFreeSymbol());
+  const symbol = catalogItem.symbol ?? (await pickFreeSymbol(patternStore.pattern.palette.items));
   const palitem = new PaletteItem(catalogItem.index, {
     brand: catalogItem.brand,
     number: catalogItem.number,

@@ -29,6 +29,10 @@ app-menu-pattern = Pattern
 
 app-menu-tools = Tools
 
+app-menu-window = Window
+app-menu-window-layout-single = One pattern
+app-menu-window-layout-columns = Side by side
+app-menu-window-layout-rows = One under another
 app-menu-help = Help
 app-menu-help-about = About
 app-menu-help-guide = Guide

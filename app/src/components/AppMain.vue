@@ -4,15 +4,21 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
 import { useDropZone } from "@vueuse/core";
 import { round } from "es-toolkit";
-import { onMounted, useTemplateRef, watch } from "vue";
+import { computed, onMounted, useTemplateRef, watch } from "vue";
 
 import { useI18n, useEditor } from "~/composables/";
 import { useAppStartup, useCloseGuard } from "~/composables/core/";
 import { usePercentOfContainer } from "~/composables/utils/";
 import { useSettingsStore } from "~/settings/";
-import { PaletteMode, useEditorStateStore, usePatternFileStore, usePatternStore } from "~/stores/";
+import { PaletteMode, WorkspaceLayout, useEditorStateStore, usePatternFileStore, usePatternStore } from "~/stores/";
 
-import { WorkspaceCanvasPanel, WorkspacePalettePanel, PatternWorkspace, WelcomeScreen } from "./workspace/";
+import {
+  WorkspaceCanvasPanel,
+  WorkspacePalettePanel,
+  PatternPane,
+  PatternWorkspace,
+  WelcomeScreen,
+} from "./workspace/";
 import { EditorWorkspaceToolbar, EditorWorkspaceFooter } from "./workspace/layout/";
 
 const toast = useToast();
@@ -55,7 +61,10 @@ useCloseGuard();
 watch(
   () => patternFileStore.currentPatternId,
   async (patternId) => {
-    const pattern = patternId ? await patternFileStore.loadPattern(patternId) : undefined;
+    // The same object is shown by the pattern's pane, so edits of the active pattern are rendered there.
+    const pattern = patternId ? await patternFileStore.getPattern(patternId) : undefined;
+    // Another pattern may have been activated while this one was loading.
+    if (patternId !== patternFileStore.currentPatternId) return;
     patternStore.setPattern(pattern);
 
     editorStateStore.$reset();
@@ -73,6 +82,17 @@ watch(
   (ms) => editor.setAutoSaveInterval(ms),
   { immediate: true },
 );
+
+events.on("pattern-info:update", (patternInfo) => {
+  patternFileStore.updateOpenedPattern(patternStore.pattern.id, patternInfo.title);
+});
+
+/** The patterns shown side by side, or nothing if only the active pattern is shown. */
+const tiledPatternIds = computed(() => {
+  if (editorStateStore.workspaceLayout === WorkspaceLayout.Single) return [];
+  const ids = patternFileStore.openedPatterns.map((p) => p.id);
+  return ids.length > 1 ? ids : [];
+});
 
 events.on("app:pattern-saved", (patternId) => {
   if (patternId === patternStore.pattern.id) {
@@ -108,8 +128,24 @@ onMounted(async () => {
           :blocked="editorStateStore.paletteMode === PaletteMode.Editing || isOverDropZone"
           tabindex="-1"
         >
-          <WelcomeScreen v-if="patternStore.pattern.isNil" :class="$style.content" />
-          <PatternWorkspace v-else v-bind="settingsStore.canvas" data-tour="canvas" :class="$style.content" />
+          <Splitter
+            v-if="tiledPatternIds.length"
+            :key="`${editorStateStore.workspaceLayout}:${tiledPatternIds.join()}`"
+            :direction="editorStateStore.workspaceLayout === WorkspaceLayout.Rows ? 'vertical' : 'horizontal'"
+            :class="$style.content"
+          >
+            <SplitterPanel v-for="id in tiledPatternIds" :key="id" :min-size="10">
+              <PatternPane :pattern-id="id" v-bind="settingsStore.canvas" />
+            </SplitterPanel>
+          </Splitter>
+          <WelcomeScreen v-else-if="patternStore.pattern.isNil" :class="$style.content" />
+          <PatternWorkspace
+            v-else
+            v-bind="settingsStore.canvas"
+            :pattern="patternStore.pattern"
+            data-tour="canvas"
+            :class="$style.content"
+          />
         </BlockUI>
 
         <EditorWorkspaceFooter :disabled="patternStore.pattern.isNil" :class="$style.footer" />

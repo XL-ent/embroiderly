@@ -29,6 +29,10 @@ app-menu-pattern = Схема
 
 app-menu-tools = Інструменти
 
+app-menu-window = Вікно
+app-menu-window-layout-single = Одна схема
+app-menu-window-layout-columns = Поруч
+app-menu-window-layout-rows = Одна під одною
 app-menu-help = Допомога
 app-menu-help-about = Про застосунок
 app-menu-help-guide = Посібник
