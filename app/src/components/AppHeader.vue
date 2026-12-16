@@ -2,6 +2,7 @@
 import {
   Button,
   ButtonIcon,
+  ContextMenu,
   DropdownMenu,
   Icon,
   Menubar,
@@ -10,13 +11,13 @@ import {
   useConfirm,
   useShortcuts,
 } from "@embroiderly/ui";
-import type { DropdownMenuItem, MenubarMenu } from "@embroiderly/ui";
+import type { ContextMenuItem, DropdownMenuItem, MenubarMenu } from "@embroiderly/ui";
 import { resolveResource } from "@tauri-apps/api/path";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { openPath } from "@tauri-apps/plugin-opener";
 
 import { useMediaQuery } from "@vueuse/core";
-import { computed, ref } from "vue";
+import { computed, ref, shallowRef } from "vue";
 
 import { useEditor, useEditorModals, useFilePicker, useI18n } from "~/composables/";
 import { useTour } from "~/composables/core/";
@@ -24,6 +25,7 @@ import { Fabric, deserializeFabricColors } from "~/lib/pattern/";
 import { useSettingsStore } from "~/settings/";
 import { usePatternFileStore, usePatternStore } from "~/stores/";
 import { getSystemInfo } from "~/utils/system.ts";
+import { isMainWindow, openWindow } from "~/utils/windows.ts";
 
 import WindowControls from "./WindowControls.vue";
 
@@ -139,6 +141,21 @@ const appMenu = computed(() => {
     ],
   ];
 
+  if (__TAURI__) {
+    fileItems.splice(fileItems.length - 1, 0, [
+      {
+        label: fluent.$t("app-menu-file-new-window"),
+        shortcut: "Control+Shift+N",
+        onSelect: () => openWindow(),
+      },
+      {
+        label: fluent.$t("app-menu-file-move-to-new-window"),
+        disabled: patternStore.pattern.isNil,
+        onSelect: () => patternFileStore.moveToNewWindow(patternStore.pattern.id),
+      },
+    ]);
+  }
+
   if (settingsStore.other.showOpenDemoPatternOption) {
     fileItems[0]!.push({
       label: fluent.$t("app-menu-file-open-demo"),
@@ -180,7 +197,8 @@ const appMenu = computed(() => {
   if (__TAURI__) {
     fileItems.push([
       {
-        label: fluent.$t("app-menu-file-quit"),
+        // Additional windows close on their own, while closing the main window is perceived as quitting the app.
+        label: isMainWindow() ? fluent.$t("app-menu-file-quit") : fluent.$t("app-menu-file-close-window"),
         shortcut: "Control+Q",
         onSelect: () => getCurrentWebviewWindow().close(),
       },
@@ -306,6 +324,39 @@ const manageOptions = computed<DropdownMenuItem[][]>(() => [
   [{ label: fluent.$t("updater-check-for-updates"), onSelect: () => settingsStore.checkForUpdates() }],
 ]);
 
+/** The ID of the pattern whose tab was right-clicked last. */
+const tabContextMenuTarget = shallowRef<string>();
+function handleTabsContextMenu(event: MouseEvent) {
+  const tab = (event.target as HTMLElement).closest('[role="tab"]');
+  const tabs = [...(event.currentTarget as HTMLElement).querySelectorAll('[role="tab"]')];
+  tabContextMenuTarget.value = tab ? patternFileStore.openedPatterns[tabs.indexOf(tab)]?.id : undefined;
+}
+
+const tabContextMenuOptions = computed<ContextMenuItem[][]>(() => {
+  const target = tabContextMenuTarget.value;
+  return [
+    [
+      {
+        label: fluent.$t("app-menu-file-move-to-new-window"),
+        disabled: !target,
+        onSelect: () => {
+          if (target) void patternFileStore.moveToNewWindow(target);
+        },
+      },
+      { label: fluent.$t("app-menu-file-new-window"), onSelect: () => openWindow() },
+    ],
+    [
+      {
+        label: fluent.$t("app-menu-file-close"),
+        disabled: !target,
+        onSelect: () => {
+          if (target) void patternFileStore.closePattern(target);
+        },
+      },
+    ],
+  ];
+});
+
 // Matches Tailwind's `lg` breakpoint (1024px).
 const isLargeScreen = useMediaQuery("(min-width: 64rem)");
 
@@ -366,29 +417,32 @@ useShortcuts({
         </DropdownMenu>
       </div>
 
-      <Tabs
-        :model-value="patternStore.pattern.id"
-        :items="patternFileStore.openedPatterns.map(({ id, title, dirty }) => ({ label: title, value: id, dirty }))"
-        :content="false"
-        color="neutral"
-        activation-mode="manual"
-        :class="$style.tabs"
-        @update:model-value="patternFileStore.switchPattern($event as string)"
-      >
-        <template #leading="{ item }">
-          <Icon name="dot" aria-hidden="true" :class="[$style.dirty, { [$style.invisible]: !item.dirty }]" />
-        </template>
+      <ContextMenu :items="tabContextMenuOptions" :disabled="!isTauri">
+        <Tabs
+          :model-value="patternStore.pattern.id"
+          :items="patternFileStore.openedPatterns.map(({ id, title, dirty }) => ({ label: title, value: id, dirty }))"
+          :content="false"
+          color="neutral"
+          activation-mode="manual"
+          :class="$style.tabs"
+          @update:model-value="patternFileStore.switchPattern($event as string)"
+          @contextmenu.capture="handleTabsContextMenu"
+        >
+          <template #leading="{ item }">
+            <Icon name="dot" aria-hidden="true" :class="[$style.dirty, { [$style.invisible]: !item.dirty }]" />
+          </template>
 
-        <template #trailing="{ item }">
-          <Button
-            icon="close"
-            size="sm"
-            variant="ghost"
-            :class="[$style.close, patternStore.pattern.id === item.value ? $style.active : $style.inactive]"
-            @click.stop="patternFileStore.closePattern(item.value as string)"
-          />
-        </template>
-      </Tabs>
+          <template #trailing="{ item }">
+            <Button
+              icon="close"
+              size="sm"
+              variant="ghost"
+              :class="[$style.close, patternStore.pattern.id === item.value ? $style.active : $style.inactive]"
+              @click.stop="patternFileStore.closePattern(item.value as string)"
+            />
+          </template>
+        </Tabs>
+      </ContextMenu>
 
       <div :class="$style.actions">
         <template v-if="!patternStore.pattern.isNil">

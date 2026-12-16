@@ -20,6 +20,9 @@ app-menu-file-import = Імпортувати
 app-menu-file-import-image = Зображення
 app-menu-file-export = Експортувати
 app-menu-file-close = Закрити схему
+app-menu-file-new-window = Нове вікно
+app-menu-file-move-to-new-window = Відкрити в новому вікні
+app-menu-file-close-window = Закрити вікно
 app-menu-file-quit = Вийти з { -app-name }
 
 app-menu-pattern = Схема

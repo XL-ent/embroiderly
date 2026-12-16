@@ -3,6 +3,7 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useTauriListener } from "~/composables/tauri/";
 import { LoggerService } from "~/services/";
 import { usePatternFileStore } from "~/stores/";
+import { isMainWindow, patternFilesStorageKey } from "~/utils/windows.ts";
 
 import { useCloseAllPatterns } from "./useCloseAllPatterns.ts";
 
@@ -40,7 +41,14 @@ export function useCloseGuard() {
           closing = false;
         }
 
-        if (canClose) await appWindow.destroy();
+        if (canClose) {
+          // Additional windows are not restored on the next start, so drop their session entry.
+          // If some patterns are still listed (closing failed), keep it: the main window adopts them on the next start.
+          if (!isMainWindow() && !patternFileStore.openedPatterns.length) {
+            localStorage.removeItem(patternFilesStorageKey());
+          }
+          await appWindow.destroy();
+        }
       }),
     );
   }

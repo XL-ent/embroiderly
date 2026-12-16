@@ -141,6 +141,13 @@ impl EditorWrapper {
     self.close_pattern_impl(project_id, force).await
   }
 
+  /// Removes the pattern from this editor instance only, keeping its persisted entry and journal in IndexedDB.
+  /// Used to hand the pattern over to another window, which restores it from IndexedDB with the full history.
+  #[wasm_bindgen(js_name = "detachPattern")]
+  pub fn detach_pattern(&self, project_id: &str) -> Result<(), Error> {
+    self.detach_pattern_impl(project_id)
+  }
+
   /// Adds a stitch to the pattern layer.
   #[wasm_bindgen(js_name = "addStitch")]
   pub async fn add_stitch(&self, project_id: &str, layer_index: u32, stitch_data: &[u8]) -> Result<(), Error> {
@@ -655,6 +662,13 @@ impl EditorWrapper {
     })?;
     self.persistence.remove_project_entry(project_id).await?;
     self.persistence.clear_journal(project_id).await
+  }
+
+  #[tracing::instrument(name = "EditorWrapper::detach_pattern", level = "debug", skip(self), err)]
+  fn detach_pattern_impl(&self, project_id: &str) -> Result<(), Error> {
+    let project_id = project_id.parse::<EmbroiderlyProjectId>()?;
+    self.run(|editor| editor.remove_pattern(&project_id));
+    Ok(())
   }
 
   #[tracing::instrument(name = "EditorWrapper::add_stitch", level = "debug", skip(self, stitch_data), err)]
