@@ -102,6 +102,28 @@
     column-gutter: 2em,
     thread-table("Thread Use by Aida count, meters", "meters"), thread-table("Thread Use by Aida count, yards", "yards"),
   )
+
+  // The size of the finished design on each fabric count.
+  v(1.5em)
+  let header(count) = if count == floss-usage.fabricCount { strong[#count] } else { [#count] }
+  let size(count, per-inch) = {
+    let fmt(stitches) = str(calc.round(stitches / count * per-inch, digits: 1))
+    [#fmt(pattern.fabric.width) × #fmt(pattern.fabric.height)]
+  }
+  table(
+    stroke: none,
+    inset: (x: 4pt, y: 2pt),
+    columns: (auto,) + (1fr,) * counts.len(),
+    align: (left,) + (right,) * counts.len(),
+    table.header(
+      table.cell(colspan: counts.len() + 1, inset: (x: 0pt, y: 4pt))[*Design Size by Aida count* (#pattern.fabric.width × #pattern.fabric.height stitches)],
+      [],
+      ..counts.map(header),
+    ),
+    table.hline(stroke: 0.5pt),
+    [cm], ..counts.map(count => size(count, 2.54)),
+    [in], ..counts.map(count => size(count, 1)),
+  )
 }
 
 // The legend, a copy of Pattern Maker's legend, which Pattern Keeper reads thread numbers from:
