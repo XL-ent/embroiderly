@@ -11,13 +11,30 @@ Before starting, make sure you have everything needed to work on Embroiderly.
 
 1. Install [system dependencies](https://tauri.app/start/prerequisites/#system-dependencies).
 1. Install stable and nightly (only the `fmt` component) [Rust](https://rust-lang.org/tools/install).
-1. Install Rust tools: [`cargo-nextest`](https://nexte.st), [`just`](https://just.systems).
+1. Install Rust tools: [`cargo-nextest`](https://nexte.st), [`just`](https://just.systems),
+   [`wasm-pack`](https://drager.github.io/wasm-pack), [`cargo-watch`](https://github.com/watchexec/cargo-watch).
+1. Add the WebAssembly target: `rustup target add wasm32-unknown-unknown`.
 1. Install [Node.js v24](https://nodejs.org/en/download).
 1. Install [pnpm](https://pnpm.io/installation).
 1. Go to `app/` and create the `.env` file.
    Copy the contents of the [`.env.example`](app/.env.example) file and specify your own values.
 
-Once you are done, you can run the application via `pnpm app:dev` or build it via `pnpm app:build`.
+Before the first run, build all WebAssembly packages once: `pnpm -r wasm:build-dev`.
+`pnpm app:dev` rebuilds only the application's own module (`app/src-wasm`), not `packages/pdf-export` and `packages/image-import`,
+so without this step PDF export and image import fail.
+
+Once you are done, you can run the application:
+
+- `pnpm tauri dev` - the desktop application (window).
+- `pnpm app:dev` - the web version only, on <http://localhost:1420>.
+
+Build it via `pnpm app:build`.
+
+### Notes
+
+- The watcher rebuilds `app/src-wasm` only. After changing `packages/pdf-export` (e.g. `draw.typ` or the PDF post-processing),
+  rebuild it manually: `pnpm -F @embroiderly/pdf-export wasm:build-dev`.
+- WebAssembly builds update tracked files in `pkg/` directories (e.g. `*.d.ts`). Commit only the files you meant to change.
 
 ## Available Commands
 
