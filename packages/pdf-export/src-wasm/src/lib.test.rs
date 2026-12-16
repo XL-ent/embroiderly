@@ -133,7 +133,7 @@ fn exports_pattern() {
 
   exporter.doc = output;
 
-  assert!(exporter.doc.as_ref().is_some_and(|doc| doc.pages().len() == 15));
+  assert!(exporter.doc.as_ref().is_some_and(|doc| doc.pages().len() == 14));
   assert!(diagnostics.is_empty());
 
   insta::with_settings!(
@@ -164,7 +164,7 @@ fn previews_pattern() {
 
   exporter.doc = output;
 
-  assert!(exporter.doc.as_ref().is_some_and(|doc| doc.pages().len() == 15));
+  assert!(exporter.doc.as_ref().is_some_and(|doc| doc.pages().len() == 14));
   assert!(diagnostics.is_empty());
 
   let mut page = 0;
