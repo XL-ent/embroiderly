@@ -222,6 +222,12 @@ impl EditorWrapper {
     self.set_palette_item_thread_impl(project_id, thread_data).await
   }
 
+  /// Merges the palette item `from` into the palette item `into`.
+  #[wasm_bindgen(js_name = "mergePaletteItems")]
+  pub async fn merge_palette_items(&self, project_id: &str, from: u32, into: u32) -> Result<(), Error> {
+    self.merge_palette_items_impl(project_id, from, into).await
+  }
+
   /// Updates pattern info.
   #[wasm_bindgen(js_name = "updatePatternInfo")]
   pub async fn update_pattern_info(&self, project_id: &str, info_data: &[u8]) -> Result<(), Error> {
@@ -874,6 +880,21 @@ impl EditorWrapper {
           palindex,
           thread: Box::new(thread),
           old_palitem: None,
+        }),
+      )
+      .await
+  }
+
+  #[tracing::instrument(name = "EditorWrapper::merge_palette_items", level = "debug", skip(self), err)]
+  async fn merge_palette_items_impl(&self, project_id: &str, from: u32, into: u32) -> Result<(), Error> {
+    let project_id = project_id.parse::<EmbroiderlyProjectId>()?;
+    self
+      .dispatch(
+        project_id,
+        EditorAction::Palette(PaletteAction::MergeItems {
+          from,
+          into,
+          saved: None,
         }),
       )
       .await

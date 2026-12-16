@@ -598,17 +598,13 @@ fn test_set_thread_action() {
 }
 
 #[test]
-fn test_set_thread_action_refuses_duplicate() {
+fn test_set_thread_action_allows_duplicate() {
   use embroiderly_pattern::BrandPaletteItem;
-
-  use crate::error::Error;
 
   let mut embproj = create_pattern_project();
 
-  // Try to replace the first palette item with a color that the second item already has.
+  // Replace the first palette item with a color that the second item already has.
   let existing = embproj.pattern.palette.get(1).unwrap().clone();
-  let palette_before: Vec<_> = embproj.pattern.palette.iter().cloned().collect();
-
   let mut action = EditorAction::Palette(PaletteAction::SetThread {
     palindex: 0,
     thread: Box::new(BrandPaletteItem {
@@ -621,19 +617,106 @@ fn test_set_thread_action_refuses_duplicate() {
     old_palitem: None,
   });
 
-  let result = action.perform(&mut embproj);
-  assert!(matches!(result, Err(Error::PaletteItemAlreadyExists)));
+  action.perform(&mut embproj).unwrap();
+  let first = embproj.pattern.palette.get(0).unwrap();
+  assert_eq!(first.brand, existing.brand);
+  assert_eq!(first.number, existing.number);
+  assert_eq!(embproj.pattern.palette.len(), 7);
 
-  // The palette is unchanged, including fields that are not compared by `PartialEq`.
-  let palette_after: Vec<_> = embproj.pattern.palette.iter().cloned().collect();
-  assert_eq!(palette_after.len(), palette_before.len());
-  for (after, before) in palette_after.iter().zip(&palette_before) {
-    assert_eq!(after.brand, before.brand);
-    assert_eq!(after.number, before.number);
-    assert_eq!(after.name, before.name);
-    assert_eq!(after.color, before.color);
+  action.revoke(&mut embproj).unwrap();
+  assert_ne!(embproj.pattern.palette.get(0).unwrap().number, existing.number);
+}
+
+/// Counts the stitches of every palette index in all layers.
+fn count_stitches_by_palindex(embproj: &EmbroiderlyProject) -> std::collections::BTreeMap<u32, usize> {
+  let mut counts = std::collections::BTreeMap::new();
+  for layer in embproj.pattern.layers.iter() {
+    let palindexes = layer
+      .fullstitches
+      .iter()
+      .map(|s| s.palindex)
+      .chain(layer.partstitches.iter().map(|s| s.palindex))
+      .chain(layer.linestitches.iter().map(|s| s.palindex))
+      .chain(layer.nodestitches.iter().map(|s| s.palindex));
+    for palindex in palindexes {
+      *counts.entry(palindex).or_insert(0) += 1;
+    }
   }
+  counts
+}
 
-  // Nothing was performed, so there is nothing to undo.
-  assert!(matches!(action.revoke(&mut embproj), Err(Error::ActionNotPerformed)));
+fn assert_merge_and_undo(from: u32, into: u32) {
+  let mut embproj = create_pattern_project();
+  let palette_before = borsh::to_vec(&embproj.pattern.palette).unwrap();
+  let layers_before = borsh::to_vec(&embproj.pattern.layers).unwrap();
+  let counts_before = count_stitches_by_palindex(&embproj);
+  let into_item = embproj.pattern.palette.get(into).unwrap().clone();
+  assert!(
+    counts_before.get(&from).copied().unwrap_or(0) > 0,
+    "the test needs stitches of `from`"
+  );
+
+  let mut action = EditorAction::Palette(PaletteAction::MergeItems {
+    from,
+    into,
+    saved: None,
+  });
+
+  // Perform.
+  let events = action.perform(&mut embproj).unwrap();
+  assert_eq!(embproj.pattern.palette.len(), 6);
+  let new_into = if into > from { into - 1 } else { into };
+  assert_eq!(embproj.pattern.palette.get(new_into).unwrap().number, into_item.number);
+
+  let counts_after = count_stitches_by_palindex(&embproj);
+  let total_before: usize = counts_before.values().sum();
+  let total_after: usize = counts_after.values().sum();
+  assert_eq!(total_after, total_before, "no stitches are lost");
+  assert_eq!(
+    counts_after.get(&new_into).copied().unwrap_or(0),
+    counts_before.get(&from).copied().unwrap_or(0) + counts_before.get(&into).copied().unwrap_or(0)
+  );
+  assert!(counts_after.keys().all(|&palindex| palindex < 6));
+  assert!(
+    events
+      .iter()
+      .any(|e| matches!(e, EditorEvent::PaletteRemoveItems(p) if p == &[from]))
+  );
+  assert!(matches!(events.last(), Some(EditorEvent::PatternChanged(id)) if *id == embproj.id));
+
+  // Revoke restores everything exactly.
+  let events = action.revoke(&mut embproj).unwrap();
+  assert_eq!(borsh::to_vec(&embproj.pattern.palette).unwrap(), palette_before);
+  assert_eq!(borsh::to_vec(&embproj.pattern.layers).unwrap(), layers_before);
+  assert!(
+    events
+      .iter()
+      .any(|e| matches!(e, EditorEvent::PaletteAddItem { palindex, .. } if *palindex == from))
+  );
+
+  // Redo works after undo.
+  action.perform(&mut embproj).unwrap();
+  assert_eq!(count_stitches_by_palindex(&embproj), counts_after);
+}
+
+#[test]
+fn test_merge_palette_items_into_later_item() {
+  assert_merge_and_undo(1, 4);
+}
+
+#[test]
+fn test_merge_palette_items_into_earlier_item() {
+  assert_merge_and_undo(5, 2);
+}
+
+#[test]
+fn test_merge_palette_item_into_itself_fails() {
+  let mut embproj = create_pattern_project();
+  let mut action = EditorAction::Palette(PaletteAction::MergeItems {
+    from: 2,
+    into: 2,
+    saved: None,
+  });
+  assert!(action.perform(&mut embproj).is_err());
+  assert_eq!(embproj.pattern.palette.len(), 7);
 }

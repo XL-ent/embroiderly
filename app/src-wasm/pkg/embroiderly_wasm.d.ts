@@ -61,6 +61,10 @@ export class EditorWrapper {
      */
     loadPattern(project_id: string): Promise<Uint8Array>;
     /**
+     * Merges the palette item `from` into the palette item `into`.
+     */
+    mergePaletteItems(project_id: string, from: number, into: number): Promise<void>;
+    /**
      * Moves a layer from `old_position` to `new_position`.
      */
     moveLayer(project_id: string, old_position: number, new_position: number): Promise<void>;
@@ -127,6 +131,10 @@ export class EditorWrapper {
      * Sets the stitch symbol for a palette item.
      */
     setPaletteItemSymbol(project_id: string, symbol_data: Uint8Array): Promise<void>;
+    /**
+     * Replaces the thread (color) of a palette item with another one from a catalog.
+     */
+    setPaletteItemThread(project_id: string, thread_data: Uint8Array): Promise<void>;
     /**
      * Sets the reference image.
      */

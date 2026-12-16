@@ -14,6 +14,17 @@ pub enum SortPaletteBy {
   BrandAndNumber,
 }
 
+/// The state saved by [`PaletteAction::MergeItems`] to be able to revoke it.
+#[derive(Debug, Clone, borsh::BorshSerialize, borsh::BorshDeserialize)]
+pub struct MergedPaletteItem {
+  /// The removed palette item.
+  palitem: PaletteItem,
+  /// The visual order of the palette before the merge.
+  positions: Vec<u32>,
+  /// The original stitches of the removed palette item, grouped by layer index.
+  stitches: Vec<(u32, Vec<Stitch>)>,
+}
+
 #[derive(Debug, Clone, borsh::BorshSerialize, borsh::BorshDeserialize)]
 pub enum PaletteAction {
   AddItem {
@@ -49,6 +60,41 @@ pub enum PaletteAction {
     thread: Box<BrandPaletteItem>,
     old_palitem: Option<Box<PaletteItem>>,
   },
+  /// Merges the palette item `from` into the palette item `into`:
+  /// all stitches of `from` get the color of `into`, then `from` is removed from the palette.
+  /// New variants must be added at the end to keep saved history compatible.
+  MergeItems {
+    from: u32,
+    into: u32,
+    saved: Option<Box<MergedPaletteItem>>,
+  },
+}
+
+/// Returns a copy of the stitch with another palette index.
+const fn with_palindex(stitch: Stitch, palindex: u32) -> Stitch {
+  match stitch {
+    Stitch::Full(mut s) => {
+      s.palindex = palindex;
+      Stitch::Full(s)
+    }
+    Stitch::Part(mut s) => {
+      s.palindex = palindex;
+      Stitch::Part(s)
+    }
+    Stitch::Line(mut s) => {
+      s.palindex = palindex;
+      Stitch::Line(s)
+    }
+    Stitch::Node(mut s) => {
+      s.palindex = palindex;
+      Stitch::Node(s)
+    }
+  }
+}
+
+/// The index of `into` after `from` is removed from the palette.
+const fn merged_index(from: u32, into: u32) -> u32 {
+  if into > from { into - 1 } else { into }
 }
 
 impl PaletteAction {
@@ -154,15 +200,7 @@ impl PaletteAction {
         thread,
         old_palitem,
       } => {
-        // Merging palette items is not supported, so refuse to create a duplicate.
-        let is_duplicate =
-          embproj.pattern.palette.iter().enumerate().any(|(index, item)| {
-            index as u32 != *palindex && item.brand == thread.brand && item.number == thread.number
-          });
-        if is_duplicate {
-          return Err(Error::PaletteItemAlreadyExists);
-        }
-
+        // Duplicates are allowed: the user confirms them in the UI.
         let palitem = embproj
           .pattern
           .palette
@@ -183,6 +221,55 @@ impl PaletteAction {
           },
           EditorEvent::PatternChanged(embproj.id),
         ])
+      }
+      Self::MergeItems { from, into, saved } => {
+        let (from, into) = (*from, *into);
+        let palette = &mut embproj.pattern.palette;
+        if from == into {
+          return Err(Error::PaletteItemNotFound(from));
+        }
+        palette.get(from).ok_or(Error::PaletteItemNotFound(from))?;
+        palette.get(into).ok_or(Error::PaletteItemNotFound(into))?;
+
+        let positions = palette.positions().to_vec();
+        let palitem = palette.remove(from);
+        let palsize = palette.len() as u32;
+        let new_into = merged_index(from, into);
+
+        let mut events = Vec::new();
+        let mut recolored = Vec::new();
+        let mut originals = Vec::new();
+        for (layer_index, layer) in embproj.pattern.layers.iter_mut().enumerate() {
+          let layer_index = layer_index as u32;
+          // Removes the stitches of `from` and shifts the palette indexes of the following items.
+          let removed = layer.remove_stitches_by_palindexes(&[from]);
+          let stitches: Vec<Stitch> = removed.iter().map(|&s| with_palindex(s, new_into)).collect();
+          // The positions are free now, so the stitches can be inserted directly.
+          layer.restore_stitches(stitches.clone(), &[], palsize);
+          if !removed.is_empty() {
+            events.push(EditorEvent::StitchesRemove {
+              layer_index,
+              stitches: removed.clone(),
+            });
+            recolored.push((layer_index, stitches));
+            originals.push((layer_index, removed));
+          }
+        }
+
+        events.push(EditorEvent::PaletteRemoveItems(vec![from]));
+        for (layer_index, stitches) in recolored {
+          events.push(EditorEvent::StitchesAdd { layer_index, stitches });
+        }
+        events.push(EditorEvent::PatternChanged(embproj.id));
+
+        saved.get_or_insert_with(|| {
+          Box::new(MergedPaletteItem {
+            palitem,
+            positions,
+            stitches: originals,
+          })
+        });
+        Ok(events)
       }
     }
   }
@@ -286,6 +373,59 @@ impl PaletteAction {
           },
           EditorEvent::PatternChanged(embproj.id),
         ])
+      }
+      Self::MergeItems { from, into, saved } => {
+        let (from, into) = (*from, *into);
+        let MergedPaletteItem {
+          palitem,
+          positions,
+          stitches,
+        } = *saved.take().ok_or(Error::ActionNotPerformed)?;
+        let new_into = merged_index(from, into);
+
+        let mut events = Vec::new();
+        // Remove the recolored stitches first (stitches are compared by position and kind, not by color).
+        for (layer_index, originals) in &stitches {
+          let layer = embproj
+            .pattern
+            .layers
+            .get_mut(*layer_index)
+            .ok_or(Error::ActionNotPerformed)?;
+          let recolored: Vec<Stitch> = originals.iter().map(|&s| with_palindex(s, new_into)).collect();
+          layer.remove_stitches(recolored.clone());
+          events.push(EditorEvent::StitchesRemove {
+            layer_index: *layer_index,
+            stitches: recolored,
+          });
+        }
+
+        embproj.pattern.palette.insert(from, palitem.clone());
+        embproj.pattern.palette.set_positions(positions.clone());
+        let palsize = embproj.pattern.palette.len() as u32;
+        events.push(EditorEvent::PaletteAddItem {
+          palitem,
+          palindex: from,
+        });
+        events.push(EditorEvent::PaletteReorder(positions));
+
+        // Shift the palette indexes in every layer and put the original stitches back.
+        for (layer_index, layer) in embproj.pattern.layers.iter_mut().enumerate() {
+          let layer_index = layer_index as u32;
+          let originals = stitches
+            .iter()
+            .find(|(index, _)| *index == layer_index)
+            .map_or_default(|(_, s)| s.clone());
+          layer.restore_stitches(originals.clone(), &[from], palsize);
+          if !originals.is_empty() {
+            events.push(EditorEvent::StitchesAdd {
+              layer_index,
+              stitches: originals,
+            });
+          }
+        }
+
+        events.push(EditorEvent::PatternChanged(embproj.id));
+        Ok(events)
       }
     }
   }

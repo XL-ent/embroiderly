@@ -176,6 +176,59 @@ export class Pattern extends EventTarget {
     this.dispatchEvent(new CustomEvent(PatternEvent.SetPaletteItemThread, { detail: { palindex, palitem } }));
   }
 
+  /**
+   * Removes palette items and keeps stitches in sync with the backend:
+   * stitches of the removed items are dropped, the palette indexes of the following items are shifted down.
+   * Emits `ReindexPaletteItems` if any stitch was changed, so the canvas can be re-rendered.
+   */
+  removePaletteItems(palindexes: number[]) {
+    const removed = [...new Set(palindexes)].sort((a, b) => a - b);
+    for (const palindex of [...removed].reverse()) this.#palette.remove(palindex);
+
+    const changed = this.#mapStitchPalindexes((palindex) => {
+      if (removed.includes(palindex)) return undefined;
+      return palindex - removed.filter((r) => r < palindex).length;
+    });
+    if (changed) this.dispatchEvent(new CustomEvent(PatternEvent.ReindexPaletteItems));
+  }
+
+  /**
+   * Inserts a palette item and shifts the palette indexes of stitches at or after it, like the backend does.
+   * Emits `ReindexPaletteItems` if any stitch was changed, so the canvas can be re-rendered.
+   */
+  insertPaletteItem(palindex: number, palitem: PaletteItem) {
+    this.#palette.insert(palindex, palitem);
+    const changed = this.#mapStitchPalindexes((index) => (index >= palindex ? index + 1 : index));
+    if (changed) this.dispatchEvent(new CustomEvent(PatternEvent.ReindexPaletteItems));
+  }
+
+  /**
+   * Updates the palette index of every stitch in all layers.
+   * @param map Returns a new palette index, or `undefined` to remove the stitch.
+   * @returns Whether any stitch was changed.
+   */
+  #mapStitchPalindexes(map: (palindex: number) => number | undefined) {
+    let changed = false;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const update = (stitches: any[]) => {
+      for (let i = stitches.length - 1; i >= 0; i--) {
+        const stitch = stitches[i];
+        const palindex = map(stitch.palindex);
+        if (palindex === stitch.palindex) continue;
+        changed = true;
+        if (palindex === undefined) stitches.splice(i, 1);
+        else stitch.palindex = palindex;
+      }
+    };
+    for (const layer of this.#layers.items) {
+      update(layer.fullstitches);
+      update(layer.partstitches);
+      update(layer.linestitches);
+      update(layer.nodestitches);
+    }
+    return changed;
+  }
+
   get fabric() {
     return this.#fabric;
   }
@@ -350,6 +403,8 @@ export const enum PatternEvent {
 
   AddPaletteItem = "palette:add_palette_item",
   RemovePaletteItem = "palette:remove_palette_item",
+  /** Palette indexes of stitches were shifted, so stitches must be re-rendered with new colors. */
+  ReindexPaletteItems = "palette:reindex",
   UpdatePaletteDisplaySettings = "palette:update_display_settings",
   SetPaletteItemSymbol = "palette:set_symbol",
   SetPaletteItemThread = "palette:set_thread",

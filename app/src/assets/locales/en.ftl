@@ -511,6 +511,21 @@ palette-ctx-menu-delete-selected = { $selected ->
   *[other] Delete { $selected } Selected
 }
 palette-ctx-menu-delete-all = Delete All
+palette-ctx-menu-merge-into-selected = Merge Into Selected Color…
+palette-ctx-menu-delete-unused = Delete Unused Colors…
+
+palette-merge-title = Merge Colors
+palette-merge-description =
+    All stitches of { $from } will get the color { $into }, and { $from } will be removed from the palette.
+    Continue?
+palette-delete-unused-title = Delete Unused Colors
+palette-delete-unused-description = { $count ->
+    [one] Delete { $count } color that has no stitches: { $colors }?
+   *[other] Delete { $count } colors that have no stitches: { $colors }?
+  }
+palette-delete-unused-none = All palette colors are used in the pattern
+palette-duplicate-color-title = Color Is Already in the Palette
+palette-duplicate-color-description = { $color } is already in the palette. Use it once more?
 
 ## Palette catalog.
 
@@ -535,6 +550,7 @@ palette-catalog-import-failed-files =
 palette-catalog-load-failure = Failed to load palette { $palette }
 
 palette-catalog-ctx-menu-replace-color = Replace Color
+palette-catalog-ctx-menu-remove-color = Remove From Palette
 palette-catalog-color-already-in-palette = This color is already in the palette
 
 ## Stitch symbols.
@@ -556,6 +572,8 @@ stitch-symbols-ctx-menu-unset-symbol = Unset Symbol
 
 stitch-symbols-no-palitem-selected = No palette item selected
 stitch-symbols-already-assigned = This symbol is already assigned to another palette item
+stitch-symbols-duplicate-title = Symbol Is Already Used
+stitch-symbols-duplicate-description = This symbol is already used by { $color }. Use it for the selected color too?
 
 stitch-symbols-import-success = Symbol fonts imported successfully
 stitch-symbols-import-failure = Failed to import symbol fonts

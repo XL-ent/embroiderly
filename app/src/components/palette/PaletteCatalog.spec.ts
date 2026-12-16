@@ -99,17 +99,20 @@ describe("PaletteCatalog", () => {
     expect(onAddPaletteItem).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ brand: "DMC", number: "310" }));
   });
 
-  test("double-clicking an option already in the working palette emits the removePaletteItem event", async () => {
+  test("double-clicking an option already in the working palette emits the addPaletteItem event too", async () => {
+    // The palette panel asks whether to add a duplicate.
+    const onAddPaletteItem = vi.fn();
     const onRemovePaletteItem = vi.fn();
 
     const screen = await renderComponent(PaletteCatalogWrapper, {
       editorContext: createMockEditorContext(),
-      props: { palette: [TEST_PALITEM], onRemovePaletteItem },
+      props: { palette: [TEST_PALITEM], onAddPaletteItem, onRemovePaletteItem },
     });
 
     await userEvent.dblClick(screen.getByRole("option", { name: /310/u }));
 
-    expect(onRemovePaletteItem).toHaveBeenCalledExactlyOnceWith(0);
+    expect(onAddPaletteItem).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ brand: "DMC", number: "310" }));
+    expect(onRemovePaletteItem).not.toHaveBeenCalled();
   });
 
   test("import menu button opens the dropdown menu", async () => {
