@@ -56,7 +56,8 @@ onMounted(async () => {
     useServiceWorker();
   }
 
-  if (isMainWindow() && settingsStore.updater.autoCheck) {
+  // The desktop build of this fork does not update itself from the upstream releases.
+  if (!__TAURI__ && isMainWindow() && settingsStore.updater.autoCheck) {
     await settingsStore.checkForUpdates({ auto: true });
   }
 
