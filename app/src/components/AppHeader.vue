@@ -466,6 +466,7 @@ useShortcuts({
   > [data-slot="wrapper"] {
     overflow: hidden;
 
+    max-width: 100%;
     height: 100%;
     border-top-left-radius: var(--radius-lg);
     border-top-right-radius: var(--radius-lg);
@@ -473,8 +474,16 @@ useShortcuts({
 
   /* The tab list is focusable, so the window drag script ignores it.
      Shrink it to the width of its tabs so the empty space after them stays a drag region. */
+
+  /* Tabs shrink to fit the bar instead of scrolling, so the close button of every tab stays visible. */
+  [data-slot="scroll"] {
+    min-width: 0;
+  }
+
   [data-slot="list"] {
     width: fit-content;
+    min-width: 0;
+    max-width: 100%;
     padding: 0;
     border-radius: 0;
 
@@ -492,7 +501,10 @@ useShortcuts({
   }
 
   [data-slot="list"] > [data-slot="trigger"] {
+    flex-shrink: 1;
+
     min-width: calc(var(--spacing) * 20);
+    max-width: calc(var(--spacing) * 64);
     height: 100%;
     border-bottom-right-radius: 0;
     border-bottom-left-radius: 0;
@@ -514,7 +526,14 @@ useShortcuts({
   }
 }
 
+.tabs [data-slot="trigger"] > [data-slot="label"] {
+  /* Lets a long title shrink with an ellipsis. */
+  min-width: 0;
+}
+
 .tabs button.close[data-slot="base"] {
+  flex-shrink: 0;
+
   padding: 0;
 
   &.active {
