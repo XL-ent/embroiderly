@@ -52,7 +52,8 @@ const sectionVisibility = reactive({
 const paletteDisplaySettings = ref(new PaletteSettings());
 const effectiveDisplaySettings = computed(() => {
   if (collapsed.value) return { ...paletteDisplaySettings.value, columnsNumber: 1, colorOnly: true };
-  return paletteDisplaySettings.value;
+  // Thread brands are never shown in the workspace palette to keep it compact (they are still in the tooltip).
+  return new PaletteSettings({ ...paletteDisplaySettings.value, showColorBrands: false });
 });
 watch(
   () => patternStore.pattern.paletteDisplaySettings,
@@ -68,7 +69,6 @@ const paletteContextMenuOptions = computed<ContextMenuItem[][]>(() => {
     colorOnly,
     showStitchSymbols,
     stitchSymbolsOnContrastBackground,
-    showColorBrands,
     showColorNumbers,
     showColorNames,
   } = paletteDisplaySettings.value;
@@ -161,19 +161,6 @@ const paletteContextMenuOptions = computed<ContextMenuItem[][]>(() => {
             },
           ],
           [
-            {
-              label: fluent.$t("palette-show-brand"),
-              type: "checkbox",
-              checked: showColorBrands,
-              disabled: colorOnly,
-              onSelect: (event) => {
-                event.preventDefault();
-                paletteDisplaySettings.value = new PaletteSettings({
-                  ...paletteDisplaySettings.value,
-                  showColorBrands: !showColorBrands,
-                });
-              },
-            },
             {
               label: fluent.$t("palette-show-number"),
               type: "checkbox",
@@ -546,6 +533,9 @@ button.save[data-slot="base"] {
 }
 
 .info {
+  /* Lets the palette size label hide in a narrow panel (see the container query below). */
+  container-type: inline-size;
+
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -556,8 +546,22 @@ button.save[data-slot="base"] {
 }
 
 .size {
+  overflow: hidden;
+
   font-size: var(--text-sm);
+  text-overflow: ellipsis;
   text-wrap: nowrap;
+}
+
+/* In a narrow panel, show only the palette button. */
+@container (width < 9rem) {
+  .info {
+    justify-content: center;
+  }
+
+  .size {
+    display: none;
+  }
 }
 
 .rainbow > [data-slot="leading-icon"] {

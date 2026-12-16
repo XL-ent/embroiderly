@@ -42,6 +42,8 @@ const { isOverDropZone } = useDropZone(useTemplateRef("drop-zone"), {
 const { toPercent } = usePercentOfContainer(useTemplateRef("splitter"));
 
 const palettePanelDefaultSize = toPercent(12, "rem");
+// Small enough to narrow the palette smoothly down to "symbol + number" before it snaps to the collapsed state.
+const palettePanelMinSize = toPercent(5.5, "rem");
 const palettePanelCollapsedSize = toPercent(2.25, "rem");
 
 const canvasToolbarDefaultSize = toPercent(12, "rem");
@@ -91,7 +93,7 @@ onMounted(async () => {
         :aria-label="$t('palette-panel')"
         collapsible
         :collapsed-size="palettePanelCollapsedSize"
-        :min-size="palettePanelDefaultSize"
+        :min-size="palettePanelMinSize"
         :default-size="editorStateStore.palettePanelSize ?? palettePanelDefaultSize"
         @collapse="editorStateStore.palettePanelCollapsed = true"
         @expand="editorStateStore.palettePanelCollapsed = false"
