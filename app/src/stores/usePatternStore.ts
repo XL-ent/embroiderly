@@ -88,7 +88,7 @@ export const usePatternStore = defineStore("embroiderly-pattern", () => {
     MetricsService.capturePaletteItemAdded(palitem);
   }
   events.on("palette:add_palette_item", ({ palitem, palindex }) => {
-    pattern.value.palette.insert(palindex, palitem);
+    pattern.value.insertPaletteItem(palindex, palitem);
     triggerRef(pattern);
   });
 
@@ -101,9 +101,7 @@ export const usePatternStore = defineStore("embroiderly-pattern", () => {
     MetricsService.capturePaletteItemsRemoved(removedItems);
   }
   events.on("palette:remove_palette_item", (palindexes) => {
-    for (const palindex of [...palindexes].reverse()) {
-      pattern.value.palette.remove(palindex);
-    }
+    pattern.value.removePaletteItems(palindexes);
     triggerRef(pattern);
   });
 
@@ -156,6 +154,12 @@ export const usePatternStore = defineStore("embroiderly-pattern", () => {
     pattern.value.setPaletteItemThread(palindex, palitem);
     triggerRef(pattern);
   });
+
+  /** Merges the palette item `from` into `into`: stitches of `from` get the color of `into`, `from` is removed. */
+  async function mergePaletteItems(from: number, into: number) {
+    if (pattern.value.isNil) return;
+    await editor.mergePaletteItems(pattern.value.id, from, into);
+  }
 
   async function addLayer() {
     if (pattern.value.isNil) return;
@@ -313,6 +317,7 @@ export const usePatternStore = defineStore("embroiderly-pattern", () => {
     reorderPaletteItems,
     setPaletteItemSymbol,
     setPaletteItemThread,
+    mergePaletteItems,
     addStitch,
     removeStitch,
     removeStitchAt,

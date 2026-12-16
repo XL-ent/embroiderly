@@ -42,7 +42,8 @@ const contextMenuOptions = computed<ContextMenuItem[][]>(() => {
     [
       {
         label: fluent.$t("stitch-symbols-ctx-menu-set-symbol"),
-        disabled: !hasTargetSymbol || isAssigned,
+        // An assigned symbol can be set too: the palette asks whether to share it with another color.
+        disabled: !hasTargetSymbol,
         onSelect: () => handleSetSymbol(targetSymbol!),
       },
       {

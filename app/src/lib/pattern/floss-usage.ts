@@ -81,3 +81,21 @@ export function calculateFlossUsage(
 
   return usage;
 }
+
+/**
+ * Finds palette items that have no stitches in any layer (hidden layers included).
+ *
+ * @param paletteSize - The number of palette items.
+ * @param layers - The layers to look for stitches in.
+ * @returns The indexes of unused palette items, in ascending order.
+ */
+export function findUnusedPalindexes(paletteSize: number, layers: Iterable<StitchesSource>): number[] {
+  const used = new Set<number>();
+  for (const layer of layers) {
+    for (const stitch of layer.fullstitches) used.add(stitch.palindex);
+    for (const stitch of layer.partstitches) used.add(stitch.palindex);
+    for (const stitch of layer.linestitches) used.add(stitch.palindex);
+    for (const stitch of layer.nodestitches) used.add(stitch.palindex);
+  }
+  return Array.from({ length: paletteSize }, (_, palindex) => palindex).filter((palindex) => !used.has(palindex));
+}

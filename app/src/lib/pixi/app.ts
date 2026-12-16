@@ -140,14 +140,15 @@ export class PatternApplication extends EventTarget {
    * @param pattern The pattern to display.
    * @returns The created pattern view.
    */
-  setView(pattern: Pattern) {
+  setView(pattern: Pattern, { fit = true }: { fit?: boolean } = {}) {
     if (!this.initialized) throw new Error("The PatternApplicaiton must be initialized first");
 
     for (const child of this.#viewport.removeChildren()) child.destroy({ children: true });
     this.#pattern = this.#viewport.addChild(new PatternView(pattern, this.#textureManager));
 
     this.#viewport.resizePattern(this.#pattern.width, this.#pattern.height);
-    this.#viewport.fit();
+    // Re-rendering the same pattern keeps the current zoom and position.
+    if (fit) this.#viewport.fit();
 
     return this.#pattern;
   }

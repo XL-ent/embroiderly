@@ -514,6 +514,22 @@ palette-ctx-menu-delete-selected = { $selected ->
   *[many] Видалити { $selected } вибраних
 }
 palette-ctx-menu-delete-all = Видалити всі
+palette-ctx-menu-merge-into-selected = Об'єднати з вибраним кольором…
+palette-ctx-menu-delete-unused = Видалити невикористані кольори…
+
+palette-merge-title = Об'єднати кольори
+palette-merge-description =
+    Усі стібки кольору { $from } стануть кольором { $into }, а { $from } буде видалено з палітри.
+    Продовжити?
+palette-delete-unused-title = Видалити невикористані кольори
+palette-delete-unused-description = { $count ->
+    [one] Видалити { $count } колір без жодного стібка: { $colors }?
+    [few] Видалити { $count } кольори без жодного стібка: { $colors }?
+   *[many] Видалити { $count } кольорів без жодного стібка: { $colors }?
+  }
+palette-delete-unused-none = Усі кольори палітри використовуються у схемі
+palette-duplicate-color-title = Колір уже є в палітрі
+palette-duplicate-color-description = { $color } уже є в палітрі. Використати його ще раз?
 
 ## Palette catalog.
 
@@ -538,6 +554,7 @@ palette-catalog-import-failed-files =
 palette-catalog-load-failure = Не вдалося завантажити палітру { $palette }
 
 palette-catalog-ctx-menu-replace-color = Замінити колір
+palette-catalog-ctx-menu-remove-color = Прибрати з палітри
 palette-catalog-color-already-in-palette = Цей колір уже є в палітрі
 
 ## Stitch symbols panel.
@@ -560,6 +577,8 @@ stitch-symbols-ctx-menu-unset-symbol = Прибрати символ
 
 stitch-symbols-no-palitem-selected = Не вибрано жоден елемент палітри
 stitch-symbols-already-assigned = Цей символ вже призначено іншому елементу палітри
+stitch-symbols-duplicate-title = Символ уже використовується
+stitch-symbols-duplicate-description = Цей символ уже має колір { $color }. Призначити його й вибраному кольору?
 
 stitch-symbols-import-success = Символьні шрифти успішно імпортовані
 stitch-symbols-import-failure = Не вдалося імпортувати символьні шрифти

@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 
 import { Layer, Layers } from "./layers.ts";
-import { Pattern } from "./pattern.ts";
+import { PaletteItem, PaletteSettings } from "./palette.ts";
+import { Pattern, PatternEvent } from "./pattern.ts";
 import { FullStitch, FullStitchKind, PartStitch, PartStitchDirection, PartStitchKind } from "./stitches.ts";
 
 function full(x: number, y: number, palindex: number, kind = FullStitchKind.Full) {
@@ -134,5 +135,72 @@ describe("Pattern.findStitchAt", () => {
 
     pattern.layers.get(0)!.fullstitchesVisible = false;
     expect(pattern.findStitchAt(0.7, 0.8)).toBeUndefined();
+  });
+});
+
+describe("Pattern palette reindexing", () => {
+  const palitem = (number: string) => ({
+    brand: "DMC",
+    number,
+    name: "",
+    color: "000000",
+    blends: null,
+    symbol: null,
+  });
+
+  function createPalettePattern() {
+    const layers = new Layers([
+      new Layer(0, { fullstitches: [full(0, 0, 0), full(1, 0, 1), full(2, 0, 2), full(3, 0, 3)] }),
+      new Layer(1, { fullstitches: [full(0, 1, 3)] }),
+    ]);
+    const palette = {
+      items: ["1", "2", "3", "4"].map((number) => palitem(number)),
+      positions: [0, 1, 2, 3],
+      settings: PaletteSettings.schema.deserialize(PaletteSettings.serialize(new PaletteSettings())),
+    };
+    return new Pattern({ layers, palette });
+  }
+
+  const palindexes = (pattern: Pattern, layer: number) =>
+    pattern.layers.get(layer)!.fullstitches.map((s) => [s.x, s.palindex]);
+
+  test("removing colors drops their stitches and shifts the following ones", () => {
+    const pattern = createPalettePattern();
+    let reindexed = 0;
+    pattern.addEventListener(PatternEvent.ReindexPaletteItems, () => reindexed++);
+
+    pattern.removePaletteItems([1, 2]);
+
+    expect(pattern.palette.length).toBe(2);
+    expect(palindexes(pattern, 0)).toEqual([
+      [0, 0],
+      [3, 1],
+    ]);
+    expect(palindexes(pattern, 1)).toEqual([[0, 1]]);
+    expect(reindexed).toBe(1);
+  });
+
+  test("inserting a color shifts stitches at and after it", () => {
+    const pattern = createPalettePattern();
+
+    pattern.insertPaletteItem(1, new PaletteItem(1, palitem("5")));
+
+    expect(pattern.palette.length).toBe(5);
+    expect(palindexes(pattern, 0)).toEqual([
+      [0, 0],
+      [1, 2],
+      [2, 3],
+      [3, 4],
+    ]);
+  });
+
+  test("appending a color changes no stitches and does not re-render", () => {
+    const pattern = createPalettePattern();
+    let reindexed = 0;
+    pattern.addEventListener(PatternEvent.ReindexPaletteItems, () => reindexed++);
+
+    pattern.insertPaletteItem(4, new PaletteItem(4, palitem("5")));
+
+    expect(reindexed).toBe(0);
   });
 });

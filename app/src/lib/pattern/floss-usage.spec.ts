@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { calculateFlossUsage } from "./floss-usage.ts";
+import { calculateFlossUsage, findUnusedPalindexes } from "./floss-usage.ts";
 import {
   FullStitch,
   FullStitchKind,
@@ -68,5 +68,26 @@ describe("calculateFlossUsage", () => {
   test("ignores stitches that refer to missing palette items", () => {
     const layers = [{ fullstitches: [full(5)], partstitches: [], linestitches: [], nodestitches: [] }];
     expect(calculateFlossUsage(1, layers, 14)[0]!.full).toBe(0);
+  });
+});
+
+describe("findUnusedPalindexes", () => {
+  test("returns colors without stitches in any layer", () => {
+    const layers = [
+      { fullstitches: [full(0)], partstitches: [], linestitches: [], nodestitches: [] },
+      {
+        fullstitches: [],
+        partstitches: [],
+        linestitches: [line(3, LineStitchKind.Back, [0, 1], [0, 0])],
+        nodestitches: [node(5, NodeStitchKind.Bead)],
+      },
+    ];
+
+    expect(findUnusedPalindexes(6, layers)).toEqual([1, 2, 4]);
+  });
+
+  test("returns nothing when every color is used", () => {
+    const layers = [{ fullstitches: [full(0), full(1)], partstitches: [], linestitches: [], nodestitches: [] }];
+    expect(findUnusedPalindexes(2, layers)).toEqual([]);
   });
 });

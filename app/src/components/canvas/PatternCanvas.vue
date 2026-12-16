@@ -42,13 +42,13 @@ const canvas = useTemplateRef("canvas");
 const patternApplication = new PatternApplication();
 
 let patternAbortController: AbortController | undefined;
-function updatePatternView(pattern: Pattern) {
+function updatePatternView(pattern: Pattern, { fit = true }: { fit?: boolean } = {}) {
   if (!patternApplication.initialized) return;
 
   patternAbortController?.abort();
   patternAbortController = new AbortController();
 
-  const patternView = patternApplication.setView(pattern);
+  const patternView = patternApplication.setView(pattern, { fit });
   if (props.patternOptions?.layerLayout) patternView.layerLayout = props.patternOptions.layerLayout;
   patternView.setHighlightedPaletteItem(props.highlightedPaletteItem);
   patternView.setShowGaps(props.showGaps ?? false);
@@ -143,6 +143,22 @@ function updatePatternView(pattern: Pattern) {
   pattern.addEventListener(
     PatternEvent.SetPaletteItemThread,
     (e) => patternView.updatePaletteItemColor((e as CustomEvent).detail.palindex),
+    { signal },
+  );
+
+  // Stitches got other palette indexes (a color was removed, merged or restored), so re-render the whole pattern.
+  // A single palette change emits several events, so the re-render is batched.
+  let reindexScheduled = false;
+  pattern.addEventListener(
+    PatternEvent.ReindexPaletteItems,
+    () => {
+      if (reindexScheduled) return;
+      reindexScheduled = true;
+      queueMicrotask(() => {
+        if (signal.aborted) return;
+        updatePatternView(pattern, { fit: false });
+      });
+    },
     { signal },
   );
 }

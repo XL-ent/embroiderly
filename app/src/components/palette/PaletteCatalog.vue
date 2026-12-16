@@ -105,22 +105,36 @@ async function importPalettes() {
 
 /** A catalog color which was right-clicked last. */
 const contextMenuTarget = shallowRef<BrandPaletteItem>();
-const contextMenuOptions = computed<ContextMenuItem[][]>(() => [
-  [
-    {
-      label: fluent.$t("palette-catalog-ctx-menu-replace-color"),
-      disabled: !canReplace || !contextMenuTarget.value,
-      onSelect: () => {
-        if (contextMenuTarget.value) emit("replacePaletteItem", contextMenuTarget.value);
-      },
-    },
-  ],
-]);
+function findInPalette(option: BrandPaletteItem) {
+  return palette.findIndex((palitem) => palitem.brand === option.brand && palitem.number === option.number);
+}
 
+const contextMenuOptions = computed<ContextMenuItem[][]>(() => {
+  const target = contextMenuTarget.value;
+  const palindex = target ? findInPalette(target) : -1;
+  return [
+    [
+      {
+        label: fluent.$t("palette-catalog-ctx-menu-replace-color"),
+        disabled: !canReplace || !target,
+        onSelect: () => {
+          if (target) emit("replacePaletteItem", target);
+        },
+      },
+      {
+        label: fluent.$t("palette-catalog-ctx-menu-remove-color"),
+        disabled: palindex === -1,
+        onSelect: () => {
+          if (palindex !== -1) emit("removePaletteItem", palindex);
+        },
+      },
+    ],
+  ];
+});
+
+/** Adds the color to the palette. If it is already there, the palette asks whether to add a duplicate. */
 function handlePaletteCatalogOptionDoubleClick(option: BrandPaletteItem) {
-  const palindex = palette.findIndex((palitem) => palitem.brand === option.brand && palitem.number === option.number);
-  if (palindex === -1) emit("addPaletteItem", option);
-  else emit("removePaletteItem", palindex);
+  emit("addPaletteItem", option as PaletteItem);
 }
 </script>
 

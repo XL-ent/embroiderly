@@ -5,19 +5,22 @@ import {
   ContextMenu,
   DropdownMenu,
   SplitterPanel,
+  useConfirm,
   useForwardPropsEmits,
   useToast,
 } from "@embroiderly/ui";
 import type { ContextMenuItem, DropdownMenuItem, SplitterPanelProps, SplitterPanelEmits } from "@embroiderly/ui";
 
-import { computed, reactive, ref, useTemplateRef, watch } from "vue";
+import { computed, reactive, ref, shallowRef, useTemplateRef, watch } from "vue";
 
 import { PaletteCatalog, PaletteDisplaySettings, PaletteList, PaletteListItem } from "~/components/palette/";
 import { StitchSymbols } from "~/components/symbols/";
-import { useEditorModals, useI18n } from "~/composables/";
-import { PaletteItem, PaletteSettings, SortPaletteBy, Symbol } from "~/lib/pattern/";
+import { useEditor, useEditorModals, useI18n } from "~/composables/";
+import { PaletteItem, PaletteSettings, SortPaletteBy, Symbol, findUnusedPalindexes } from "~/lib/pattern/";
 import type { BrandPaletteItem } from "~/lib/pattern/";
+import { LoggerService } from "~/services/";
 import { PaletteMode, useEditorStateStore, usePatternStore } from "~/stores/";
+import { addSymbolFonts } from "~/utils/font-face.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface WorkspacePalettePanelProps extends SplitterPanelProps {}
@@ -35,7 +38,9 @@ const patternStore = usePatternStore();
 
 const { fluent } = useI18n();
 const toast = useToast();
+const confirm = useConfirm();
 const modals = useEditorModals();
+const { files } = useEditor();
 
 const panel = useTemplateRef("panel");
 
@@ -63,6 +68,44 @@ watch(
   { immediate: true },
 );
 
+/** The palette item (actual index) which was right-clicked last. */
+const contextMenuTarget = shallowRef<number>();
+
+/** Asks a Yes/No question. Resolves to `true` only if the user answered "Yes". */
+async function confirmYesNo(title: string, description: string) {
+  const accepted = await confirm.open({
+    title,
+    description,
+    yesButton: { label: fluent.$t("confirm-yes") },
+    noButton: { label: fluent.$t("confirm-no") },
+  }).result;
+  return accepted === true;
+}
+
+function paletteItemTitle(palindex: number) {
+  return patternStore.pattern.palette.get(palindex)?.getTitle() ?? "";
+}
+
+/** Menu entries to merge colors and to clean up the palette. */
+const paletteCleanupMenuOptions = computed<ContextMenuItem[]>(() => {
+  const selected = editorStateStore.selectedPaletteItemIndex;
+  const target = contextMenuTarget.value;
+  return [
+    {
+      label: fluent.$t("palette-ctx-menu-merge-into-selected"),
+      disabled: selected === undefined || target === undefined || selected === target,
+      onSelect: () => {
+        if (selected !== undefined && target !== undefined) handleMergePaletteItems(target, selected);
+      },
+    },
+    {
+      label: fluent.$t("palette-ctx-menu-delete-unused"),
+      disabled: !patternStore.pattern.palette.length,
+      onSelect: handleRemoveUnusedPaletteItems,
+    },
+  ];
+});
+
 const paletteContextMenuOptions = computed<ContextMenuItem[][]>(() => {
   const {
     columnsNumber,
@@ -81,6 +124,7 @@ const paletteContextMenuOptions = computed<ContextMenuItem[][]>(() => {
         },
       },
     ],
+    paletteCleanupMenuOptions.value,
     [
       {
         label: fluent.$t("palette-highlight-selected-color"),
@@ -231,6 +275,7 @@ const paletteEditingContextMenuOptions = computed<ContextMenuItem[][]>(() => {
         },
       },
     ],
+    paletteCleanupMenuOptions.value,
     [{ label: fluent.$t("palette-save"), onSelect: () => (editorStateStore.paletteMode = PaletteMode.Regular) }],
   ];
 });
@@ -283,58 +328,126 @@ watch(collapsed, (value) => {
   else panel.value?.expand();
 });
 
-function handleSetSymbol({ fontFamily, codePoint }: { fontFamily: string; codePoint: number }) {
-  if (editorStateStore.selectedPaletteItemIndex === undefined) {
-    toast.add({ title: fluent.$t("stitch-symbols-no-palitem-selected"), color: "warning" });
-    return;
-  }
-
-  // Check if this symbol is already assigned to another palette item.
-  const existingItem = patternStore.pattern.palette.items.find(
-    (pi) => pi.symbol?.font === fontFamily && pi.symbol?.code === codePoint,
-  );
-  if (existingItem && existingItem.index !== editorStateStore.selectedPaletteItemIndex) {
-    toast.add({ title: fluent.$t("stitch-symbols-already-assigned"), color: "warning" });
-    return;
-  }
-
-  const symbol = new Symbol({ code: codePoint, font: fontFamily });
-  patternStore.setPaletteItemSymbol(editorStateStore.selectedPaletteItemIndex, symbol);
-}
-
-function handleUnsetSymbol({ fontFamily, codePoint }: { fontFamily: string; codePoint: number }) {
-  // Find the palette item that has this symbol.
-  const paletteItem = patternStore.pattern.palette.items.find(
-    (pi) => pi.symbol?.font === fontFamily && pi.symbol?.code === codePoint,
-  );
-  if (!paletteItem) return;
-
-  patternStore.setPaletteItemSymbol(paletteItem.index, undefined);
-}
-
-function handleReplacePaletteItemThread(thread: BrandPaletteItem) {
+async function handleSetSymbol({ fontFamily, codePoint }: { fontFamily: string; codePoint: number }) {
   const palindex = editorStateStore.selectedPaletteItemIndex;
   if (palindex === undefined) {
     toast.add({ title: fluent.$t("stitch-symbols-no-palitem-selected"), color: "warning" });
     return;
   }
 
-  // Merging palette items is not supported, so the color must not be in the palette yet.
-  const existingItem = patternStore.pattern.palette.items.find(
-    (pi) => pi.brand === thread.brand && pi.number === thread.number,
+  // The same symbol may be used by several colors, but the user has to confirm it.
+  const items = patternStore.pattern.palette.items;
+  const owner = items.findIndex(
+    (pi, index) => index !== palindex && pi.symbol?.font === fontFamily && pi.symbol?.code === codePoint,
   );
-  if (existingItem) {
-    // Replacing a color with itself changes nothing.
-    if (existingItem.index === palindex) return;
+  if (owner !== -1) {
+    const accepted = await confirmYesNo(
+      fluent.$t("stitch-symbols-duplicate-title"),
+      fluent.$t("stitch-symbols-duplicate-description", { color: paletteItemTitle(owner) }),
+    );
+    if (!accepted) return;
+  }
 
-    toast.add({ title: fluent.$t("palette-catalog-color-already-in-palette"), color: "warning" });
+  const symbol = new Symbol({ code: codePoint, font: fontFamily });
+  await patternStore.setPaletteItemSymbol(palindex, symbol);
+}
+
+function handleUnsetSymbol({ fontFamily, codePoint }: { fontFamily: string; codePoint: number }) {
+  const items = patternStore.pattern.palette.items;
+  const hasSymbol = (index: number) =>
+    items[index]?.symbol?.font === fontFamily && items[index]?.symbol?.code === codePoint;
+
+  // A symbol can be shared by several colors: prefer the selected one.
+  const selected = editorStateStore.selectedPaletteItemIndex;
+  const palindex = selected !== undefined && hasSymbol(selected) ? selected : items.findIndex((_, i) => hasSymbol(i));
+  if (palindex === -1) return;
+
+  patternStore.setPaletteItemSymbol(palindex, undefined);
+}
+
+async function handleReplacePaletteItemThread(thread: BrandPaletteItem) {
+  const palindex = editorStateStore.selectedPaletteItemIndex;
+  if (palindex === undefined) {
+    toast.add({ title: fluent.$t("stitch-symbols-no-palitem-selected"), color: "warning" });
     return;
   }
 
-  patternStore.setPaletteItemThread(palindex, thread);
+  const items = patternStore.pattern.palette.items;
+  // Replacing a color with itself changes nothing.
+  if (items[palindex]?.brand === thread.brand && items[palindex]?.number === thread.number) return;
+
+  // The same color may be in the palette several times, but the user has to confirm it.
+  const exists = items.some((pi) => pi.brand === thread.brand && pi.number === thread.number);
+  if (exists) {
+    const accepted = await confirmYesNo(
+      fluent.$t("palette-duplicate-color-title"),
+      fluent.$t("palette-duplicate-color-description", { color: thread.getTitle() }),
+    );
+    if (!accepted) return;
+  }
+
+  await patternStore.setPaletteItemThread(palindex, thread);
 }
 
-async function handleAddPaletteItem(palitem: PaletteItem) {
+const DEFAULT_SYMBOL_FONT = "Ursasoftware";
+
+/** Loads a symbol font into the document if it is not loaded yet, so its symbols can be rendered. */
+async function ensureSymbolFontLoaded(font: string) {
+  for (const fontFace of document.fonts) {
+    if (fontFace.family.replaceAll('"', "") === font) return;
+  }
+  // @ts-expect-error The `FontFace` constructor do accept `TypedArray`s.
+  const fontFace = new FontFace(font, await files.loadFontContent(font));
+  addSymbolFonts(await fontFace.load());
+}
+
+/**
+ * Picks the first symbol that no palette item uses yet.
+ * It is taken from the font most palette symbols use, so new symbols look like the existing ones.
+ */
+async function pickFreeSymbol(): Promise<Symbol | undefined> {
+  const items = patternStore.pattern.palette.items;
+
+  const fontUsage = new Map<string, number>();
+  for (const pi of items) if (pi.symbol) fontUsage.set(pi.symbol.font, (fontUsage.get(pi.symbol.font) ?? 0) + 1);
+  const font = [...fontUsage.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? DEFAULT_SYMBOL_FONT;
+
+  try {
+    const usedCodes = new Set(items.filter((pi) => pi.symbol?.font === font).map((pi) => pi.symbol!.code));
+    // Skip the space and control characters.
+    const code = Array.from(await files.loadFontCodePoints(font)).find((cp) => cp > 0x20 && !usedCodes.has(cp));
+    if (code === undefined) return undefined;
+
+    await ensureSymbolFontLoaded(font);
+    return new Symbol({ code, font });
+  } catch (err) {
+    LoggerService.error(`Failed to pick a symbol from the font "${font}": ${err}`);
+    return undefined;
+  }
+}
+
+async function handleAddPaletteItem(catalogItem: PaletteItem) {
+  const items = patternStore.pattern.palette.items;
+  // The same color may be in the palette several times, but the user has to confirm it.
+  const exists = items.some((pi) => pi.brand === catalogItem.brand && pi.number === catalogItem.number);
+  if (exists) {
+    const accepted = await confirmYesNo(
+      fluent.$t("palette-duplicate-color-title"),
+      fluent.$t("palette-duplicate-color-description", { color: catalogItem.getTitle() }),
+    );
+    if (!accepted) return;
+  }
+
+  // Every new color gets a symbol right away, so there are no colors without symbols.
+  const symbol = catalogItem.symbol ?? (await pickFreeSymbol());
+  const palitem = new PaletteItem(catalogItem.index, {
+    brand: catalogItem.brand,
+    number: catalogItem.number,
+    name: catalogItem.name,
+    color: catalogItem.hex.slice(1),
+    blends: catalogItem.blends ?? null,
+    symbol: symbol ? { code: symbol.code, font: symbol.font } : null,
+  });
   await patternStore.addPaletteItem(palitem);
 
   if (editorStateStore.selectedPaletteItemIndex !== undefined) return;
@@ -361,6 +474,37 @@ async function handleRemovePaletteItem(...indexes: number[]) {
       if (removedBefore > 0) editorStateStore.selectedPaletteItemIndex = selected - removedBefore;
     }
   }
+}
+
+async function handleMergePaletteItems(from: number, into: number) {
+  const accepted = await confirmYesNo(
+    fluent.$t("palette-merge-title"),
+    fluent.$t("palette-merge-description", { from: paletteItemTitle(from), into: paletteItemTitle(into) }),
+  );
+  if (!accepted) return;
+
+  await patternStore.mergePaletteItems(from, into);
+  // `into` moves up by one if the removed color was before it.
+  editorStateStore.selectedPaletteItemIndex = into > from ? into - 1 : into;
+}
+
+async function handleRemoveUnusedPaletteItems() {
+  const unused = findUnusedPalindexes(patternStore.pattern.palette.length, patternStore.pattern.layers.items);
+  if (!unused.length) {
+    toast.add({ title: fluent.$t("palette-delete-unused-none"), color: "info" });
+    return;
+  }
+
+  const accepted = await confirmYesNo(
+    fluent.$t("palette-delete-unused-title"),
+    fluent.$t("palette-delete-unused-description", {
+      count: unused.length,
+      colors: unused.map((palindex) => paletteItemTitle(palindex)).join(", "),
+    }),
+  );
+  if (!accepted) return;
+
+  await handleRemovePaletteItem(...unused);
 }
 
 async function updatePaletteDisplaySettings() {
@@ -396,6 +540,9 @@ async function updatePaletteDisplaySettings() {
         :draggable="editorStateStore.paletteMode === PaletteMode.Editing"
         selection-behavior="replace"
         :class="$style.list"
+        @option-contextmenu="
+          ({ palitem }) => (contextMenuTarget = patternStore.pattern.palette.items.indexOf(palitem as PaletteItem))
+        "
         @reorder="({ oldPosition, newPosition }) => patternStore.reorderPaletteItems(oldPosition, newPosition)"
       >
         <template #header>
