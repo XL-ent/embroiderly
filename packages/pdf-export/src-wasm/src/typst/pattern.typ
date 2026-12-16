@@ -57,27 +57,6 @@
 #set page(paper: text-paper, margin: page-margin)
 #set text(font: "Fixel", size: 14pt)
 
-// Pattern info.
-#table(
-  stroke: none,
-  columns: 2,
-  [*Pattern name:*], [#pattern.info.title],
-  [*Designed by:*],
-  [
-    #pattern.info.author
-    #if pattern.info.copyright.len() != 0 [
-      © #pattern.info.copyright
-    ]
-  ],
-  [*Fabric:*],
-  [
-    #pattern.fabric.kind #pattern.fabric.name,
-    #{ [#pattern.fabric.width] + [W] } x #{ [#pattern.fabric.height] + [H] } Stitches
-  ],
-  table.cell(colspan: 2, [*Description:*]),
-  table.cell(colspan: 2, [#pattern.info.description]),
-)
-
 // Palette and thread use.
 // The app calculates the thread use from the pattern and the settings of the "Floss Usage" window,
 // and provides it as the `floss-usage.json` file.
@@ -90,58 +69,42 @@
     palitem.symbol.char
   }
 }
-#let swatch(palitem) = box(width: 1.6em, height: 0.9em, fill: palitem.color, stroke: 0.5pt + black, baseline: 0.1em)
+#let swatch(palitem) = box(width: 8.5pt, height: 8.5pt, fill: palitem.color, stroke: 0.25pt + black, baseline: 1pt)
 #let num(value) = if value == 0 { [] } else { [#calc.round(value, digits: 1)] }
-// The column of the pattern's own fabric count is bold.
-#let count-header(count, unit) = {
-  let label = [Aida #count \ (#unit)]
-  if count == floss-usage.fabricCount { strong(label) } else { label }
-}
 
-#let thread-table(unit, key, info) = {
-  let info-columns = if info { 4 } else { 2 }
+// Thread use by fabric count, in two small tables side by side under the legend: meters and yards.
+// The rows follow the legend's order, so only the color swatch identifies a thread here:
+// thread numbers appear once, in the legend (Pattern Keeper reads them from there).
+#let thread-table(title, key, with-swatch) = {
+  // The column of the pattern's own fabric count is bold.
+  let header(count) = if count == floss-usage.fabricCount { strong[#count] } else { [#count] }
   table(
     stroke: none,
-    columns: if info { (auto, auto, auto, 1fr) } else { (auto, 1fr) } + (auto,) * counts.len(),
-    align: (center,) + (if info { (center, left, left) } else { (left,) }) + (right,) * counts.len(),
+    inset: (x: 4pt, y: 0pt),
+    rows: 12pt, // The same row height in both tables, so that their rows line up.
+    columns: if with-swatch { 1 } else { 0 } + counts.len(),
+    align: (if with-swatch { (center + horizon,) } else { () }) + (right + horizon,) * counts.len(),
     table.header(
-      ..if info { ([*Color*], [*Strands*], [*Number*], [*Color Name*]) } else {
-        ([*Color*], [*Number*])
-      },
-      ..counts.map(count => count-header(count, unit)),
+      table.cell(colspan: counts.len() + if with-swatch { 1 } else { 0 }, align: left)[*#title*],
+      ..if with-swatch { ([],) },
+      ..counts.map(header),
     ),
-    table.hline(),
+    table.hline(stroke: 0.5pt),
     ..for (palindex, palitem) in pattern.palette.enumerate() {
       let use = floss-usage.colors.at(palindex)
-      (
-        swatch(palitem),
-        ..if info { ([#floss-usage.crossStrands],) },
-        [#palitem.brand #palitem.number],
-        ..if info { ([#palitem.name],) },
-        ..use.byCount.map(u => num(u.at(key))),
-      )
-    },
-    table.hline(),
-    table.cell(colspan: info-columns, align: left)[*Total*],
-    ..floss-usage.total.byCount.map(u => [*#num(u.at(key))*]),
-    ..if info {
-      (table.cell(colspan: info-columns, align: left)[*Skeins*], ..floss-usage.total.byCount.map(u => [*#u.skeins*]))
+      (..if with-swatch { (swatch(palitem),) }, ..use.byCount.map(u => num(u.at(key))))
     },
   )
 }
 
-#let thread-use = [
-  #set text(size: 10pt)
-  *Thread use, meters.*
-  Strands: #floss-usage.crossStrands (cross), #floss-usage.lineStrands (back stitch) · Reserve: #floss-usage.reserve%
-  #thread-table("m", "meters", true)
-
-  *Thread use, yards.*
-  #thread-table("yd", "yards", false)
-]
-
-// Thread use, on the first page (without symbols: they appear only in the chart and the legend).
-#thread-use
+#let thread-use = {
+  set text(size: 8pt)
+  grid(
+    columns: 2,
+    column-gutter: 2em,
+    thread-table("Thread use, m (Aida)", "meters", true), thread-table("Thread use, yd (Aida)", "yards", false),
+  )
+}
 
 // The legend, in the same layout as Pattern Maker's, which Pattern Keeper recognizes:
 // a "Floss Used for Full Stitches:" table with the Symbol, Strands, Type, Number and Color columns,
@@ -172,7 +135,7 @@
     ..for palitem in pattern.palette {
       (
         [
-          #box(width: 8.5pt, height: 8.5pt, fill: palitem.color, stroke: 0.25pt + black, baseline: 1pt)
+          #swatch(palitem)
           #h(1.2em)
           // The symbol on white, so that it's readable for any thread color; the color is in the swatch.
           // No fixed height: the box takes the symbol's baseline, so the symbol is on one line with the row text
@@ -263,6 +226,8 @@
 // Monochrome pattern frames.
 #if show-mono-chart { render-chart(false) }
 
-// The legend, after the chart.
+// The legend and the thread use, after the chart.
 #pagebreak(weak: true)
 #legend
+#v(1em)
+#thread-use
