@@ -1,6 +1,6 @@
 {
   "identifier": "default",
-  "windows": ["main"],
+  "windows": ["main", "window-*"],
   "permissions": [
     "core:event:allow-listen",
     "core:event:allow-unlisten",

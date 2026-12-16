@@ -43,6 +43,11 @@ export class EditorWrapper {
      */
     createPattern(fabric_data: Uint8Array): Promise<OpenPatternResult>;
     /**
+     * Removes the pattern from this editor instance only, keeping its persisted entry and journal in IndexedDB.
+     * Used to hand the pattern over to another window, which restores it from IndexedDB with the full history.
+     */
+    detachPattern(project_id: string): void;
+    /**
      * Ends the current transaction in the pattern with the given ID.
      */
     endTransaction(project_id: string): Promise<void>;
@@ -312,10 +317,12 @@ export interface InitOutput {
     readonly editorwrapper_closePattern: (a: number, b: number, c: number, d: number) => any;
     readonly editorwrapper_create: (a: any) => any;
     readonly editorwrapper_createPattern: (a: number, b: number, c: number) => any;
+    readonly editorwrapper_detachPattern: (a: number, b: number, c: number) => [number, number];
     readonly editorwrapper_endTransaction: (a: number, b: number, c: number) => any;
     readonly editorwrapper_exportPattern: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly editorwrapper_hasUnsavedChanges: (a: number, b: number, c: number) => [number, number, number];
     readonly editorwrapper_loadPattern: (a: number, b: number, c: number) => any;
+    readonly editorwrapper_mergePaletteItems: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly editorwrapper_moveLayer: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly editorwrapper_openPattern: (a: number, b: any) => any;
     readonly editorwrapper_openPatternFromData: (a: number, b: number, c: number, d: number, e: number) => any;
@@ -330,6 +337,7 @@ export interface InitOutput {
     readonly editorwrapper_savePattern: (a: number, b: number, c: number, d: number) => any;
     readonly editorwrapper_setAutoSaveInterval: (a: number, b: number) => void;
     readonly editorwrapper_setPaletteItemSymbol: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly editorwrapper_setPaletteItemThread: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly editorwrapper_setReferenceImage: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly editorwrapper_sortPalette: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly editorwrapper_startTransaction: (a: number, b: number, c: number) => any;

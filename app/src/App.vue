@@ -12,6 +12,7 @@ import { useI18n } from "./composables/";
 import { useTour } from "./composables/core/";
 import { DiagnosticsService, LoggerService, MetricsService } from "./services/";
 import { TelemetryPrompt, useSettingsStore } from "./settings/";
+import { isMainWindow } from "./utils/windows.ts";
 
 const settingsStore = useSettingsStore();
 
@@ -42,6 +43,11 @@ watch(
 
 useEventListener("beforeunload", () => MetricsService.captureAppExited());
 
+// Keep settings in sync between the application windows: they share the same `localStorage`.
+useEventListener(window, "storage", (event) => {
+  if (event.key === settingsStore.$id) settingsStore.$hydrate();
+});
+
 onMounted(async () => {
   MetricsService.captureAppStarted();
 
@@ -50,7 +56,7 @@ onMounted(async () => {
     useServiceWorker();
   }
 
-  if (settingsStore.updater.autoCheck) {
+  if (isMainWindow() && settingsStore.updater.autoCheck) {
     await settingsStore.checkForUpdates({ auto: true });
   }
 

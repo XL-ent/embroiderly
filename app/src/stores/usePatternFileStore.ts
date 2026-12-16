@@ -8,6 +8,7 @@ import { useEditor, useFilePicker, useI18n } from "~/composables/";
 import { NoFileHandleError, UnsavedChangesError, UnsupportedPatternTypeError } from "~/lib/errors.ts";
 import { Fabric, Pattern } from "~/lib/pattern/";
 import { MetricsService } from "~/services/";
+import { PATTERN_FILES_STORE_ID, openWindow, patternFilesStorageKey } from "~/utils/windows.ts";
 
 export interface OpenPattern {
   id: string;
@@ -16,7 +17,7 @@ export interface OpenPattern {
 }
 
 export const usePatternFileStore = defineStore(
-  "embroiderly-pattern-files",
+  PATTERN_FILES_STORE_ID,
   () => {
     const { fluent } = useI18n();
     const confirm = useConfirm();
@@ -259,6 +260,46 @@ export const usePatternFileStore = defineStore(
       }
     }
 
+    /**
+     * Adds patterns that are already persisted in IndexedDB (e.g. handed over from another window) to this window.
+     * Their data is restored lazily, with the full history, when the pattern is switched to.
+     */
+    function adoptPatterns(patterns: { id: string; title: string; dirty?: boolean }[]) {
+      for (const { id, title, dirty } of patterns) {
+        addOpenedPattern(id, title);
+        if (dirty) {
+          const pattern = openedPatterns.value.find((p) => p.id === id);
+          if (pattern) pattern.dirty = true;
+        }
+      }
+    }
+
+    /**
+     * Moves the pattern into a new window.
+     * The pattern is dropped from this window's editor without touching its persisted data,
+     * so the new window restores it from IndexedDB with unsaved changes and history.
+     */
+    async function moveToNewWindow(id: string) {
+      if (!__TAURI__) return;
+
+      const pattern = openedPatterns.value.find((p) => p.id === id);
+      if (!pattern) return;
+      const { title, dirty } = pattern;
+
+      editor.detachPattern(id);
+      removeOpenedPattern(id);
+      if (currentPatternId.value === id) currentPatternId.value = openedPatterns.value[0]?.id;
+
+      try {
+        await openWindow([{ id, title }]);
+      } catch (err) {
+        // Keep the pattern in this window if the new window could not be created.
+        adoptPatterns([{ id, title, dirty }]);
+        currentPatternId.value = id;
+        throw err;
+      }
+    }
+
     async function exportPattern(id: string, format: string, handle?: FileSystemFileHandle) {
       try {
         loading.value = true;
@@ -299,10 +340,13 @@ export const usePatternFileStore = defineStore(
       createPattern,
       savePattern,
       closePattern,
+      adoptPatterns,
+      moveToNewWindow,
       exportPattern,
     };
   },
   {
-    persist: { pick: ["currentPatternId", "openedPatterns"] },
+    // Each window keeps its own list of opened patterns (see `utils/windows.ts`).
+    persist: { key: patternFilesStorageKey(), pick: ["currentPatternId", "openedPatterns"] },
   },
 );

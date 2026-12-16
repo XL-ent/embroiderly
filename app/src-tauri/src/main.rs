@@ -4,6 +4,8 @@
 mod plugins;
 mod services;
 
+use tauri::Manager as _;
+
 fn main() {
   #[cfg(feature = "cef")]
   let app = setup_app(tauri::Builder::default().runtime(tauri_runtime_cef::Cef::default()));
@@ -17,7 +19,7 @@ fn main() {
       #[cfg(any(target_os = "macos", target_os = "ios"))]
       tauri::RunEvent::Opened { urls } => {
         let files = urls.into_iter().filter_map(|url| url.to_file_path().ok()).collect();
-        create_webview_window(app_handle, files).unwrap();
+        create_webview_window(app_handle, MAIN_WINDOW_LABEL, files, &[]).unwrap();
       }
       _ => {}
     }
@@ -34,7 +36,7 @@ fn setup_app<R: tauri::Runtime>(mut builder: tauri::Builder<R>) -> tauri::App<R>
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     {
       let files = collect_files_from_args(std::env::args().skip(1));
-      create_webview_window(app_handle, files)?;
+      create_webview_window(app_handle, MAIN_WINDOW_LABEL, files, &[])?;
     }
 
     Ok(())
@@ -54,6 +56,8 @@ fn setup_app<R: tauri::Runtime>(mut builder: tauri::Builder<R>) -> tauri::App<R>
     .plugin(tauri_plugin_opener::init())
     .plugin(tauri_plugin_process::init())
     .plugin(tauri_plugin_updater::Builder::new().build());
+
+  builder = builder.invoke_handler(tauri::generate_handler![open_window, window_labels]);
 
   builder
     .build(tauri::generate_context!())
@@ -84,11 +88,52 @@ fn collect_files_from_args(args: impl IntoIterator<Item = String>) -> Vec<std::p
   files
 }
 
-/// Creates the main webview window for the application.
-/// Injects `window.openedFiles` with paths from file associations (may be empty).
+/// The label of the window created on application startup.
+/// Additional windows are labeled `window-<n>` (see the `open_window` command and `capabilities/main.json`).
+const MAIN_WINDOW_LABEL: &str = "main";
+
+/// A pattern handed over from one window to another.
+/// The pattern data itself stays in the shared IndexedDB and is restored by the new window.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct MovedPattern {
+  id: String,
+  title: String,
+}
+
+/// Opens an additional application window.
+/// `patterns` are the patterns moved into the new window (may be empty for a blank window).
+#[tauri::command]
+async fn open_window<R: tauri::Runtime>(
+  app: tauri::AppHandle<R>,
+  patterns: Vec<MovedPattern>,
+) -> Result<String, String> {
+  let mut n = 1;
+  let label = loop {
+    let label = format!("window-{n}");
+    if app.get_webview_window(&label).is_none() {
+      break label;
+    }
+    n += 1;
+  };
+
+  create_webview_window(&app, &label, Vec::new(), &patterns).map_err(|e| e.to_string())?;
+  Ok(label)
+}
+
+/// Returns the labels of all currently open application windows.
+#[tauri::command]
+fn window_labels<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Vec<String> {
+  app.webview_windows().into_keys().collect()
+}
+
+/// Creates a webview window for the application.
+/// Injects `window.openedFiles` with paths from file associations (may be empty)
+/// and `window.movedPatterns` with patterns handed over from another window (may be empty).
 fn create_webview_window<R: tauri::Runtime>(
   app: &tauri::AppHandle<R>,
+  label: &str,
   files: Vec<std::path::PathBuf>,
+  moved_patterns: &[MovedPattern],
 ) -> anyhow::Result<tauri::WebviewWindow<R>> {
   use tauri_plugin_fs::FsExt as _;
 
@@ -103,14 +148,30 @@ fn create_webview_window<R: tauri::Runtime>(
     files_js.push(format!("\"{path}\""));
   }
 
-  #[allow(clippy::case_sensitive_file_extension_comparisons)]
-  let webview_window = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
+  let is_main = label == MAIN_WINDOW_LABEL;
+  let moved_patterns_js = serde_json::to_string(moved_patterns)?;
+
+  let mut builder = tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::default())
     .title(app.package_info().name.clone())
     .min_inner_size(640.0, 480.0)
-    .maximized(true)
     .decorations(false)
-    .visible(cfg!(debug_assertions))
-    .initialization_script(format!("window.openedFiles = [{}]", files_js.join(",")))
+    .visible(cfg!(debug_assertions));
+
+  // The main window opens maximized, while additional windows are meant to be placed side by side.
+  builder = if is_main {
+    builder.maximized(true)
+  } else {
+    // Cascade additional windows so they don't cover each other exactly.
+    let offset = 32.0 * f64::from(u8::try_from(app.webview_windows().len() % 8).unwrap_or(0));
+    builder.inner_size(1200.0, 800.0).position(80.0 + offset, 60.0 + offset)
+  };
+
+  #[allow(clippy::case_sensitive_file_extension_comparisons)]
+  let webview_window = builder
+    .initialization_script(format!(
+      "window.openedFiles = [{}]; window.movedPatterns = {moved_patterns_js};",
+      files_js.join(",")
+    ))
     .disable_drag_drop_handler()
     .on_web_resource_request(|request, response| {
       // Correctly resolve content type of custom assets.
@@ -133,7 +194,7 @@ fn create_webview_window<R: tauri::Runtime>(
 
   // Skip opening devtools for automation testing.
   #[cfg(debug_assertions)]
-  if std::env::var("TAURI_WEBVIEW_AUTOMATION").is_err() {
+  if is_main && std::env::var("TAURI_WEBVIEW_AUTOMATION").is_err() {
     webview_window.open_devtools();
   }
 

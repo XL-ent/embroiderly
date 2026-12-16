@@ -20,6 +20,9 @@ app-menu-file-import = Import
 app-menu-file-import-image = Image
 app-menu-file-export = Export
 app-menu-file-close = Close pattern
+app-menu-file-new-window = New window
+app-menu-file-move-to-new-window = Open in new window
+app-menu-file-close-window = Close window
 app-menu-file-quit = Quit { -app-name }
 
 app-menu-pattern = Pattern
