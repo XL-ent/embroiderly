@@ -50,7 +50,8 @@ try {
   run("pnpm docs:build", { allowFailure: true });
   for (const file of HELP_FILES) {
     const source = path.join(ROOT, DOCS_DIST, file);
-    if (!fs.existsSync(source) || fs.statSync(source).mtimeMs < started) {
+    const builtAt = fs.statSync(source, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+    if (builtAt < started) {
       throw new Error(`The docs build did not produce ${DOCS_DIST}/${file} (is Typst installed?)`);
     }
     fs.copyFileSync(source, path.join(ROOT, HELP_DIR, file));

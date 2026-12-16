@@ -28,14 +28,18 @@ const STAMP_DIR = path.join(ROOT, "target", "fork-wasm");
 /** Adds every file under `entry` to the hash, in a stable order. */
 function hashEntry(hash, entry) {
   const absolute = path.join(ROOT, entry);
-  if (!fs.existsSync(absolute)) return;
-  if (fs.statSync(absolute).isFile()) {
+  let names;
+  try {
+    names = fs.readdirSync(absolute);
+  } catch (error) {
+    if (error.code === "ENOENT") return;
+    if (error.code !== "ENOTDIR") throw error;
     hash.update(entry.replaceAll("\\", "/"));
     // Line endings depend on the checkout, not on the code.
     hash.update(fs.readFileSync(absolute).toString("latin1").replaceAll("\r\n", "\n"));
     return;
   }
-  for (const name of fs.readdirSync(absolute).toSorted()) {
+  for (const name of names.toSorted()) {
     if (SKIPPED_DIRS.has(name)) continue;
     hashEntry(hash, path.join(entry, name));
   }
@@ -60,8 +64,11 @@ function readStamp(pkg) {
 }
 
 function hasBuiltWasm(pkg) {
-  const pkgDir = path.join(ROOT, pkg.dir, "pkg");
-  return fs.existsSync(pkgDir) && fs.readdirSync(pkgDir).some((name) => name.endsWith(".wasm"));
+  try {
+    return fs.readdirSync(path.join(ROOT, pkg.dir, "pkg")).some((name) => name.endsWith(".wasm"));
+  } catch {
+    return false;
+  }
 }
 
 const args = new Set(process.argv.slice(2));
