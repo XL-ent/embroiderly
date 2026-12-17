@@ -26,9 +26,15 @@ import { LoggerService, MetricsService } from "~/services/";
 import { useSettingsStore } from "~/settings/";
 import { usePatternFileStore, usePatternStore } from "~/stores/";
 
-import { pdfFileBaseName, pdfFileName } from "../lib/file-names/";
+import { pdfFileBaseName, pdfFileName, pdfFolderName } from "../lib/file-names/";
 import { createPdfFlossUsageAsset } from "../lib/floss-usage/";
-import { DEFAULT_PATTERN_META, PATTERN_META_FILE_NAME, createPatternMetaAsset, readPatternMeta } from "../lib/meta/";
+import {
+  DEFAULT_PATTERN_META,
+  PATTERN_META_FILE_NAME,
+  createPatternMetaAsset,
+  readPatternMeta,
+  suggestPatternMeta,
+} from "../lib/meta/";
 import {
   CUSTOM_PDF_PRESET_VALUE,
   InvalidPdfPresetError,
@@ -171,9 +177,22 @@ const exportInProgress = ref(false);
 const documentExported = refAutoReset(false, 1000);
 const allExported = refAutoReset(false, 1000);
 
-/** The base of the PDF file names: the SKU from the pattern info, or the pattern title. */
+/**
+ * The SKU and the title for the PDF file names.
+ * Without a saved SKU, the one the pattern info suggests from the names; without a title, the tab (file) name.
+ */
+function exportNames() {
+  const { id, info } = patternStore.pattern;
+  const tabTitle = patternFileStore.openedPatterns.find((p) => p.id === id)?.title ?? "";
+  const title = info.title?.trim() || tabTitle.replace(/\.(?:embproj|oxs|xsd)$/iu, "");
+  const { meta } = suggestPatternMeta(readPatternMeta(pdf.value.files), tabTitle, info.title);
+  return { sku: meta.sku, title };
+}
+
+/** The base of the PDF file names: the SKU, or the pattern title. */
 function fileBaseName() {
-  return pdfFileBaseName(readPatternMeta(pdf.value.files).sku, patternStore.pattern.info.title ?? "");
+  const { sku, title } = exportNames();
+  return pdfFileBaseName(sku, title);
 }
 
 /** Exports the last compiled document as PDF bytes, or reports the failure and returns `null`. */
@@ -236,10 +255,13 @@ async function fileExists(dir: FileSystemDirectoryHandle, name: string) {
 
 /** Exports the document for every paper size (A4, US Letter, one page) into a folder, named by the SKU. */
 async function exportAll() {
-  const dir = await filePicker.directory({ id: filePicker.ids.pdf });
-  if (!dir) return;
+  const parent = await filePicker.directory({ id: filePicker.ids.pdf });
+  if (!parent) return;
 
-  const base = fileBaseName();
+  // The files of the pattern go into their own folder, `<SKU> <title>`, inside the chosen one.
+  const { sku, title } = exportNames();
+  const dir = await parent.getDirectoryHandle(pdfFolderName(sku, title), { create: true });
+  const base = pdfFileBaseName(sku, title);
   const files = PDF_PAPERS.map((paper) => ({ paper, name: pdfFileName(base, paper) }));
   const existing: string[] = [];
   for (const file of files) if (await fileExists(dir, file.name)) existing.push(file.name);

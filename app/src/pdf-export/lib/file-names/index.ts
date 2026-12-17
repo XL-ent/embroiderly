@@ -11,17 +11,31 @@ export const PDF_PAPER_FILE_SUFFIXES: Readonly<Record<PdfPaper, string>> = Objec
 // oxlint-disable-next-line no-control-regex
 const FORBIDDEN_CHARACTERS = /[<>:"/\\|?*\u0000-\u001F]+/gu;
 
+/** Makes a text safe for a Windows file or folder name. */
+function sanitize(text: string) {
+  return text
+    .replaceAll(FORBIDDEN_CHARACTERS, " ")
+    .replaceAll(/\s+/gu, " ")
+    .trim()
+    .replaceAll(/[. ]+$/gu, "");
+}
+
 /** Makes a file name base from the SKU, falling back to the pattern title. */
 export function pdfFileBaseName(sku: string, title: string) {
-  for (const candidate of [sku, title]) {
-    const name = candidate
-      .replaceAll(FORBIDDEN_CHARACTERS, " ")
-      .replaceAll(/\s+/gu, " ")
-      .trim()
-      .replaceAll(/[. ]+$/gu, "");
-    if (name) return name;
-  }
-  return "pattern";
+  return sanitize(sku) || sanitize(title) || "pattern";
+}
+
+/**
+ * The name of the folder for all the PDF files of a pattern: `<SKU> <title>`.
+ * The title alone when it already starts with the SKU; whichever is there when the other is empty.
+ */
+export function pdfFolderName(sku: string, title: string) {
+  const cleanSku = sanitize(sku);
+  const cleanTitle = sanitize(title);
+  if (!cleanSku) return cleanTitle || "pattern";
+  if (!cleanTitle || cleanTitle.toLowerCase() === cleanSku.toLowerCase()) return cleanSku;
+  if (cleanTitle.toLowerCase().startsWith(cleanSku.toLowerCase())) return cleanTitle;
+  return `${cleanSku} ${cleanTitle}`;
 }
 
 /** The name of the PDF file for the paper size: `<SKU or title>-<paper>.pdf`. */
