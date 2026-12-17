@@ -14,8 +14,8 @@ import { computed } from "vue";
 
 import { useI18n } from "~/composables/";
 
-import { PDF_PLACEMENTS } from "../lib/settings/";
-import type { PdfOutputSettings } from "../lib/settings/";
+import { PDF_PLACEMENTS, switchPdfPaper } from "../lib/settings/";
+import type { PdfOutputSettings, PdfPaper } from "../lib/settings/";
 
 import AsideBlock from "./utils/AsideBlock.vue";
 
@@ -42,14 +42,10 @@ const placementOptions = computed(() =>
 );
 
 const scaleModeOptions = computed(() => [
-  { label: fluent.$t("pdf-export-output-scale-mode-fit"), value: "fit" },
   { label: fluent.$t("pdf-export-output-scale-mode-percent"), value: "percent" },
   { label: fluent.$t("pdf-export-output-scale-mode-mm"), value: "mm" },
 ]);
-// Fitting to the page makes no sense when the page grows to the size of the chart.
-const scaleMode = computed(() =>
-  isFitPaper.value && settings.value.scaleMode === "fit" ? "percent" : settings.value.scaleMode,
-);
+const scaleMode = computed(() => settings.value.scaleMode);
 
 const gridNumbersOptions = computed(() => [
   { label: fluent.$t("pdf-export-output-grid-numbers-contour"), value: "contour" },
@@ -59,6 +55,11 @@ const gridNumbersOptions = computed(() => [
 function update<K extends keyof PdfOutputSettings>(key: K, value: PdfOutputSettings[K]) {
   settings.value = { ...settings.value, [key]: value };
 }
+
+/** Every paper keeps its own page and scale values: switching the paper brings them back. */
+function updatePaper(paper: PdfPaper) {
+  settings.value = switchPdfPaper(settings.value, paper);
+}
 </script>
 
 <template>
@@ -66,11 +67,11 @@ function update<K extends keyof PdfOutputSettings>(key: K, value: PdfOutputSetti
     <p v-if="!templateUsesSettings" :class="$style.warning">{{ $t("pdf-export-output-template-outdated") }}</p>
 
     <FormFieldSet :legend="$t('pdf-export-output-page')">
-      <FormField :label="$t('pdf-export-output-paper')">
+      <FormField :label="$t('pdf-export-output-paper')" :description="$t('pdf-export-output-paper-description')">
         <RadioGroup
           :model-value="settings.paper"
           :items="paperOptions"
-          @update:model-value="update('paper', $event as PdfOutputSettings['paper'])"
+          @update:model-value="updatePaper($event as PdfPaper)"
         />
       </FormField>
 

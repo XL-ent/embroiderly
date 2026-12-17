@@ -6,15 +6,19 @@ import { PdfAsset } from "~/lib/pattern/";
  */
 export const PDF_OUTPUT_SETTINGS_FILE_NAME = "export-settings.json";
 
-export type PdfPaper = "a4" | "us-letter" | "fit";
+export const PDF_PAPERS = ["a4", "us-letter", "fit"] as const;
+export type PdfPaper = (typeof PDF_PAPERS)[number];
 
 /**
  * How the chart is scaled:
- * - `fit`: frames fill the page (ignored for the `fit` paper);
  * - `percent`: `scale` percent of the real size of the stitched pattern;
  * - `mm`: every cell is `cellSize` millimeters.
+ *
+ * Older versions also had `fit` (frames fill the page); it duplicated the `fit` paper and is read as `percent`.
  */
-export type PdfScaleMode = "fit" | "percent" | "mm";
+export type PdfScaleMode = "percent" | "mm";
+
+const PDF_SCALE_MODES: ReadonlySet<string> = new Set(["percent", "mm"]);
 
 /** Where the grid numbers are: along the outer edge of the pattern, or at the top and left of every page. */
 export type PdfGridNumbers = "contour" | "frame";
@@ -69,9 +73,30 @@ export interface PdfOutputSettings {
   colorChart: boolean;
   /** Whether to include the monochrome (symbols only) chart. */
   monoChart: boolean;
+
+  /**
+   * The page and scale settings of every paper size, so that switching the paper brings back its own values.
+   * The profile of the current `paper` always equals the top-level values. The template doesn't read it.
+   */
+  profiles: PdfPaperProfiles;
 }
 
-export const DEFAULT_PDF_OUTPUT_SETTINGS: Readonly<PdfOutputSettings> = Object.freeze({
+/** The settings that are kept per paper size: the page layout and the chart scale. */
+export const PDF_PAPER_PROFILE_KEYS = ["margin", "placement", "overlap", "scaleMode", "scale", "cellSize"] as const;
+export type PdfPaperProfileKey = (typeof PDF_PAPER_PROFILE_KEYS)[number];
+export type PdfPaperProfile = Pick<PdfOutputSettings, PdfPaperProfileKey>;
+export type PdfPaperProfiles = Record<PdfPaper, PdfPaperProfile>;
+
+export function isPdfPaperProfileKey(key: string): key is PdfPaperProfileKey {
+  return (PDF_PAPER_PROFILE_KEYS as readonly string[]).includes(key);
+}
+
+/** The page and scale values of the settings, i.e. the profile of their current paper. */
+export function pickPdfPaperProfile(settings: Pick<PdfOutputSettings, PdfPaperProfileKey>): PdfPaperProfile {
+  return Object.fromEntries(PDF_PAPER_PROFILE_KEYS.map((key) => [key, settings[key]])) as unknown as PdfPaperProfile;
+}
+
+const DEFAULT_FLAT_SETTINGS = {
   paper: "a4",
   margin: 25,
   placement: "top-left",
@@ -90,6 +115,13 @@ export const DEFAULT_PDF_OUTPUT_SETTINGS: Readonly<PdfOutputSettings> = Object.f
   centerLineWidth: 0.5,
   colorChart: true,
   monoChart: true,
+} as const satisfies Omit<PdfOutputSettings, "profiles">;
+
+export const DEFAULT_PDF_OUTPUT_SETTINGS: Readonly<PdfOutputSettings> = Object.freeze({
+  ...DEFAULT_FLAT_SETTINGS,
+  profiles: Object.fromEntries(
+    PDF_PAPERS.map((paper) => [paper, pickPdfPaperProfile(DEFAULT_FLAT_SETTINGS)]),
+  ) as unknown as PdfPaperProfiles,
 });
 
 const decoder = new TextDecoder();
@@ -98,22 +130,55 @@ const encoder = new TextEncoder();
 /** Reads the output settings from the PDF assets, falling back to defaults for anything missing or invalid. */
 export function readPdfOutputSettings(files: PdfAsset[]): PdfOutputSettings {
   const file = files.find((asset) => asset.fileName === PDF_OUTPUT_SETTINGS_FILE_NAME);
-  if (!file) return { ...DEFAULT_PDF_OUTPUT_SETTINGS };
+  if (!file) return structuredClone(DEFAULT_PDF_OUTPUT_SETTINGS);
 
   try {
-    return normalizePdfOutputSettings(JSON.parse(decoder.decode(file.content)) as Partial<PdfOutputSettings>);
+    return normalizePdfOutputSettings(JSON.parse(decoder.decode(file.content)) as PdfOutputSettingsInput);
   } catch {
-    return { ...DEFAULT_PDF_OUTPUT_SETTINGS };
+    return structuredClone(DEFAULT_PDF_OUTPUT_SETTINGS);
   }
 }
 
-/** Fills missing keys with defaults and drops unknown ones. */
-export function normalizePdfOutputSettings(settings: Partial<PdfOutputSettings>): PdfOutputSettings {
-  if (typeof settings !== "object" || settings === null) return { ...DEFAULT_PDF_OUTPUT_SETTINGS };
-  const merged: Record<string, unknown> = { ...DEFAULT_PDF_OUTPUT_SETTINGS, ...settings };
+/** Input of `normalizePdfOutputSettings`: any part of the settings, with any part of the profiles. */
+export type PdfOutputSettingsInput = Partial<Omit<PdfOutputSettings, "profiles">> & {
+  profiles?: Partial<Record<PdfPaper, Partial<PdfPaperProfile>>>;
+};
+
+function normalizeFlat(settings: Record<string, unknown>) {
+  const merged: Record<string, unknown> = { ...DEFAULT_FLAT_SETTINGS, ...settings };
   // Keep only the known keys, so that settings of older versions (e.g., `fitToPage`) don't linger.
-  const keys = Object.keys(DEFAULT_PDF_OUTPUT_SETTINGS);
-  return Object.fromEntries(keys.map((key) => [key, merged[key]])) as unknown as PdfOutputSettings;
+  const flat = Object.fromEntries(Object.keys(DEFAULT_FLAT_SETTINGS).map((key) => [key, merged[key]])) as Omit<
+    PdfOutputSettings,
+    "profiles"
+  >;
+  if (!PDF_SCALE_MODES.has(flat.scaleMode)) flat.scaleMode = DEFAULT_FLAT_SETTINGS.scaleMode;
+  if (!(PDF_PAPERS as readonly string[]).includes(flat.paper)) flat.paper = DEFAULT_FLAT_SETTINGS.paper;
+  return flat;
+}
+
+/**
+ * Fills missing keys with defaults and drops unknown ones.
+ * The top-level page and scale values win over the profile of the current paper;
+ * papers without a profile (settings of older versions) get the top-level values.
+ */
+export function normalizePdfOutputSettings(settings: PdfOutputSettingsInput): PdfOutputSettings {
+  if (typeof settings !== "object" || settings === null) return structuredClone(DEFAULT_PDF_OUTPUT_SETTINGS);
+  const flat = normalizeFlat(settings);
+  const stored = typeof settings.profiles === "object" && settings.profiles !== null ? settings.profiles : {};
+  const profiles = Object.fromEntries(
+    PDF_PAPERS.map((paper) => {
+      const profile = paper === flat.paper ? {} : (stored[paper] ?? {});
+      return [paper, pickPdfPaperProfile(normalizeFlat({ ...flat, ...profile }))];
+    }),
+  ) as unknown as PdfPaperProfiles;
+  return { ...flat, profiles };
+}
+
+/** Switches the paper, bringing back the page and scale values of the new paper. */
+export function switchPdfPaper(settings: PdfOutputSettings, paper: PdfPaper): PdfOutputSettings {
+  const current = normalizePdfOutputSettings(settings);
+  if (current.paper === paper) return current;
+  return normalizePdfOutputSettings({ ...current, ...current.profiles[paper], paper });
 }
 
 /** Creates the PDF asset that carries the output settings into the Typst world. */

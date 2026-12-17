@@ -738,6 +738,7 @@ pdf-export-settings-line-wrapping = Line wrapping
 
 pdf-export-output = Output
 pdf-export-output-paper = Paper
+pdf-export-output-paper-description = Margins, placement, overlap and scale are kept separately for every paper size.
 pdf-export-output-paper-a4 = A4
 pdf-export-output-paper-us-letter = US Letter
 pdf-export-output-paper-fit = Fit to pattern (one page)
@@ -756,7 +757,6 @@ pdf-export-output-placement-option =
        *[bottom-right] Bottom right
     }
 pdf-export-output-scaling = Scale
-pdf-export-output-scale-mode-fit = Fit the chart to the page
 pdf-export-output-scale-mode-percent = Percent of the real size
 pdf-export-output-scale-mode-mm = Cell size in mm
 pdf-export-output-cell-size = Cell size, mm
