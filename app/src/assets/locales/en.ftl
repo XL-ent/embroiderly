@@ -714,7 +714,7 @@ pdf-export-save-template-failed =
 
 pdf-export-export-document = Export Document
 pdf-export-export-all = Export All
-pdf-export-export-all-hint = A4, US Letter and fit to pattern, into the chosen folder. File names come from the SKU.
+pdf-export-export-all-hint = A4, US Letter and fit to pattern, into a new “SKU Title” folder inside the chosen one. File names come from the SKU.
 pdf-export-export-all-done = Saved { $count } files to the { $folder } folder
 pdf-export-export-all-overwrite =
   .title = Overwrite the files?

@@ -719,7 +719,7 @@ pdf-export-save-template-failed =
 
 pdf-export-export-document = Експортувати документ
 pdf-export-export-all = Експортувати все
-pdf-export-export-all-hint = A4, US Letter і по розміру схеми, у вибрану папку. Назви файлів беруться з артикула (SKU).
+pdf-export-export-all-hint = A4, US Letter і по розміру схеми, у нову папку «SKU Назва» всередині вибраної. Назви файлів беруться з артикула (SKU).
 pdf-export-export-all-done = Збережено файлів: { $count } у папку { $folder }
 pdf-export-export-all-overwrite =
   .title = Перезаписати файли?
