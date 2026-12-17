@@ -713,6 +713,15 @@ pdf-export-save-template-failed =
   .description = Failed to save the Typst template.
 
 pdf-export-export-document = Export Document
+pdf-export-export-all = Export All
+pdf-export-export-all-hint = A4, US Letter and fit to pattern, into the chosen folder. File names come from the SKU.
+pdf-export-export-all-done = Saved { $count } files to the { $folder } folder
+pdf-export-export-all-overwrite =
+  .title = Overwrite the files?
+  .description = The { $folder } folder already has: { $files }.
+pdf-export-export-all-failed =
+  .title = Not everything was exported
+  .description = Failed:
 pdf-export-export-document-failed =
   .title = Error
   .description = Failed to export the PDF document.
@@ -814,8 +823,16 @@ pdf-export-preset-builtin-readonly = The default preset can't be changed. Save t
 pdf-export-preset-reset = Reset to preset
 pdf-export-preset-name = Name
 pdf-export-preset-save-as-new = Save as new
-pdf-export-preset-rule = For patterns from–to, stitches
-pdf-export-preset-rule-hint = The larger side of the pattern. 0 means no limit.
+pdf-export-preset-rule = For patterns of size
+pdf-export-preset-rule-hint = By the larger side of the pattern. A new pattern gets the preset of its size automatically.
+pdf-export-preset-size-option = { $value ->
+    [small] Small (up to 100 stitches)
+    [medium] Medium (101–200 stitches)
+    [large] Large (over 200 stitches)
+   *[any] Any size
+  }
+pdf-export-preset-size-custom = Other ({ $min }–{ $max } stitches)
+pdf-export-preset-picked-by-size = Picked the “{ $name }” preset by the pattern size
 pdf-export-preset-import = Import preset…
 pdf-export-preset-export = Export preset…
 pdf-export-preset-rename = Rename (name from the field)

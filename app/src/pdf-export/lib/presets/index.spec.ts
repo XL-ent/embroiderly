@@ -17,6 +17,8 @@ import {
   mergePdfAssets,
   packPdfPreset,
   pdfPresetMatches,
+  pdfPresetSizeCategory,
+  pickPdfPresetBySize,
   readPdfPresetRef,
   sortPdfPresets,
   unpackPdfPreset,
@@ -193,5 +195,27 @@ describe("PDF preset library", () => {
     await library.delete(copy.id);
     expect((await library.list()).map((p) => p.id)).toEqual([BUILTIN_PDF_PRESET_ID]);
     await expect(library.delete(BUILTIN_PDF_PRESET_ID)).rejects.toThrow();
+  });
+});
+
+describe("Size categories", () => {
+  test("map rules to categories", () => {
+    expect(pdfPresetSizeCategory({ minSize: 0, maxSize: 0 })).toBe("any");
+    expect(pdfPresetSizeCategory({ minSize: 0, maxSize: 100 })).toBe("small");
+    expect(pdfPresetSizeCategory({ minSize: 101, maxSize: 200 })).toBe("medium");
+    expect(pdfPresetSizeCategory({ minSize: 201, maxSize: 0 })).toBe("large");
+    expect(pdfPresetSizeCategory({ minSize: 50, maxSize: 150 })).toBe("custom");
+  });
+
+  test("pick the preset by the pattern size", () => {
+    const presets = [
+      preset({ id: "any", name: "Any", rule: { minSize: 0, maxSize: 0 } }),
+      preset({ id: "small", name: "Small", rule: { minSize: 0, maxSize: 100 } }),
+      preset({ id: "medium", name: "Medium", rule: { minSize: 101, maxSize: 200 } }),
+    ];
+    expect(pickPdfPresetBySize(presets, 80, 100)?.id).toBe("small");
+    expect(pickPdfPresetBySize(presets, 90, 150)?.id).toBe("medium");
+    // No preset for large patterns: nothing is picked, the pattern keeps the default.
+    expect(pickPdfPresetBySize(presets, 300, 250)).toBeUndefined();
   });
 });

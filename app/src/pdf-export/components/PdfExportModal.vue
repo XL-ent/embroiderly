@@ -26,14 +26,16 @@ import { LoggerService, MetricsService } from "~/services/";
 import { useSettingsStore } from "~/settings/";
 import { usePatternFileStore, usePatternStore } from "~/stores/";
 
+import { pdfFileBaseName, pdfFileName } from "../lib/file-names/";
 import { createPdfFlossUsageAsset } from "../lib/floss-usage/";
-import { DEFAULT_PATTERN_META, PATTERN_META_FILE_NAME, createPatternMetaAsset } from "../lib/meta/";
+import { DEFAULT_PATTERN_META, PATTERN_META_FILE_NAME, createPatternMetaAsset, readPatternMeta } from "../lib/meta/";
 import {
   CUSTOM_PDF_PRESET_VALUE,
   InvalidPdfPresetError,
   PDF_PRESET_FILE_EXTENSION,
   applyPdfOverrides,
   countPdfOverrides,
+  pickPdfPresetBySize,
   createBuiltinPdfPreset,
   createPdfPresetRefAsset,
   diffPdfSettings,
@@ -53,8 +55,10 @@ import {
   PDF_OUTPUT_SETTINGS_FILE_NAME,
   DEFAULT_PDF_OUTPUT_SETTINGS,
   createPdfOutputSettingsAsset,
+  PDF_PAPERS,
   normalizePdfOutputSettings,
   readPdfOutputSettings,
+  switchPdfPaper,
   templateUsesOutputSettings,
 } from "../lib/settings/";
 import type { PdfOutputSettings } from "../lib/settings/";
@@ -165,9 +169,30 @@ async function updatePreview(options?: { template?: string; page?: number }) {
 
 const exportInProgress = ref(false);
 const documentExported = refAutoReset(false, 1000);
+const allExported = refAutoReset(false, 1000);
+
+/** The base of the PDF file names: the SKU from the pattern info, or the pattern title. */
+function fileBaseName() {
+  return pdfFileBaseName(readPatternMeta(pdf.value.files).sku, patternStore.pattern.info.title ?? "");
+}
+
+/** Exports the last compiled document as PDF bytes, or reports the failure and returns `null`. */
+async function renderPdf(label: string) {
+  const { output, diagnostics } = await service.export();
+  if (output === null) LoggerService.error(`Failed to export pattern as PDF (${label}): ${diagnostics}`);
+  return output;
+}
+
+async function writeFile(handle: FileSystemFileHandle, data: Uint8Array) {
+  const writable = await handle.createWritable();
+  // @ts-expect-error `Uint8Array` works just fine here.
+  await writable.write(data);
+  await writable.close();
+}
+
 async function exportDocument() {
   const handle = await filePicker.save({
-    suggestedName: `${patternStore.pattern.info.title ?? "pattern"}.pdf`,
+    suggestedName: pdfFileName(fileBaseName(), outputSettings.value.paper),
     types: filePicker.filters.pdf,
     id: filePicker.ids.pdf,
   });
@@ -176,17 +201,12 @@ async function exportDocument() {
   try {
     exportInProgress.value = true;
 
-    const { output, diagnostics } = await service.export();
+    const output = await renderPdf(handle.name);
     if (output === null) {
-      LoggerService.error(`Failed to export pattern as PDF: ${diagnostics}`);
       toast.add({ color: "error", title: fluent.$t("pattern-export-failure"), duration: 3000 });
       return;
     }
-
-    const writable = await handle.createWritable();
-    // @ts-expect-error `Uint8Array` works just fine here.
-    await writable.write(output);
-    await writable.close();
+    await writeFile(handle, output);
 
     documentExported.value = true;
 
@@ -196,6 +216,81 @@ async function exportDocument() {
     toast.add({ color: "error", title: fluent.$t("pattern-export-failure"), duration: 3000 });
   } finally {
     exportInProgress.value = false;
+  }
+}
+
+/** Passes the output settings to the Typst world only, without changing the pattern. */
+async function loadOutputSettings(settings: PdfOutputSettings) {
+  await service.removeFile(PDF_OUTPUT_SETTINGS_FILE_NAME);
+  await service.addFiles(PdfAsset.serialize([createPdfOutputSettingsAsset(settings)]));
+}
+
+async function fileExists(dir: FileSystemDirectoryHandle, name: string) {
+  try {
+    await dir.getFileHandle(name);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Exports the document for every paper size (A4, US Letter, one page) into a folder, named by the SKU. */
+async function exportAll() {
+  const dir = await filePicker.directory({ id: filePicker.ids.pdf });
+  if (!dir) return;
+
+  const base = fileBaseName();
+  const files = PDF_PAPERS.map((paper) => ({ paper, name: pdfFileName(base, paper) }));
+  const existing: string[] = [];
+  for (const file of files) if (await fileExists(dir, file.name)) existing.push(file.name);
+  if (existing.length) {
+    const accepted = await confirm.open(
+      fluent.$ta("pdf-export-export-all-overwrite", { files: existing.join(", "), folder: dir.name }),
+    ).result;
+    if (!accepted) return;
+  }
+
+  const current = outputSettings.value;
+  const failed: string[] = [];
+  try {
+    exportInProgress.value = true;
+    for (const file of files) {
+      await loadOutputSettings(switchPdfPaper(current, file.paper));
+      // The export takes the last compiled document, so compile it with the settings of this paper first.
+      const compiled = await service.compileDocument(pdf.value.template);
+      const output = compiled.output === null ? null : await renderPdf(file.name);
+      if (compiled.output === null)
+        LoggerService.error(`Failed to compile ${file.name}: ${JSON.stringify(compiled.diagnostics)}`);
+      if (output === null) {
+        failed.push(file.name);
+        continue;
+      }
+      await writeFile(await dir.getFileHandle(file.name, { create: true }), output);
+      LoggerService.info(`Exported ${file.name} (${output.length} bytes) to ${dir.name}`);
+      MetricsService.capturePatternExportedAsPdf();
+    }
+  } catch (err) {
+    LoggerService.error(
+      `Failed to export all PDF files: ${err}${err instanceof Error && err.stack ? `\n${err.stack}` : ""}`,
+    );
+    failed.push(String(err));
+  } finally {
+    // The Typst world and the preview get the pattern's own settings back.
+    await loadOutputSettings(current).catch(() => undefined);
+    await updatePreview({ template: pdf.value.template, page: currentPage.value });
+    exportInProgress.value = false;
+  }
+
+  if (failed.length) {
+    const { title, description } = fluent.$ta("pdf-export-export-all-failed") as { title: string; description: string };
+    toast.add({ color: "error", duration: 10000, title, description: `${description} ${failed.join(", ")}` });
+  } else {
+    allExported.value = true;
+    toast.add({
+      color: "success",
+      duration: 4000,
+      title: fluent.$t("pdf-export-export-all-done", { count: files.length, folder: dir.name }),
+    });
   }
 }
 
@@ -324,12 +419,26 @@ async function resolvePatternPreset() {
     }
   } else if (!pdf.value.template.trim() || pdf.value.template === defaultTemplate) {
     preset = builtinPreset;
+    // A pattern that hasn't been set up yet gets the preset of its size, if the library has one.
+    const own = diffPdfSettings(builtinPreset.settings, readPdfOutputSettings(pdf.value.files));
+    const untouched = Object.keys(own).length === 0;
+    const bySize = untouched ? pickPdfPresetBySize(presets.value, fabric.value.width, fabric.value.height) : undefined;
+    if (bySize) {
+      preset = bySize;
+      pdf.value.files = replacePdfFile(pdf.value.files, PDF_OUTPUT_SETTINGS_FILE_NAME);
+      toast.add({
+        color: "info",
+        duration: 4000,
+        title: fluent.$t("pdf-export-preset-picked-by-size", { name: bySize.name }),
+      });
+    }
   } else {
     return;
   }
 
+  const hasSettings = pdf.value.files.some((file) => file.fileName === PDF_OUTPUT_SETTINGS_FILE_NAME);
   const current = readPdfOutputSettings(pdf.value.files);
-  const overrides = stored ? stored.overrides : diffPdfSettings(preset.settings, current);
+  const overrides = stored ? stored.overrides : hasSettings ? diffPdfSettings(preset.settings, current) : {};
   activePreset.value = preset;
   presetRef.value = {
     id: preset.id,
@@ -902,6 +1011,17 @@ onUnmounted(() => service.destroy());
           :icon="documentExported ? 'check' : 'download'"
           :label="$t('pdf-export-export-document')"
           @click="exportDocument"
+        />
+
+        <Button
+          v-if="filePicker.canPickDirectory"
+          :loading="exportInProgress"
+          variant="outline"
+          :icon="allExported ? 'check' : 'download'"
+          :label="$t('pdf-export-export-all')"
+          :title="$t('pdf-export-export-all-hint')"
+          data-testid="pdf-export-all"
+          @click="exportAll"
         />
       </div>
 
