@@ -3,7 +3,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { PdfAsset } from "~/lib/pattern/";
 
 import { PDF_FLOSS_USAGE_FILE_NAME } from "../floss-usage/";
-import { PATTERN_META_FILE_NAME } from "../meta/";
+import { PATTERN_META_FILE_NAME, isPatternQrFile } from "../meta/";
 import { DEFAULT_PDF_OUTPUT_SETTINGS, PDF_OUTPUT_SETTINGS_FILE_NAME, normalizePdfOutputSettings } from "../settings/";
 import type { PdfOutputSettings } from "../settings/";
 
@@ -69,7 +69,7 @@ export const GENERATED_PDF_FILES: readonly string[] = [
 ];
 
 export function isGeneratedPdfFile(fileName: string) {
-  return GENERATED_PDF_FILES.includes(fileName);
+  return GENERATED_PDF_FILES.includes(fileName) || isPatternQrFile(fileName);
 }
 
 export function createBuiltinPdfPreset(template: string): PdfPreset {

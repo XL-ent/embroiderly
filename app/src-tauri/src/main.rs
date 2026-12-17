@@ -57,7 +57,7 @@ fn setup_app<R: tauri::Runtime>(mut builder: tauri::Builder<R>) -> tauri::App<R>
     .plugin(tauri_plugin_process::init())
     .plugin(tauri_plugin_updater::Builder::new().build());
 
-  builder = builder.invoke_handler(tauri::generate_handler![open_window, window_labels]);
+  builder = builder.invoke_handler(tauri::generate_handler![open_window, window_labels, open_log_dir]);
 
   builder
     .build(tauri::generate_context!())
@@ -118,6 +118,19 @@ async fn open_window<R: tauri::Runtime>(
 
   create_webview_window(&app, &label, Vec::new(), &patterns).map_err(|e| e.to_string())?;
   Ok(label)
+}
+
+/// Opens the folder with the log files in the file manager, so that the user can send them with a bug report.
+#[tauri::command]
+fn open_log_dir<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<(), String> {
+  use tauri_plugin_opener::OpenerExt as _;
+
+  let dir = services::logger::log_dir(&app).map_err(|e| e.to_string())?;
+  std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+  app
+    .opener()
+    .open_path(dir.to_string_lossy(), None::<&str>)
+    .map_err(|e| e.to_string())
 }
 
 /// Returns the labels of all currently open application windows.

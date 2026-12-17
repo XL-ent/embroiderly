@@ -82,7 +82,7 @@ fn pattern_meta(content: &str) -> PdfAsset {
 fn renders_pattern_meta() {
   let pattern = load_pattern();
   let meta = r#"{"sku":"SG04-CR_WC-D","collection":"Farm","set":"Piggies","level":2,"levelLabel":"Easy",
-    "materials":"Fabric: Aida 14, White\nThreads: DMC","notes":"Use 2 strands\nStart from the center"}"#;
+    "materials":"Fabric: Aida 14, White\nThreads: DMC","contacts":"softgridcraft.etsy.com\nhello@example.com"}"#;
   let mut exporter = PdfExporter::init(
     pattern.clone(),
     vec![default_output_settings(), floss_usage(&pattern), pattern_meta(meta)],

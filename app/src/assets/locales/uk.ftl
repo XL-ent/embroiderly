@@ -36,6 +36,7 @@ app-menu-window-layout-rows = Одна під одною
 app-menu-help = Допомога
 app-menu-help-about = Про застосунок
 app-menu-help-guide = Посібник
+app-menu-help-open-logs = Відкрити папку журналів (для звіту про помилку)
 app-menu-help-license = Ліцензія
 
 app-menu-manage = Керувати
@@ -378,7 +379,13 @@ pattern-info-level-option = Рівень { $level }/{ $max }
 pattern-info-level-label = Назва рівня
 pattern-info-level-label-placeholder = напр. Beginner
 pattern-info-materials = Матеріали
-pattern-info-notes = Нотатки до вишивання
+pattern-info-contacts = Контакти
+pattern-info-contacts-hint = Магазин, пошта, соцмережі — кожен з нового рядка.
+pattern-info-qr = QR-код
+pattern-info-qr-hint = Зображення (PNG, JPG, SVG). Шаблон розмістить його на сторінці.
+pattern-info-qr-choose = Вибрати зображення…
+pattern-info-qr-replace = Замінити…
+pattern-info-qr-remove = Прибрати
 pattern-info-suggested = авто, перевір
 
 ## Fabric properties.
@@ -823,6 +830,7 @@ pdf-export-preset-delete = Видалити пресет
 pdf-export-preset-copy-name = { $name } (копія)
 pdf-export-preset-updated = Пресет оновлено до v{ $version }
 pdf-export-preset-imported = Пресет «{ $name }» v{ $version } у бібліотеці
+pdf-export-preset-exported = Пресет збережено у файл { $name }
 pdf-export-preset-failed =
   .title = Помилка
   .description = Не вдалося виконати дію з пресетом.

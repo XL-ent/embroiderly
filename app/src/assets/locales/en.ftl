@@ -36,6 +36,7 @@ app-menu-window-layout-rows = One under another
 app-menu-help = Help
 app-menu-help-about = About
 app-menu-help-guide = Guide
+app-menu-help-open-logs = Open log folder (for a bug report)
 app-menu-help-license = License
 
 app-menu-manage = Manage
@@ -378,7 +379,13 @@ pattern-info-level-option = Level { $level }/{ $max }
 pattern-info-level-label = Difficulty name
 pattern-info-level-label-placeholder = e.g. Beginner
 pattern-info-materials = Materials
-pattern-info-notes = Stitching notes
+pattern-info-contacts = Contacts
+pattern-info-contacts-hint = Shop, e-mail, social networks, one per line.
+pattern-info-qr = QR code
+pattern-info-qr-hint = An image (PNG, JPG, SVG). The template places it on the page.
+pattern-info-qr-choose = Choose image…
+pattern-info-qr-replace = Replace…
+pattern-info-qr-remove = Remove
 pattern-info-suggested = auto, check it
 
 ## Fabric properties.
@@ -819,6 +826,7 @@ pdf-export-preset-delete = Delete preset
 pdf-export-preset-copy-name = { $name } (copy)
 pdf-export-preset-updated = The preset was updated to v{ $version }
 pdf-export-preset-imported = The preset "{ $name }" v{ $version } is in the library
+pdf-export-preset-exported = The preset was saved to { $name }
 pdf-export-preset-failed =
   .title = Error
   .description = The preset action failed.

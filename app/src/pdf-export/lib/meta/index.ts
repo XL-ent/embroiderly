@@ -9,6 +9,16 @@ import { PdfAsset } from "~/lib/pattern/";
  */
 export const PATTERN_META_FILE_NAME = "pattern-meta.json";
 
+/**
+ * The QR code image of a pattern is stored as `pattern-qr.<extension>` next to the metadata.
+ * It belongs to the pattern, never to a preset.
+ */
+export const PATTERN_QR_FILE_PREFIX = "pattern-qr.";
+
+export function isPatternQrFile(fileName: string) {
+  return fileName.startsWith(PATTERN_QR_FILE_PREFIX);
+}
+
 /** The highest difficulty level. */
 export const PATTERN_MAX_LEVEL = 5;
 
@@ -26,8 +36,16 @@ export interface PatternMeta {
   levelLabel: string;
   /** Recommended materials (fabric, threads, tools). */
   materials: string;
-  /** Stitching notes for the stitcher. */
+  /**
+   * Stitching notes for the stitcher.
+   * Not edited in the "Pattern Information" dialog anymore: the notes page will get its own feature.
+   * The value is kept so that nothing typed earlier is lost.
+   */
   notes: string;
+  /** Contacts (shop, e-mail, social networks), one per line. */
+  contacts: string;
+  /** The file name of the QR code image (`pattern-qr.png`, ...), or empty when there is none. */
+  qr: string;
 }
 
 export const DEFAULT_PATTERN_META: Readonly<PatternMeta> = Object.freeze({
@@ -38,6 +56,8 @@ export const DEFAULT_PATTERN_META: Readonly<PatternMeta> = Object.freeze({
   levelLabel: "",
   materials: "",
   notes: "",
+  contacts: "",
+  qr: "",
 });
 
 const decoder = new TextDecoder();
@@ -55,6 +75,8 @@ function normalize(data: Record<string, unknown>): PatternMeta {
     levelLabel: text("levelLabel"),
     materials: text("materials"),
     notes: text("notes"),
+    contacts: text("contacts"),
+    qr: isPatternQrFile(text("qr")) ? text("qr") : "",
   };
 }
 
@@ -78,6 +100,22 @@ export function createPatternMetaAsset(meta: PatternMeta): PdfAsset {
     fileName: PATTERN_META_FILE_NAME,
     content: encoder.encode(JSON.stringify(normalize({ ...meta }), null, 2)),
   });
+}
+
+/** The QR code image of a pattern, as it is changed in the "Pattern Information" dialog. */
+export type PatternQrChange = { action: "keep" } | { action: "remove" } | { action: "set"; asset: PdfAsset };
+
+/** Returns a copy of the PDF assets with the QR code image replaced or removed. */
+export function withPatternQr(files: PdfAsset[], change: PatternQrChange): PdfAsset[] {
+  if (change.action === "keep") return files;
+  const rest = files.filter((file) => !isPatternQrFile(file.fileName));
+  return change.action === "set" ? [...rest, change.asset] : rest;
+}
+
+/** Creates the QR code asset from an image file name and content. */
+export function createPatternQrAsset(sourceName: string, content: Uint8Array): PdfAsset {
+  const extension = /\.([a-z0-9]+)$/iu.exec(sourceName)?.[1]?.toLowerCase() ?? "png";
+  return new PdfAsset({ fileName: `${PATTERN_QR_FILE_PREFIX}${extension}`, content });
 }
 
 /** Returns a copy of the PDF assets with the metadata asset added or replaced. */
