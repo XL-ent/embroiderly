@@ -9,7 +9,11 @@ export class PdfExporter {
     compileDocument(template: string): any;
     export(): any;
     constructor(embproj: Uint8Array, files: Uint8Array, fonts: Uint8Array);
-    preview(page: number): RenderedPage | undefined;
+    /**
+     * Renders a page of the last compiled document.
+     * `pixel_per_pt` is the resolution of the image (pixels per typographic point); 2 by default.
+     */
+    preview(page: number, pixel_per_pt?: number | null): RenderedPage | undefined;
     removeFile(file_name: string): void;
     removeFont(file_name: string): void;
 }
@@ -39,7 +43,7 @@ export interface InitOutput {
     readonly pdfexporter_compileDocument: (a: number, b: number, c: number) => [number, number, number];
     readonly pdfexporter_export: (a: number) => [number, number, number];
     readonly pdfexporter_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
-    readonly pdfexporter_preview: (a: number, b: number) => number;
+    readonly pdfexporter_preview: (a: number, b: number, c: number) => number;
     readonly pdfexporter_removeFile: (a: number, b: number, c: number) => void;
     readonly pdfexporter_removeFont: (a: number, b: number, c: number) => void;
     readonly renderedpage_len: (a: number) => number;

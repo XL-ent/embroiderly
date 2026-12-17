@@ -1,0 +1,53 @@
+import { describe, expect, test } from "vitest";
+
+import {
+  clampPdfPreviewZoom,
+  nextPdfPreviewZoom,
+  PDF_PREVIEW_MAX_PIXELS,
+  PDF_PREVIEW_PX_PER_PT,
+  pdfPreviewPixelPerPt,
+  pdfPreviewScale,
+} from "./index.ts";
+
+const a4 = { width: 595, height: 842 };
+
+describe("nextPdfPreviewZoom", () => {
+  test("steps up and down through the zoom levels", () => {
+    expect(nextPdfPreviewZoom(100, 1)).toBe(125);
+    expect(nextPdfPreviewZoom(100, -1)).toBe(75);
+    expect(nextPdfPreviewZoom(63, 1)).toBe(75);
+    expect(nextPdfPreviewZoom(63, -1)).toBe(50);
+  });
+
+  test("stays within the bounds", () => {
+    expect(nextPdfPreviewZoom(800, 1)).toBe(800);
+    expect(nextPdfPreviewZoom(10, -1)).toBe(10);
+    expect(clampPdfPreviewZoom(5000)).toBe(800);
+  });
+});
+
+describe("pdfPreviewScale", () => {
+  test("fits the page into the viewport", () => {
+    expect(pdfPreviewScale("fit", a4, { width: 1190, height: 842 })).toBe(1);
+    expect(pdfPreviewScale("fit-width", a4, { width: 1190, height: 842 })).toBe(2);
+  });
+
+  test("100% is the real size of the page", () => {
+    expect(pdfPreviewScale(100, a4, { width: 100, height: 100 })).toBeCloseTo(PDF_PREVIEW_PX_PER_PT);
+    expect(pdfPreviewScale(200, a4, { width: 100, height: 100 })).toBeCloseTo(2 * PDF_PREVIEW_PX_PER_PT);
+  });
+});
+
+describe("pdfPreviewPixelPerPt", () => {
+  test("follows the scale and the device pixel ratio, rounded to quarters", () => {
+    expect(pdfPreviewPixelPerPt(1.33, a4, 1)).toBe(1.25);
+    expect(pdfPreviewPixelPerPt(1.33, a4, 2)).toBe(2.75);
+    expect(pdfPreviewPixelPerPt(0.2, a4, 1)).toBe(1);
+  });
+
+  test("limits the size of the image", () => {
+    const page = { width: 2000, height: 3000 };
+    const pixelPerPt = pdfPreviewPixelPerPt(8, page, 2);
+    expect(page.width * page.height * pixelPerPt ** 2).toBeLessThanOrEqual(PDF_PREVIEW_MAX_PIXELS);
+  });
+});

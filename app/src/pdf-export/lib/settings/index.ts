@@ -1,5 +1,8 @@
 import { PdfAsset } from "~/lib/pattern/";
 
+import { sanitizePdfDesignValues } from "../design/";
+import type { PdfDesignValues } from "../design/";
+
 /**
  * The name of the file through which the output settings are passed to the Typst template.
  * The template reads it with `json("export-settings.json")`.
@@ -74,6 +77,9 @@ export interface PdfOutputSettings {
   /** Whether to include the monochrome (symbols only) chart. */
   monoChart: boolean;
 
+  /** Values of the template's design fields (see `template-fields.json`), by field key. */
+  design: PdfDesignValues;
+
   /**
    * The page and scale settings of every paper size, so that switching the paper brings back its own values.
    * The profile of the current `paper` always equals the top-level values. The template doesn't read it.
@@ -124,6 +130,7 @@ const DEFAULT_FLAT_SETTINGS = {
   centerLineWidth: 0.5,
   colorChart: true,
   monoChart: true,
+  design: {},
 } as const satisfies Omit<PdfOutputSettings, "profiles">;
 
 export const DEFAULT_PDF_OUTPUT_SETTINGS: Readonly<PdfOutputSettings> = Object.freeze({
@@ -162,6 +169,7 @@ function normalizeFlat(settings: Record<string, unknown>) {
   >;
   if (!PDF_SCALE_MODES.has(flat.scaleMode)) flat.scaleMode = DEFAULT_FLAT_SETTINGS.scaleMode;
   if (!(PDF_PAPERS as readonly string[]).includes(flat.paper)) flat.paper = DEFAULT_FLAT_SETTINGS.paper;
+  flat.design = sanitizePdfDesignValues(flat.design);
   return flat;
 }
 

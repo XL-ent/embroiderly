@@ -223,7 +223,7 @@ fn previews_pattern() {
 
   let mut page = 0;
   loop {
-    if let Some(preview) = exporter.preview_impl(page) {
+    if let Some(preview) = exporter.preview_impl(page, 2.0) {
       insta::with_settings!(
         {
           snapshot_path => "../testdata/preview/",
