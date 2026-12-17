@@ -182,9 +182,12 @@ export function diffPdfSettings(base: PdfOutputSettings, settings: PdfOutputSett
   return overrides as PdfSettingsOverrides;
 }
 
-/** How many settings the pattern changed, counting every page and scale value of every paper. */
+/**
+ * How many settings the pattern changed, counting every page and scale value of every paper.
+ * The chosen paper itself isn't a change: switching it only shows the profile of another paper.
+ */
 export function countPdfOverrides(overrides: PdfSettingsOverrides) {
-  const { profiles = {}, ...flat } = overrides;
+  const { profiles = {}, paper: _paper, ...flat } = overrides;
   return (
     Object.keys(flat).length + Object.values(profiles).reduce((sum, profile) => sum + Object.keys(profile).length, 0)
   );
