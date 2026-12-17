@@ -140,7 +140,9 @@
   let set-name = meta-text("set")
   let level-label = meta-text("levelLabel")
   let materials = meta-text("materials")
-  let notes = meta-text("notes")
+  let contacts = meta-text("contacts")
+  // The QR code image is a file next to the metadata (`pattern-qr.png`, ...), if the pattern has one.
+  let qr = meta-text("qr")
 
   let product = (
     if collection != "" { collection },
@@ -152,24 +154,32 @@
     if meta-level > 0 { "Level " + str(meta-level) + "/5" },
   ).filter(value => value != none)
 
-  if product.len() + level.len() > 0 or materials != "" or notes != "" {
+  let text-details = product.len() + level.len() > 0 or materials != "" or contacts != ""
+  if text-details or qr != "" {
     v(1.5em)
     set text(size: 9pt)
     set par(spacing: 0.8em)
-    if product.len() > 0 { text(weight: "bold", product.join(" | ")) + parbreak() }
-    if level.len() > 0 { level.join(" · ") + parbreak() }
-    if materials != "" {
-      v(0.5em)
-      strong[Materials]
-      parbreak()
-      materials
-    }
-    if notes != "" {
-      v(0.5em)
-      strong[Stitching Notes]
-      parbreak()
-      notes
-    }
+    grid(
+      columns: (1fr, auto),
+      column-gutter: 2em,
+      {
+        if product.len() > 0 { text(weight: "bold", product.join(" | ")) + parbreak() }
+        if level.len() > 0 { level.join(" · ") + parbreak() }
+        if materials != "" {
+          v(0.5em)
+          strong[Materials]
+          parbreak()
+          materials
+        }
+        if contacts != "" {
+          v(0.5em)
+          strong[Contacts]
+          parbreak()
+          contacts
+        }
+      },
+      if qr != "" { image(qr, width: 25mm) },
+    )
   }
 }
 

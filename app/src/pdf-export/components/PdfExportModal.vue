@@ -412,8 +412,10 @@ async function withPresetBusy(action: () => Promise<void>, failureMessage: strin
   try {
     await action();
   } catch (err) {
-    LoggerService.error(`${failureMessage}: ${err}`);
-    toast.add({ color: "error", duration: 3000, ...fluent.$ta("pdf-export-preset-failed") });
+    LoggerService.error(`${failureMessage}: ${err}${err instanceof Error && err.stack ? `\n${err.stack}` : ""}`);
+    // Show the error itself, so that it can be reported without digging into the logs.
+    const { title, description } = fluent.$ta("pdf-export-preset-failed") as { title: string; description: string };
+    toast.add({ color: "error", duration: 10000, title, description: `${description} ${failureMessage}: ${err}` });
   } finally {
     presetBusy.value = false;
   }
@@ -458,11 +460,13 @@ async function importPreset() {
   if (!handle) return;
   await withPresetBusy(async () => {
     const data = new Uint8Array(await (await handle.getFile()).arrayBuffer());
+    LoggerService.info(`Importing PDF preset from ${handle.name} (${data.length} bytes)`);
     let result;
     try {
       result = await library.import(data);
     } catch (err) {
       if (err instanceof InvalidPdfPresetError) {
+        LoggerService.warn(`Not a PDF preset (${handle.name}, ${data.length} bytes): ${err.message}`);
         toast.add({ color: "error", duration: 3000, ...fluent.$ta("pdf-export-preset-invalid-file") });
         return;
       }
@@ -512,10 +516,18 @@ async function exportPreset() {
   });
   if (!handle) return;
   await withPresetBusy(async () => {
+    // Pack first, so that a packing failure doesn't leave an empty file behind.
+    const data = packPdfPreset(preset);
+    LoggerService.info(`Exporting PDF preset ${preset.id} v${preset.version} (${data.length} bytes) to ${handle.name}`);
     const writable = await handle.createWritable();
     // @ts-expect-error `Uint8Array` works just fine here.
-    await writable.write(packPdfPreset(preset));
+    await writable.write(data);
     await writable.close();
+    toast.add({
+      color: "success",
+      duration: 2000,
+      title: fluent.$t("pdf-export-preset-exported", { name: handle.name }),
+    });
   }, "Failed to export the PDF preset");
 }
 

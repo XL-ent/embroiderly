@@ -17,9 +17,8 @@ describe("Pattern Info Management", () => {
 
     // Set pattern information.
     await PatternEditorPage.patternInfoModal.setTitle("My Awesome Pattern");
-    await PatternEditorPage.patternInfoModal.setAuthor("Test Author");
-    await PatternEditorPage.patternInfoModal.setCopyright("Embroiderly");
     await PatternEditorPage.patternInfoModal.setDescription("Test description for pattern");
+    await PatternEditorPage.patternInfoModal.setContacts("shop.example.com");
 
     // Save the changes.
     await PatternEditorPage.patternInfoModal.save();

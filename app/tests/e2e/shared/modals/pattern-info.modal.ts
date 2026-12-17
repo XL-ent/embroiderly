@@ -22,22 +22,13 @@ export class PatternInfoModal extends BaseModal {
     await this.titleInput.setValue(title);
   }
 
-  get authorInput() {
-    return this.modal.$(`[data-testid="pattern-author-input"]`);
+  get contactsTextarea() {
+    return this.modal.$(`[data-testid="pattern-contacts-textarea"]`);
   }
 
-  /** Sets the pattern author. */
-  async setAuthor(author: string) {
-    await this.authorInput.setValue(author);
-  }
-
-  get copyrightInput() {
-    return this.modal.$(`[data-testid="pattern-copyright-input"]`);
-  }
-
-  /** Sets the pattern copyright. */
-  async setCopyright(copyright: string) {
-    await this.copyrightInput.setValue(copyright);
+  /** Sets the pattern contacts. */
+  async setContacts(contacts: string) {
+    await this.contactsTextarea.setValue(contacts);
   }
 
   get descriptionTextarea() {

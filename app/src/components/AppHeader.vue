@@ -12,6 +12,7 @@ import {
   useShortcuts,
 } from "@embroiderly/ui";
 import type { ContextMenuItem, DropdownMenuItem, MenubarMenu } from "@embroiderly/ui";
+import { invoke } from "@tauri-apps/api/core";
 import { resolveResource } from "@tauri-apps/api/path";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { openPath } from "@tauri-apps/plugin-opener";
@@ -217,13 +218,15 @@ const appMenu = computed(() => {
           const { info, pdf, id } = patternStore.pattern;
           const tabTitle = patternFileStore.openedPatterns.find((p) => p.id === id)?.title;
           const { meta, suggested } = suggestPatternMeta(readPatternMeta(pdf.files), tabTitle, info.title);
+          const qrAsset = meta.qr ? pdf.files.find((file) => file.fileName === meta.qr) : undefined;
           modals.patternInfoModal.open({
             patternInfo: info,
             patternMeta: meta,
+            patternQr: qrAsset ? { name: qrAsset.fileName, content: qrAsset.content } : null,
             suggested,
-            async onSave(patternInfo, patternMeta) {
+            async onSave(patternInfo, patternMeta, qr) {
               if (!isEqual(patternInfo, patternStore.pattern.info)) await patternStore.updatePatternInfo(patternInfo);
-              if (patternMeta) await patternStore.updatePatternMeta(patternMeta);
+              if (patternMeta) await patternStore.updatePatternMeta(patternMeta, qr);
             },
           });
         },
@@ -300,6 +303,14 @@ const appMenu = computed(() => {
             href: "https://docs.embroiderly.niusia.me",
             target: "_blank",
           },
+      ...(__TAURI__
+        ? [
+            {
+              label: fluent.$t("app-menu-help-open-logs"),
+              onSelect: () => invoke("open_log_dir"),
+            },
+          ]
+        : []),
       {
         type: "link",
         label: fluent.$t("app-menu-help-license"),
