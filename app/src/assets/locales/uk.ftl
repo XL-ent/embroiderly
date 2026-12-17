@@ -383,9 +383,15 @@ pattern-info-contacts = Контакти
 pattern-info-contacts-hint = Магазин, пошта, соцмережі — кожен з нового рядка.
 pattern-info-qr = QR-код
 pattern-info-qr-hint = Зображення (PNG, JPG, SVG). Шаблон розмістить його на сторінці.
-pattern-info-qr-choose = Вибрати зображення…
-pattern-info-qr-replace = Замінити…
-pattern-info-qr-remove = Прибрати
+pattern-info-image-choose = Вибрати зображення…
+pattern-info-image-replace = Замінити…
+pattern-info-image-remove = Прибрати
+pattern-info-cover = Обкладинка
+pattern-info-cover-hint = Готова картинка на всю першу сторінку (PNG, JPG), бажано з пропорціями аркуша.
+pattern-info-set-image = Картинка сету
+pattern-info-set-image-hint = Інші схеми сету, для блоку «Complete the … Set».
+pattern-info-banner = Банер колекції
+pattern-info-banner-hint = Широка стрічка з роботами колекції, під схемою.
 pattern-info-suggested = авто, перевір
 
 ## Fabric properties.
@@ -752,7 +758,7 @@ pdf-export-settings-line-wrapping = Перенесення рядків
 
 pdf-export-output = Параметри виводу
 pdf-export-output-paper = Формат паперу
-pdf-export-output-paper-description = Поля, розміщення, перекриття й масштаб запам'ятовуються окремо для кожного формату.
+pdf-export-output-paper-description = Поля, розміщення, перекриття, масштаб і склад схем (кольорова, ч/б) запам'ятовуються окремо для кожного формату.
 pdf-export-output-paper-a4 = A4
 pdf-export-output-paper-us-letter = US Letter
 pdf-export-output-paper-fit = По розміру схеми (одна сторінка)

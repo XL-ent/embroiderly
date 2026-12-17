@@ -383,9 +383,15 @@ pattern-info-contacts = Contacts
 pattern-info-contacts-hint = Shop, e-mail, social networks, one per line.
 pattern-info-qr = QR code
 pattern-info-qr-hint = An image (PNG, JPG, SVG). The template places it on the page.
-pattern-info-qr-choose = Choose image…
-pattern-info-qr-replace = Replace…
-pattern-info-qr-remove = Remove
+pattern-info-image-choose = Choose image…
+pattern-info-image-replace = Replace…
+pattern-info-image-remove = Remove
+pattern-info-cover = Cover
+pattern-info-cover-hint = A ready image for the whole first page (PNG, JPG), preferably with the proportions of the paper.
+pattern-info-set-image = Set picture
+pattern-info-set-image-hint = The other patterns of the set, to promote them.
+pattern-info-banner = Collection banner
+pattern-info-banner-hint = A wide strip with the works of the collection, under the chart.
 pattern-info-suggested = auto, check it
 
 ## Fabric properties.
@@ -747,7 +753,7 @@ pdf-export-settings-line-wrapping = Line wrapping
 
 pdf-export-output = Output
 pdf-export-output-paper = Paper
-pdf-export-output-paper-description = Margins, placement, overlap and scale are kept separately for every paper size.
+pdf-export-output-paper-description = Margins, placement, overlap, scale and the charts to include (color, black and white) are kept separately for every paper size.
 pdf-export-output-paper-a4 = A4
 pdf-export-output-paper-us-letter = US Letter
 pdf-export-output-paper-fit = Fit to pattern (one page)
