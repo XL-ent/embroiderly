@@ -17,11 +17,13 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { openPath } from "@tauri-apps/plugin-opener";
 
 import { useMediaQuery } from "@vueuse/core";
+import { isEqual } from "es-toolkit";
 import { computed, ref, shallowRef } from "vue";
 
 import { useEditor, useEditorModals, useFilePicker, useI18n } from "~/composables/";
 import { useTour } from "~/composables/core/";
 import { Fabric, deserializeFabricColors } from "~/lib/pattern/";
+import { readPatternMeta, suggestPatternMeta } from "~/pdf-export/lib/meta/";
 import { useSettingsStore } from "~/settings/";
 import { WorkspaceLayout, useEditorStateStore, usePatternFileStore, usePatternStore } from "~/stores/";
 import { getSystemInfo } from "~/utils/system.ts";
@@ -212,9 +214,17 @@ const appMenu = computed(() => {
       {
         label: fluent.$t("pattern-info"),
         onSelect() {
+          const { info, pdf, id } = patternStore.pattern;
+          const tabTitle = patternFileStore.openedPatterns.find((p) => p.id === id)?.title;
+          const { meta, suggested } = suggestPatternMeta(readPatternMeta(pdf.files), tabTitle, info.title);
           modals.patternInfoModal.open({
-            patternInfo: patternStore.pattern.info,
-            onSave: patternStore.updatePatternInfo,
+            patternInfo: info,
+            patternMeta: meta,
+            suggested,
+            async onSave(patternInfo, patternMeta) {
+              if (!isEqual(patternInfo, patternStore.pattern.info)) await patternStore.updatePatternInfo(patternInfo);
+              if (patternMeta) await patternStore.updatePatternMeta(patternMeta);
+            },
           });
         },
       },

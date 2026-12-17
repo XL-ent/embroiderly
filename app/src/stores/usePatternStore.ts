@@ -1,3 +1,4 @@
+import { isEqual } from "es-toolkit";
 import { defineStore } from "pinia";
 import { shallowRef, triggerRef } from "vue";
 
@@ -20,6 +21,8 @@ import {
   serializeStitch,
 } from "~/lib/pattern/";
 import type { BrandPaletteItem, Stitch, Symbol } from "~/lib/pattern/";
+import { readPatternMeta, withPatternMeta } from "~/pdf-export/lib/meta/";
+import type { PatternMeta } from "~/pdf-export/lib/meta/";
 import { MetricsService } from "~/services";
 
 export const usePatternStore = defineStore("embroiderly-pattern", () => {
@@ -276,6 +279,17 @@ export const usePatternStore = defineStore("embroiderly-pattern", () => {
     pattern.value.pdf = pdf;
   });
 
+  /**
+   * Stores the publishing metadata as a PDF asset inside the pattern file.
+   * Nothing is changed (and no history entry is added) when the metadata is the same.
+   */
+  async function updatePatternMeta(meta: PatternMeta) {
+    if (pattern.value.isNil) return;
+    const { pdf } = pattern.value;
+    if (isEqual(readPatternMeta(pdf.files), readPatternMeta(withPatternMeta([], meta)))) return;
+    await updatePatternPdf(new PatternPdf({ ...pdf, files: withPatternMeta(pdf.files, meta) }));
+  }
+
   async function undo(options?: { single?: boolean }) {
     if (pattern.value.isNil) return;
     await editor.undo(pattern.value.id, options?.single ?? false);
@@ -327,6 +341,7 @@ export const usePatternStore = defineStore("embroiderly-pattern", () => {
     showGrid,
     showRulers,
     updatePatternPdf,
+    updatePatternMeta,
     undo,
     redo,
     startTransaction,

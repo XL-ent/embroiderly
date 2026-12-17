@@ -27,6 +27,7 @@ import { useSettingsStore } from "~/settings/";
 import { usePatternFileStore, usePatternStore } from "~/stores/";
 
 import { createPdfFlossUsageAsset } from "../lib/floss-usage/";
+import { DEFAULT_PATTERN_META, PATTERN_META_FILE_NAME, createPatternMetaAsset } from "../lib/meta/";
 import {
   PDF_OUTPUT_SETTINGS_FILE_NAME,
   DEFAULT_PDF_OUTPUT_SETTINGS,
@@ -283,6 +284,10 @@ async function removeAsset(type: TypstAssetType, index: number, fileName: string
       if (fileName === PDF_OUTPUT_SETTINGS_FILE_NAME) {
         await service.addFiles(PdfAsset.serialize([createPdfOutputSettingsAsset({ ...DEFAULT_PDF_OUTPUT_SETTINGS })]));
       }
+      // The same for the pattern metadata.
+      if (fileName === PATTERN_META_FILE_NAME) {
+        await service.addFiles(PdfAsset.serialize([createPatternMetaAsset({ ...DEFAULT_PATTERN_META })]));
+      }
       break;
     }
 
@@ -331,6 +336,10 @@ onMounted(async () => {
       ...(pdf.value.files.some((file) => file.fileName === PDF_OUTPUT_SETTINGS_FILE_NAME)
         ? []
         : [createPdfOutputSettingsAsset({ ...DEFAULT_PDF_OUTPUT_SETTINGS })]),
+      // The pattern metadata is edited in the "Pattern Information" dialog; the template expects it too.
+      ...(pdf.value.files.some((file) => file.fileName === PATTERN_META_FILE_NAME)
+        ? []
+        : [createPatternMetaAsset({ ...DEFAULT_PATTERN_META })]),
     ]),
     PdfAsset.serialize([...baseFonts, ...pdf.value.fonts]),
   );

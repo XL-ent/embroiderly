@@ -48,10 +48,17 @@
 #let text-paper = if paper == "fit" { "a4" } else { paper }
 #let page-margin = margin-mm * 1mm
 
+// Publishing metadata edited in the "Pattern Information" dialog (SKU, collection, difficulty, materials, notes).
+// The app provides it as the `pattern-meta.json` file; empty values mean "not set".
+#let meta = json("pattern-meta.json")
+#let meta-text(key) = str(meta.at(key, default: "")).trim()
+#let meta-level = meta.at("level", default: 0)
+
 #set document(
   title: [#pattern.info.title],
   author: pattern.info.author,
   description: [#pattern.info.description],
+  keywords: ("sku", "collection", "set").map(meta-text).filter(value => value != ""),
 )
 
 #set page(paper: text-paper, margin: page-margin)
@@ -126,6 +133,46 @@
   )
 }
 
+// The pattern details from the metadata: shown after the thread use, only the fields that are filled in.
+#let pattern-details = {
+  let sku = meta-text("sku")
+  let collection = meta-text("collection")
+  let set-name = meta-text("set")
+  let level-label = meta-text("levelLabel")
+  let materials = meta-text("materials")
+  let notes = meta-text("notes")
+
+  let product = (
+    if collection != "" { collection },
+    if set-name != "" { set-name + " Set" },
+    if sku != "" { sku },
+  ).filter(value => value != none)
+  let level = (
+    if level-label != "" { upper(level-label) },
+    if meta-level > 0 { "Level " + str(meta-level) + "/5" },
+  ).filter(value => value != none)
+
+  if product.len() + level.len() > 0 or materials != "" or notes != "" {
+    v(1.5em)
+    set text(size: 9pt)
+    set par(spacing: 0.8em)
+    if product.len() > 0 { text(weight: "bold", product.join(" | ")) + parbreak() }
+    if level.len() > 0 { level.join(" · ") + parbreak() }
+    if materials != "" {
+      v(0.5em)
+      strong[Materials]
+      parbreak()
+      materials
+    }
+    if notes != "" {
+      v(0.5em)
+      strong[Stitching Notes]
+      parbreak()
+      notes
+    }
+  }
+}
+
 // The legend, a copy of Pattern Maker's legend, which Pattern Keeper reads thread numbers from:
 // the "Floss Used for Full Stitches:" table with the Symbol, Strands, Type, Number and Color columns,
 // set in a monospaced font (Liberation Mono, metrically compatible with Pattern Maker's Courier New)
@@ -184,6 +231,9 @@
   v(2em)
   set text(font: "Fixel", top-edge: "cap-height", bottom-edge: "baseline")
   thread-use
+
+  // The pattern details, after the thread use.
+  pattern-details
 }
 
 // Chart frames.

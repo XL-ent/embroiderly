@@ -1,0 +1,137 @@
+import { PdfAsset } from "~/lib/pattern/";
+
+/**
+ * The name of the file through which the publishing metadata of a pattern is passed to the Typst template.
+ * The template reads it with `json("pattern-meta.json")`.
+ *
+ * The metadata is edited in the "Pattern Information" dialog and stored as a PDF asset inside the pattern file,
+ * so that the pattern data model (and the saved session snapshots) stay unchanged.
+ */
+export const PATTERN_META_FILE_NAME = "pattern-meta.json";
+
+/** The highest difficulty level. */
+export const PATTERN_MAX_LEVEL = 5;
+
+/** Publishing metadata of a pattern: what the final PDF needs besides the pattern itself. */
+export interface PatternMeta {
+  /** Product code (SKU), e.g. `SG-01SP001-D`. */
+  sku: string;
+  /** Collection the pattern belongs to, e.g. `Quiet Landscapes`. */
+  collection: string;
+  /** Set (series) of related patterns within the collection, e.g. `Open Sky`. */
+  set: string;
+  /** Difficulty level from 1 to `PATTERN_MAX_LEVEL`, or 0 when not set. */
+  level: number;
+  /** Difficulty name shown next to the level, e.g. `Beginner`. */
+  levelLabel: string;
+  /** Recommended materials (fabric, threads, tools). */
+  materials: string;
+  /** Stitching notes for the stitcher. */
+  notes: string;
+}
+
+export const DEFAULT_PATTERN_META: Readonly<PatternMeta> = Object.freeze({
+  sku: "",
+  collection: "",
+  set: "",
+  level: 0,
+  levelLabel: "",
+  materials: "",
+  notes: "",
+});
+
+const decoder = new TextDecoder();
+const encoder = new TextEncoder();
+
+/** Normalizes the metadata: known keys only, with the expected types. */
+function normalize(data: Record<string, unknown>): PatternMeta {
+  const text = (key: keyof PatternMeta) => (typeof data[key] === "string" ? (data[key] as string) : "");
+  const level = Number(data.level);
+  return {
+    sku: text("sku"),
+    collection: text("collection"),
+    set: text("set"),
+    level: Number.isInteger(level) && level >= 0 && level <= PATTERN_MAX_LEVEL ? level : 0,
+    levelLabel: text("levelLabel"),
+    materials: text("materials"),
+    notes: text("notes"),
+  };
+}
+
+/** Reads the metadata from the PDF assets, falling back to empty values for anything missing or invalid. */
+export function readPatternMeta(files: PdfAsset[]): PatternMeta {
+  const file = files.find((asset) => asset.fileName === PATTERN_META_FILE_NAME);
+  if (!file) return { ...DEFAULT_PATTERN_META };
+
+  try {
+    const parsed: unknown = JSON.parse(decoder.decode(file.content));
+    if (typeof parsed !== "object" || parsed === null) return { ...DEFAULT_PATTERN_META };
+    return normalize(parsed as Record<string, unknown>);
+  } catch {
+    return { ...DEFAULT_PATTERN_META };
+  }
+}
+
+/** Creates the PDF asset that carries the metadata into the Typst world. */
+export function createPatternMetaAsset(meta: PatternMeta): PdfAsset {
+  return new PdfAsset({
+    fileName: PATTERN_META_FILE_NAME,
+    content: encoder.encode(JSON.stringify(normalize({ ...meta }), null, 2)),
+  });
+}
+
+/** Returns a copy of the PDF assets with the metadata asset added or replaced. */
+export function withPatternMeta(files: PdfAsset[], meta: PatternMeta): PdfAsset[] {
+  const asset = createPatternMetaAsset(meta);
+  const index = files.findIndex((file) => file.fileName === PATTERN_META_FILE_NAME);
+  if (index === -1) return [...files, asset];
+  return files.map((file, i) => (i === index ? asset : file));
+}
+
+/**
+ * A product code looks like `SG-01SP001-D`, `SG04-CR_WC-D`, `SG05_B3_D` or `SG10-S06-D`:
+ * a letter prefix with a number, followed by one or more parts separated by `-` or `_`.
+ */
+const SKU_PATTERN = /^[A-Za-z]{1,6}-?\d+[A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)+$/u;
+
+/**
+ * Suggests a product code from names the pattern is known by (its file name, its title).
+ * The code is taken from the beginning of a name, e.g. `SG04-CR_WC-D Piggies.xsd` gives `SG04-CR_WC-D`.
+ */
+export function suggestSku(...names: (string | undefined)[]): string {
+  for (const name of names) {
+    if (!name) continue;
+    const stem = name.trim().replace(/\.[A-Za-z0-9]+$/u, "");
+    const first = stem.split(/\s+/u)[0] ?? "";
+    if (SKU_PATTERN.test(first)) return first;
+  }
+  return "";
+}
+
+/** Suggests a collection code from the product code: its letter prefix with the number, e.g. `SG-01` or `SG04`. */
+export function suggestCollection(sku: string): string {
+  return /^([A-Za-z]{1,6}-?\d+)/u.exec(sku.trim())?.[1] ?? "";
+}
+
+/**
+ * Fills in the empty SKU and collection from the names the pattern is known by.
+ * Returns the metadata and which fields were filled in, so that the user can check them.
+ */
+export function suggestPatternMeta(
+  meta: PatternMeta,
+  ...names: (string | undefined)[]
+): { meta: PatternMeta; suggested: (keyof PatternMeta)[] } {
+  const result = { ...meta };
+  const suggested: (keyof PatternMeta)[] = [];
+
+  if (!result.sku) {
+    result.sku = suggestSku(...names);
+    if (result.sku) suggested.push("sku");
+  }
+  if (!result.collection) {
+    result.collection = suggestCollection(result.sku);
+    if (result.collection) suggested.push("collection");
+  }
+
+  return { meta: result, suggested };
+}
