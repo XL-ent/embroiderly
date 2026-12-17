@@ -2,7 +2,7 @@
 use tauri::Manager as _;
 
 /// The directory the log files are written to.
-#[cfg_attr(debug_assertions, allow(unused_variables))]
+#[cfg_attr(debug_assertions, allow(unused_variables, clippy::unnecessary_wraps))]
 pub fn log_dir<R: tauri::Runtime>(app_handle: &tauri::AppHandle<R>) -> anyhow::Result<std::path::PathBuf> {
   #[cfg(not(debug_assertions))]
   let log_dir = app_handle.path().app_log_dir()?; // In production, store logs in the application's log directory.
