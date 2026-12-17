@@ -72,7 +72,9 @@ export function coercePdfDesignValue(field: PdfDesignField, value: unknown): Pdf
     case "toggle":
       return typeof value === "boolean" ? value : undefined;
     case "color":
-      return typeof value === "string" && /^#?[\da-f]{6}$/iu.test(value) ? value.replace("#", "").toUpperCase() : undefined;
+      return typeof value === "string" && /^#?[\da-f]{6}$/iu.test(value)
+        ? value.replace("#", "").toUpperCase()
+        : undefined;
     default:
       return typeof value === "string" ? value : undefined;
   }
@@ -161,7 +163,9 @@ export function sanitizePdfDesignValues(input: unknown): PdfDesignValues {
     Object.entries(input).filter(
       ([key, value]) =>
         key !== "" &&
-        (typeof value === "string" || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))),
+        (typeof value === "string" ||
+          typeof value === "boolean" ||
+          (typeof value === "number" && Number.isFinite(value))),
     ),
   ) as PdfDesignValues;
 }
@@ -171,6 +175,7 @@ const IMAGE_FILE_PATTERN = /\.(png|jpe?g|gif|svg|webp)$/iu;
 /** The file names of the images among the assets, for the `image` fields. */
 export function pdfDesignImageNames(...lists: PdfAsset[][]): string[] {
   const names = new Set<string>();
-  for (const list of lists) for (const asset of list) if (IMAGE_FILE_PATTERN.test(asset.fileName)) names.add(asset.fileName);
+  for (const list of lists)
+    for (const asset of list) if (IMAGE_FILE_PATTERN.test(asset.fileName)) names.add(asset.fileName);
   return [...names].sort((a, b) => a.localeCompare(b));
 }

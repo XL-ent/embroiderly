@@ -26,17 +26,10 @@ import { LoggerService, MetricsService } from "~/services/";
 import { useSettingsStore } from "~/settings/";
 import { usePatternFileStore, usePatternStore } from "~/stores/";
 
-import { pdfFileBaseName, pdfFileName, pdfFolderName } from "../lib/file-names/";
 import { pdfDesignImageNames, readPdfDesignFields } from "../lib/design/";
 import type { PdfDesignValues } from "../lib/design/";
+import { pdfFileBaseName, pdfFileName, pdfFolderName } from "../lib/file-names/";
 import { createPdfFlossUsageAsset } from "../lib/floss-usage/";
-import {
-  clampPdfPreviewZoom,
-  PDF_PREVIEW_PX_PER_PT,
-  pdfPreviewPixelPerPt,
-  pdfPreviewScale,
-} from "../lib/preview-zoom/";
-import type { PdfPreviewZoom } from "../lib/preview-zoom/";
 import {
   DEFAULT_PATTERN_META,
   PATTERN_META_FILE_NAME,
@@ -66,6 +59,13 @@ import {
 import type { PdfPreset, PdfPresetRef, PdfPresetRule } from "../lib/presets/";
 import { OpfsPdfPresetStorage, PdfPresetLibrary } from "../lib/presets/library.ts";
 import type { PdfPresetVersionInfo } from "../lib/presets/library.ts";
+import {
+  clampPdfPreviewZoom,
+  PDF_PREVIEW_PX_PER_PT,
+  pdfPreviewPixelPerPt,
+  pdfPreviewScale,
+} from "../lib/preview-zoom/";
+import type { PdfPreviewZoom } from "../lib/preview-zoom/";
 import {
   PDF_OUTPUT_SETTINGS_FILE_NAME,
   DEFAULT_PDF_OUTPUT_SETTINGS,
