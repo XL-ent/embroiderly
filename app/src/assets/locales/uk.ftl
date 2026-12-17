@@ -718,6 +718,15 @@ pdf-export-save-template-failed =
   .description = Не вдалося зберегти шаблон Typst.
 
 pdf-export-export-document = Експортувати документ
+pdf-export-export-all = Експортувати все
+pdf-export-export-all-hint = A4, US Letter і по розміру схеми, у вибрану папку. Назви файлів беруться з артикула (SKU).
+pdf-export-export-all-done = Збережено файлів: { $count } у папку { $folder }
+pdf-export-export-all-overwrite =
+  .title = Перезаписати файли?
+  .description = У папці { $folder } вже є: { $files }.
+pdf-export-export-all-failed =
+  .title = Не все експортовано
+  .description = Не вдалося:
 pdf-export-export-document-failed =
   .title = Помилка
   .description = Не вдалося експортувати документ PDF.
@@ -818,8 +827,16 @@ pdf-export-preset-builtin-readonly = Стандартний пресет не з
 pdf-export-preset-reset = Скинути до пресета
 pdf-export-preset-name = Назва
 pdf-export-preset-save-as-new = Зберегти як новий
-pdf-export-preset-rule = Для схем від–до, стібків
-pdf-export-preset-rule-hint = Більша сторона схеми. 0 означає без обмеження.
+pdf-export-preset-rule = Для схем розміру
+pdf-export-preset-rule-hint = За більшою стороною схеми. Нова схема сама отримує пресет свого розміру.
+pdf-export-preset-size-option = { $value ->
+    [small] Малі (до 100 стібків)
+    [medium] Середні (101–200 стібків)
+    [large] Великі (понад 200 стібків)
+   *[any] Будь-якого розміру
+  }
+pdf-export-preset-size-custom = Інше ({ $min }–{ $max } стібків)
+pdf-export-preset-picked-by-size = Підібрано пресет «{ $name }» за розміром схеми
 pdf-export-preset-import = Імпортувати пресет…
 pdf-export-preset-export = Експортувати пресет…
 pdf-export-preset-rename = Перейменувати (назва з поля)

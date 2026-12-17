@@ -104,6 +104,37 @@ export function createPdfPresetId(name: string) {
   return slug ? `${slug}-${suffix}` : `preset-${suffix}`;
 }
 
+/** Pattern size categories a preset can be meant for, by the larger side of the pattern in stitches. */
+export const PDF_PRESET_SIZE_CATEGORIES = {
+  any: { minSize: 0, maxSize: 0 },
+  small: { minSize: 0, maxSize: 100 },
+  medium: { minSize: 101, maxSize: 200 },
+  large: { minSize: 201, maxSize: 0 },
+} as const satisfies Record<string, PdfPresetRule>;
+export type PdfPresetSizeCategory = keyof typeof PDF_PRESET_SIZE_CATEGORIES;
+
+/** The category of a size rule; `custom` for a rule with other bounds (e.g. typed in by an older version). */
+export function pdfPresetSizeCategory(rule: PdfPresetRule): PdfPresetSizeCategory | "custom" {
+  const entry = Object.entries(PDF_PRESET_SIZE_CATEGORIES).find(
+    ([, bounds]) => bounds.minSize === rule.minSize && bounds.maxSize === rule.maxSize,
+  );
+  return entry ? (entry[0] as PdfPresetSizeCategory) : "custom";
+}
+
+/**
+ * The preset that suits a pattern of the given size best: one with a size rule that matches.
+ * Among several, the first by name. `undefined` when no preset has a matching size rule.
+ */
+export function pickPdfPresetBySize<T extends Pick<PdfPreset, "name" | "rule">>(
+  presets: T[],
+  width: number,
+  height: number,
+): T | undefined {
+  return sortPdfPresets(presets, width, height).find(
+    (preset) => (preset.rule.minSize > 0 || preset.rule.maxSize > 0) && pdfPresetMatches(preset.rule, width, height),
+  );
+}
+
 /** Whether the preset suits a pattern of the given size, in stitches. */
 export function pdfPresetMatches(rule: PdfPresetRule, width: number, height: number) {
   const size = Math.max(width, height);

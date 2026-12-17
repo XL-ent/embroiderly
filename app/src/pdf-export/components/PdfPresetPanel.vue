@@ -1,13 +1,18 @@
 <script setup lang="ts">
-import { Button, DropdownMenu, FormField, Input, InputNumber, Select } from "@embroiderly/ui";
+import { Button, DropdownMenu, FormField, Input, Select } from "@embroiderly/ui";
 import type { DropdownMenuItem } from "@embroiderly/ui";
 
 import { computed, ref, watch } from "vue";
 
 import { useI18n } from "~/composables/";
 
-import { BUILTIN_PDF_PRESET_ID, CUSTOM_PDF_PRESET_VALUE as CUSTOM_PRESET_VALUE } from "../lib/presets/";
-import type { PdfPreset, PdfPresetRule } from "../lib/presets/";
+import {
+  BUILTIN_PDF_PRESET_ID,
+  CUSTOM_PDF_PRESET_VALUE as CUSTOM_PRESET_VALUE,
+  PDF_PRESET_SIZE_CATEGORIES,
+  pdfPresetSizeCategory,
+} from "../lib/presets/";
+import type { PdfPreset, PdfPresetRule, PdfPresetSizeCategory } from "../lib/presets/";
 import type { PdfPresetVersionInfo } from "../lib/presets/library.ts";
 
 import AsideBlock from "./utils/AsideBlock.vue";
@@ -56,6 +61,28 @@ watch(
   },
   { immediate: true },
 );
+
+const sizeCategory = computed(() => pdfPresetSizeCategory(rule.value));
+const sizeCategoryOptions = computed(() => [
+  ...(Object.keys(PDF_PRESET_SIZE_CATEGORIES) as PdfPresetSizeCategory[]).map((value) => ({
+    label: fluent.$t("pdf-export-preset-size-option", { value }),
+    value,
+  })),
+  // A rule with other bounds, e.g. typed in by an older version, stays as it is until another category is chosen.
+  ...(sizeCategory.value === "custom"
+    ? [
+        {
+          label: fluent.$t("pdf-export-preset-size-custom", { min: rule.value.minSize, max: rule.value.maxSize }),
+          value: "custom",
+        },
+      ]
+    : []),
+]);
+
+function setSizeCategory(value: string) {
+  if (value in PDF_PRESET_SIZE_CATEGORIES)
+    rule.value = { ...PDF_PRESET_SIZE_CATEGORIES[value as PdfPresetSizeCategory] };
+}
 
 const ruleChanged = computed(
   () =>
@@ -194,25 +221,13 @@ function saveAsNew() {
     </FormField>
 
     <FormField :label="$t('pdf-export-preset-rule')" :description="$t('pdf-export-preset-rule-hint')">
-      <div :class="$style.row">
-        <InputNumber
-          :model-value="rule.minSize"
-          :min="0"
-          :max="10000"
-          :disabled="busy"
-          data-testid="pdf-preset-min-size"
-          @update:model-value="rule = { ...rule, minSize: $event ?? 0 }"
-        />
-        <span>–</span>
-        <InputNumber
-          :model-value="rule.maxSize"
-          :min="0"
-          :max="10000"
-          :disabled="busy"
-          data-testid="pdf-preset-max-size"
-          @update:model-value="rule = { ...rule, maxSize: $event ?? 0 }"
-        />
-      </div>
+      <Select
+        :model-value="sizeCategory"
+        :items="sizeCategoryOptions"
+        :disabled="busy"
+        data-testid="pdf-preset-size"
+        @update:model-value="setSizeCategory(String($event))"
+      />
     </FormField>
   </AsideBlock>
 </template>

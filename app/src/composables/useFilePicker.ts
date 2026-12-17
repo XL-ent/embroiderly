@@ -113,6 +113,36 @@ export const useFilePicker = createSharedComposable(() => ({
       throw e;
     }
   },
+
+  /**
+   * Opens a directory picker dialog with write access.
+   * Returns the selected directory, or `null` if the user cancelled or the platform has no directory picker.
+   */
+  async directory(options?: FilePickerDirectoryOptions): Promise<FileSystemDirectoryHandle | null> {
+    const picker = (window as WindowWithDirectoryPicker).showDirectoryPicker;
+    if (!picker) return null;
+    try {
+      return await picker({ mode: "readwrite", ...options });
+    } catch (e) {
+      if (e instanceof DOMException) return null;
+      throw e;
+    }
+  },
+
+  /** Whether the platform can pick a directory (Chromium-based webviews and browsers can). */
+  get canPickDirectory() {
+    return typeof (window as WindowWithDirectoryPicker).showDirectoryPicker === "function";
+  },
 }));
 
-export type { FilePickerOpenOptions, FilePickerSaveOptions };
+interface FilePickerDirectoryOptions {
+  id?: string;
+  mode?: "read" | "readwrite";
+}
+
+/** `showDirectoryPicker` isn't in the TypeScript DOM library yet. */
+interface WindowWithDirectoryPicker {
+  showDirectoryPicker?: (options?: FilePickerDirectoryOptions) => Promise<FileSystemDirectoryHandle>;
+}
+
+export type { FilePickerOpenOptions, FilePickerSaveOptions, FilePickerDirectoryOptions };
