@@ -27,6 +27,8 @@ import { useSettingsStore } from "~/settings/";
 import { usePatternFileStore, usePatternStore } from "~/stores/";
 
 import { pdfFileBaseName, pdfFileName, pdfFolderName } from "../lib/file-names/";
+import { pdfDesignImageNames, readPdfDesignFields } from "../lib/design/";
+import type { PdfDesignValues } from "../lib/design/";
 import { createPdfFlossUsageAsset } from "../lib/floss-usage/";
 import {
   clampPdfPreviewZoom,
@@ -81,6 +83,7 @@ import {
   TypstEditorAsideBlock,
 } from "../stores/useTypstEditorStateStore.ts";
 
+import PdfDesignSettings from "./PdfDesignSettings.vue";
 import PdfOutputSettingsBlock from "./PdfOutputSettings.vue";
 import PdfPresetPanel from "./PdfPresetPanel.vue";
 import PdfPreviewZoomControls from "./PdfPreviewZoom.vue";
@@ -380,6 +383,23 @@ const outputSettings = computed({
   set: (settings: PdfOutputSettings) => void applyOutputSettings(settings),
 });
 const templateUsesSettings = computed(() => templateUsesOutputSettings(pdf.value.template));
+
+// Design fields of the template (`template-fields.json`): the pattern's own file wins over the preset's.
+const designGroups = computed(() => readPdfDesignFields(pdf.value.files, activePreset.value?.files ?? []));
+const designImages = computed(() =>
+  pdfDesignImageNames(
+    activePreset.value?.files ?? [],
+    activePreset.value?.images ?? [],
+    pdf.value.files,
+    pdf.value.images,
+  ),
+);
+const designValues = computed({
+  get: () => outputSettings.value.design,
+  set: (design: PdfDesignValues) => {
+    outputSettings.value = { ...outputSettings.value, design };
+  },
+});
 
 /** Stores the output settings as a PDF asset and passes them to the Typst world. */
 async function applyOutputSettings(value: PdfOutputSettings) {
@@ -1053,6 +1073,12 @@ onUnmounted(() => service.destroy());
           :template-uses-settings="templateUsesSettings"
           :show-reset-template="!activePreset"
           @reset-template="resetTemplate"
+        />
+        <PdfDesignSettings
+          v-if="designGroups.length"
+          v-model="designValues"
+          :groups="designGroups"
+          :images="designImages"
         />
       </div>
 

@@ -2,6 +2,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 
 import { PdfAsset } from "~/lib/pattern/";
 
+import type { PdfDesignValues } from "../design/";
 import { PDF_FLOSS_USAGE_FILE_NAME } from "../floss-usage/";
 import { PATTERN_META_FILE_NAME, isPatternImageFile } from "../meta/";
 import {
@@ -193,7 +194,9 @@ export function applyPdfOverrides(settings: PdfOutputSettings, overrides: PdfSet
       { ...base.profiles[p], ...ownProfiles[p], ...(p === paper ? legacy : {}) } satisfies PdfPaperProfile,
     ]),
   ) as Record<PdfPaper, PdfPaperProfile>;
-  return normalizePdfOutputSettings({ ...base, ...rest, ...profiles[paper], paper, profiles });
+  // Design values are overridden one by one, so that the pattern keeps getting the preset's other values.
+  const design = { ...base.design, ...(rest.design as PdfDesignValues | undefined) };
+  return normalizePdfOutputSettings({ ...base, ...rest, design, ...profiles[paper], paper, profiles });
 }
 
 /** The settings that differ from the preset, i.e. what the pattern has to keep on its own. */
@@ -202,9 +205,11 @@ export function diffPdfSettings(base: PdfOutputSettings, settings: PdfOutputSett
   const to = normalizePdfOutputSettings(settings);
   const overrides: Record<string, unknown> = {};
   for (const key of Object.keys(to) as (keyof PdfOutputSettings)[]) {
-    if (key === "profiles" || isPdfPaperProfileKey(key)) continue;
+    if (key === "profiles" || key === "design" || isPdfPaperProfileKey(key)) continue;
     if (to[key] !== from[key]) overrides[key] = to[key];
   }
+  const design = Object.entries(to.design).filter(([key, value]) => from.design[key] !== value);
+  if (design.length) overrides.design = Object.fromEntries(design);
 
   const profiles: Partial<Record<PdfPaper, Partial<PdfPaperProfile>>> = {};
   for (const paper of PDF_PAPERS) {
@@ -222,9 +227,11 @@ export function diffPdfSettings(base: PdfOutputSettings, settings: PdfOutputSett
  * The chosen paper itself isn't a change: switching it only shows the profile of another paper.
  */
 export function countPdfOverrides(overrides: PdfSettingsOverrides) {
-  const { profiles = {}, paper: _paper, ...flat } = overrides;
+  const { profiles = {}, paper: _paper, design = {}, ...flat } = overrides;
   return (
-    Object.keys(flat).length + Object.values(profiles).reduce((sum, profile) => sum + Object.keys(profile).length, 0)
+    Object.keys(flat).length +
+    Object.keys(design).length +
+    Object.values(profiles).reduce((sum, profile) => sum + Object.keys(profile).length, 0)
   );
 }
 
