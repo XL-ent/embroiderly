@@ -40,9 +40,10 @@ export class PdfExporterWrapper {
     return { output: output === null ? null : new Uint8Array(output), diagnostics };
   }
 
-  preview(page: number) {
-    const renderedPage = this.#exporter.preview(page);
-    if (!renderedPage) return;
+  /** Renders a page on the canvas; returns its size in pixels. `pixelPerPt` is the resolution, 2 by default. */
+  preview(page: number, pixelPerPt?: number) {
+    const renderedPage = this.#exporter.preview(page, pixelPerPt);
+    if (!renderedPage) return undefined;
 
     const { width, height, ptr: bufferPointer, len: bufferLength } = renderedPage;
 
@@ -55,6 +56,7 @@ export class PdfExporterWrapper {
     this.#offscreenCanvasContext.putImageData(imageData, 0, 0);
 
     renderedPage.free();
+    return { width, height };
   }
 }
 

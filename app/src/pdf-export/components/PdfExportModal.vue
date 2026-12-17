@@ -16,7 +16,7 @@ import {
   Separator,
 } from "@embroiderly/ui";
 
-import { refAutoReset, useDebounceFn, useThrottleFn } from "@vueuse/core";
+import { refAutoReset, useDebounceFn, useDevicePixelRatio, useElementSize, useThrottleFn } from "@vueuse/core";
 import { isEqual } from "es-toolkit";
 import { ref, computed, onMounted, onUnmounted, shallowRef, toRaw, watch, useTemplateRef } from "vue";
 
@@ -28,6 +28,13 @@ import { usePatternFileStore, usePatternStore } from "~/stores/";
 
 import { pdfFileBaseName, pdfFileName, pdfFolderName } from "../lib/file-names/";
 import { createPdfFlossUsageAsset } from "../lib/floss-usage/";
+import {
+  clampPdfPreviewZoom,
+  PDF_PREVIEW_PX_PER_PT,
+  pdfPreviewPixelPerPt,
+  pdfPreviewScale,
+} from "../lib/preview-zoom/";
+import type { PdfPreviewZoom } from "../lib/preview-zoom/";
 import {
   DEFAULT_PATTERN_META,
   PATTERN_META_FILE_NAME,
@@ -76,6 +83,7 @@ import {
 
 import PdfOutputSettingsBlock from "./PdfOutputSettings.vue";
 import PdfPresetPanel from "./PdfPresetPanel.vue";
+import PdfPreviewZoomControls from "./PdfPreviewZoom.vue";
 import TypstAssets from "./TypstAssets.vue";
 import type { TypstAssetType } from "./TypstAssets.vue";
 import TypstEditor from "./TypstEditor.vue";
@@ -155,6 +163,50 @@ watch(
   useThrottleFn((page) => updatePreview({ page }), 1000),
 );
 
+// Preview zoom: the page is rendered at the resolution of its size on the screen.
+const previewViewport = useTemplateRef("preview-viewport");
+const PREVIEW_VIEWPORT_PADDING = 32;
+const { width: previewViewportWidth, height: previewViewportHeight } = useElementSize(previewViewport);
+const { pixelRatio } = useDevicePixelRatio();
+const previewZoom = ref<PdfPreviewZoom>("fit");
+/** The size of the previewed page, in points. */
+const previewPageSize = ref<{ width: number; height: number }>();
+/** CSS pixels per point. */
+const previewScale = computed(() =>
+  previewPageSize.value
+    ? pdfPreviewScale(previewZoom.value, previewPageSize.value, {
+        width: previewViewportWidth.value - PREVIEW_VIEWPORT_PADDING,
+        height: previewViewportHeight.value - PREVIEW_VIEWPORT_PADDING,
+      })
+    : PDF_PREVIEW_PX_PER_PT,
+);
+const previewZoomPercent = computed(() => Math.round((previewScale.value / PDF_PREVIEW_PX_PER_PT) * 100));
+const previewPixelPerPt = computed(() =>
+  pdfPreviewPixelPerPt(previewScale.value, previewPageSize.value, pixelRatio.value),
+);
+const canvasStyle = computed(() =>
+  previewPageSize.value
+    ? {
+        width: `${previewPageSize.value.width * previewScale.value}px`,
+        height: `${previewPageSize.value.height * previewScale.value}px`,
+      }
+    : undefined,
+);
+let renderedPixelPerPt: number | undefined;
+watch(
+  previewPixelPerPt,
+  useDebounceFn((pixelPerPt: number) => {
+    if (pixelPerPt !== renderedPixelPerPt && !previewInProgress.value) void updatePreview({ page: currentPage.value });
+  }, 300),
+);
+
+function onPreviewWheel(event: WheelEvent) {
+  if (!event.ctrlKey) return;
+  event.preventDefault();
+  const factor = event.deltaY < 0 ? 1.1 : 1 / 1.1;
+  previewZoom.value = clampPdfPreviewZoom(Math.round(previewZoomPercent.value * factor));
+}
+
 const previewInProgress = ref(false);
 async function updatePreview(options?: { template?: string; page?: number }) {
   previewInProgress.value = true;
@@ -165,7 +217,14 @@ async function updatePreview(options?: { template?: string; page?: number }) {
 
       typstEditor.value?.setDiagnostics(diagnostics);
     }
-    if (options?.page !== undefined) await service.preview(options.page - 1);
+    if (options?.page !== undefined) {
+      const pixelPerPt = previewPixelPerPt.value;
+      const rendered = await service.preview(options.page - 1, pixelPerPt);
+      if (rendered) {
+        renderedPixelPerPt = pixelPerPt;
+        previewPageSize.value = { width: rendered.width / pixelPerPt, height: rendered.height / pixelPerPt };
+      }
+    }
   } catch (err) {
     LoggerService.error(`Failed to update the PDF preview: ${err}`);
   } finally {
@@ -1065,10 +1124,13 @@ onUnmounted(() => service.destroy());
         >
           <BlockUI :blocked="previewInProgress" :class="$style.previewContent">
             <Progress v-if="previewInProgress" size="sm" :class="$style.previewProgress" />
-            <canvas ref="canvas"></canvas>
+            <div ref="preview-viewport" :class="$style.previewViewport" @wheel="onPreviewWheel">
+              <canvas ref="canvas" :style="canvasStyle"></canvas>
+            </div>
           </BlockUI>
 
           <div :class="$style.previewFooter">
+            <PdfPreviewZoomControls v-model="previewZoom" :percent="previewZoomPercent" :class="$style.previewZoom" />
             <Pagination
               v-model:page="currentPage"
               show-edges
@@ -1144,23 +1206,28 @@ onUnmounted(() => service.destroy());
 }
 
 .preview-content {
-  display: flex;
+  position: relative;
 
   /* Allow the canvas wrapper to absorb remaining space while allowing shrinking. */
   flex: 1 1 0%;
-  align-items: center;
-  justify-content: center;
 
   width: 100%;
   min-height: 0;
+}
 
+.preview-viewport {
+  overflow: auto;
+  display: flex;
+
+  width: 100%;
+  height: 100%;
   padding: calc(var(--spacing) * 4);
 
   canvas {
-    max-width: 100%;
-    max-height: 100%;
+    flex-shrink: 0;
 
-    object-fit: contain;
+    /* Centered while smaller than the viewport; scrollable from the top-left corner when larger. */
+    margin: auto;
   }
 }
 
@@ -1173,10 +1240,17 @@ onUnmounted(() => service.destroy());
 
 .preview-footer {
   overflow: auto;
+  display: flex;
+  column-gap: calc(var(--spacing) * 4);
+  align-items: center;
 
   width: 100%;
   padding: calc(var(--spacing) * 2) calc(var(--spacing) * 4);
   border-top: 1px solid var(--border-color-default);
+}
+
+.preview-zoom {
+  flex-shrink: 0;
 }
 
 .preview-pagination {

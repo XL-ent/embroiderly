@@ -66,9 +66,10 @@ export class PdfExportService {
     return await this.#exporter.export();
   }
 
-  async preview(page: number) {
+  /** Renders a page on the canvas; returns its size in pixels. `pixelPerPt` is the resolution, 2 by default. */
+  async preview(page: number, pixelPerPt?: number) {
     if (!this.#exporter) throw new Error("PDF Export service has been destroyed");
-    return await this.#exporter.preview(page);
+    return await this.#exporter.preview(page, pixelPerPt);
   }
 
   destroy() {

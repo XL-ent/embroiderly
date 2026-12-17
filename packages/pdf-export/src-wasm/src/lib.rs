@@ -90,9 +90,11 @@ impl PdfExporter {
     Ok(serde_wasm_bindgen::to_value(&self.export_impl())?)
   }
 
+  /// Renders a page of the last compiled document.
+  /// `pixel_per_pt` is the resolution of the image (pixels per typographic point); 2 by default.
   #[wasm_bindgen]
-  pub fn preview(&self, page: usize) -> Option<RenderedPage> {
-    self.preview_impl(page)
+  pub fn preview(&self, page: usize, pixel_per_pt: Option<f32>) -> Option<RenderedPage> {
+    self.preview_impl(page, pixel_per_pt.unwrap_or(2.0))
   }
 }
 
@@ -253,10 +255,14 @@ impl PdfExporter {
     }
   }
 
-  fn preview_impl(&self, page: usize) -> Option<RenderedPage> {
+  fn preview_impl(&self, page: usize, pixel_per_pt: f32) -> Option<RenderedPage> {
     let page = self.doc.as_ref()?.pages().get(page)?;
 
-    let pixmap = typst_render::render(page, &typst_render::RenderOptions::default());
+    let options = typst_render::RenderOptions {
+      pixel_per_pt: typst::utils::Scalar::new(f64::from(pixel_per_pt.clamp(0.25, 16.0))),
+      ..Default::default()
+    };
+    let pixmap = typst_render::render(page, &options);
 
     Some(RenderedPage {
       width: pixmap.width(),
