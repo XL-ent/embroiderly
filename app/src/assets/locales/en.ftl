@@ -368,6 +368,18 @@ pattern-info-title = Title
 pattern-info-author = Author
 pattern-info-copyright = Copyright
 pattern-info-description = Description
+pattern-info-publishing = Publishing
+pattern-info-sku = SKU
+pattern-info-collection = Collection
+pattern-info-set = Set
+pattern-info-level = Difficulty
+pattern-info-level-none = Not set
+pattern-info-level-option = Level { $level }/{ $max }
+pattern-info-level-label = Difficulty name
+pattern-info-level-label-placeholder = e.g. Beginner
+pattern-info-materials = Materials
+pattern-info-notes = Stitching notes
+pattern-info-suggested = auto, check it
 
 ## Fabric properties.
 

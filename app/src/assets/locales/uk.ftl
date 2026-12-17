@@ -368,6 +368,18 @@ pattern-info-title = Назва
 pattern-info-author = Автор
 pattern-info-copyright = Авторські права
 pattern-info-description = Опис
+pattern-info-publishing = Видання
+pattern-info-sku = Артикул (SKU)
+pattern-info-collection = Колекція
+pattern-info-set = Сет
+pattern-info-level = Складність
+pattern-info-level-none = Не вказано
+pattern-info-level-option = Рівень { $level }/{ $max }
+pattern-info-level-label = Назва рівня
+pattern-info-level-label-placeholder = напр. Beginner
+pattern-info-materials = Матеріали
+pattern-info-notes = Нотатки до вишивання
+pattern-info-suggested = авто, перевір
 
 ## Fabric properties.
 

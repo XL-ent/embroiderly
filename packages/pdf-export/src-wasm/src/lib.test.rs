@@ -70,6 +70,39 @@ fn floss_usage(pattern: &EmbroiderlyProject) -> PdfAsset {
   }
 }
 
+/// The default template expects the pattern metadata to be provided as a file, see `pattern-meta.json` in the app.
+fn pattern_meta(content: &str) -> PdfAsset {
+  PdfAsset {
+    file_name: String::from("pattern-meta.json"),
+    content: content.as_bytes().to_vec(),
+  }
+}
+
+#[test]
+fn renders_pattern_meta() {
+  let pattern = load_pattern();
+  let meta = r#"{"sku":"SG04-CR_WC-D","collection":"Farm","set":"Piggies","level":2,"levelLabel":"Easy",
+    "materials":"Fabric: Aida 14, White\nThreads: DMC","notes":"Use 2 strands\nStart from the center"}"#;
+  let mut exporter = PdfExporter::init(
+    pattern.clone(),
+    vec![default_output_settings(), floss_usage(&pattern), pattern_meta(meta)],
+    vec![
+      load_fixel_normal_font(),
+      load_fixel_italic_font(),
+      load_ursasoftware_font(),
+    ]
+    .into_iter()
+    .chain(load_liberation_mono_fonts())
+    .collect::<Vec<_>>(),
+  );
+
+  let CompilationOutput { output, diagnostics } =
+    exporter.compile_document_impl(include_str!("./typst/pattern.typ").to_string());
+
+  assert!(diagnostics.is_empty(), "{diagnostics:?}");
+  assert!(output.is_some_and(|doc| doc.pages().len() == 13));
+}
+
 #[test]
 fn adds_files() {
   let mut exporter = PdfExporter::init(load_pattern(), vec![], vec![]);
@@ -135,7 +168,7 @@ fn exports_pattern() {
   let pattern = load_pattern();
   let mut exporter = PdfExporter::init(
     pattern.clone(),
-    vec![default_output_settings(), floss_usage(&pattern)],
+    vec![default_output_settings(), floss_usage(&pattern), pattern_meta("{}")],
     vec![
       load_fixel_normal_font(),
       load_fixel_italic_font(),
@@ -169,7 +202,7 @@ fn previews_pattern() {
   let pattern = load_pattern();
   let mut exporter = PdfExporter::init(
     pattern.clone(),
-    vec![default_output_settings(), floss_usage(&pattern)],
+    vec![default_output_settings(), floss_usage(&pattern), pattern_meta("{}")],
     vec![
       load_fixel_normal_font(),
       load_fixel_italic_font(),
