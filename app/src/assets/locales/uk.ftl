@@ -784,3 +784,66 @@ pdf-export-output-reset-template-confirmation =
 pdf-export-unsaved-changes =
   .title = Незбережені зміни
   .description = Шаблон PDF має незбережені зміни. Чи хочете ви зберегти його перед закриттям?
+
+pdf-export-preset = Пресет
+pdf-export-preset-custom = Власний шаблон схеми
+pdf-export-preset-builtin = Embroiderly (стандартний)
+pdf-export-preset-option = { $name } · v{ $version }{ $matches ->
+    [yes] {" "}· за розміром
+   *[no] {""}
+  }
+pdf-export-preset-more = Інші дії з пресетом
+pdf-export-preset-status-custom = Схема має власний шаблон, не з бібліотеки.
+pdf-export-preset-status-same = Як у пресеті.
+pdf-export-preset-status-changed = Змінено в цій схемі: { $settings ->
+    [0] {""}
+   *[other] налаштувань: { $settings }
+  }{ $template ->
+    [yes] { $settings ->
+        [0] шаблон
+       *[other] {", "}шаблон
+      }
+   *[no] {""}
+  }.
+pdf-export-preset-updated-since = Пресет оновлено з v{ $from } до v{ $to }.
+pdf-export-preset-update = Оновити пресет
+pdf-export-preset-builtin-readonly = Стандартний пресет не змінюється. Збережіть зміни як новий пресет.
+pdf-export-preset-reset = Скинути до пресета
+pdf-export-preset-name = Назва
+pdf-export-preset-save-as-new = Зберегти як новий
+pdf-export-preset-rule = Для схем від–до, стібків
+pdf-export-preset-rule-hint = Більша сторона схеми. 0 означає без обмеження.
+pdf-export-preset-import = Імпортувати пресет…
+pdf-export-preset-export = Експортувати пресет…
+pdf-export-preset-rename = Перейменувати (назва з поля)
+pdf-export-preset-duplicate = Дублювати
+pdf-export-preset-versions = Версії
+pdf-export-preset-version = v{ $version } · { $date }
+pdf-export-preset-delete = Видалити пресет
+pdf-export-preset-copy-name = { $name } (копія)
+pdf-export-preset-updated = Пресет оновлено до v{ $version }
+pdf-export-preset-imported = Пресет «{ $name }» v{ $version } у бібліотеці
+pdf-export-preset-failed =
+  .title = Помилка
+  .description = Не вдалося виконати дію з пресетом.
+pdf-export-preset-invalid-file =
+  .title = Це не пресет
+  .description = Файл не схожий на пресет експорту PDF (.sgtpl).
+pdf-export-preset-missing =
+  .title = Пресет не знайдено
+  .description = Пресета «{ $id }» немає в бібліотеці на цьому комп'ютері. Використано копію шаблону зі схеми. Імпортуйте пресет, щоб схема знову брала його.
+pdf-export-preset-select-confirmation =
+  .title = Застосувати пресет
+  .description = Шаблон і налаштування цієї схеми буде замінено пресетом. Продовжити?
+pdf-export-preset-reset-confirmation =
+  .title = Скинути до пресета
+  .description = Зміни налаштувань і шаблону, зроблені для цієї схеми, буде прибрано. Продовжити?
+pdf-export-preset-import-outdated =
+  .title = Пресет не новіший
+  .description = У бібліотеці вже є «{ $name }» такої ж або новішої версії (у файлі v{ $version }). Однаково зробити версію з файлу поточною?
+pdf-export-preset-delete-confirmation =
+  .title = Видалити пресет
+  .description = Пресет «{ $name }» і всі його версії буде видалено з бібліотеки. Ця схема залишить собі копію шаблону. Продовжити?
+pdf-export-preset-restore-confirmation =
+  .title = Відновити версію
+  .description = Версія v{ $version } стане поточною (як нова версія). Новіші версії лишаться в списку. Продовжити?

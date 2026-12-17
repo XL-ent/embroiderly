@@ -17,6 +17,7 @@ export const useFilePicker = createSharedComposable(() => ({
     font: "fonts",
     image: "images",
     pdf: "patterns", // PDFs should colocated with their source patterns.
+    pdfPreset: "pdf-presets",
     other: "other",
   },
 
@@ -58,6 +59,14 @@ export const useFilePicker = createSharedComposable(() => ({
       {
         description: "PDF",
         accept: { "application/pdf": [".pdf"] },
+      },
+    ] satisfies FilePickerAcceptType[],
+
+    /** Matches PDF export presets (`.sgtpl`). */
+    pdfPreset: [
+      {
+        description: "PDF Export Presets",
+        accept: { "application/zip": [".sgtpl"] },
       },
     ] satisfies FilePickerAcceptType[],
 

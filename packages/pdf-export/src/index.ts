@@ -5,9 +5,23 @@ import type { PdfExporterWrapper } from "./worker.ts";
 export class PdfExportService {
   #exporter: Comlink.Remote<PdfExporterWrapper> | null;
   #worker: Worker | null;
+  /**
+   * Resolves when the worker has instantiated the Wasm module.
+   * The listener is attached right away: the worker may get ready before `init` is called.
+   */
+  #ready: Promise<void>;
 
   constructor() {
     this.#worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+    const worker = this.#worker;
+    this.#ready = new Promise((resolve) => {
+      const onMessage = (e: MessageEvent) => {
+        if (e.data !== "READY") return;
+        worker.removeEventListener("message", onMessage);
+        resolve();
+      };
+      worker.addEventListener("message", onMessage);
+    });
   }
 
   async init(canvas: OffscreenCanvas, patternData: Uint8Array, files: Uint8Array, fonts: Uint8Array) {
@@ -16,9 +30,7 @@ export class PdfExportService {
     // Wait for the ready signal before wrapping/instantiating.
     // Otherwise, the code freezes, as it never connects to the exposed class,
     // becasue the Wasm module being instanitated asynchronously inside the worker.
-    await new Promise((resolve) => {
-      this.#worker!.addEventListener("message", (e) => e.data === "READY" && resolve(undefined), { once: true });
-    });
+    await this.#ready;
 
     const PdfExporter = Comlink.wrap<typeof PdfExporterWrapper>(this.#worker);
     this.#exporter = await new PdfExporter(Comlink.transfer(canvas, [canvas]), patternData, files, fonts);

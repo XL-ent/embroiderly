@@ -20,7 +20,11 @@ import type { PdfOutputSettings } from "../lib/settings/";
 import AsideBlock from "./utils/AsideBlock.vue";
 
 const settings = defineModel<PdfOutputSettings>({ required: true });
-const { templateUsesSettings } = defineProps<{ templateUsesSettings: boolean }>();
+const { templateUsesSettings, showResetTemplate = true } = defineProps<{
+  templateUsesSettings: boolean;
+  /** A pattern with a preset resets to the preset instead. */
+  showResetTemplate?: boolean;
+}>();
 const emit = defineEmits<{ resetTemplate: [] }>();
 
 const { fluent } = useI18n();
@@ -204,6 +208,7 @@ function update<K extends keyof PdfOutputSettings>(key: K, value: PdfOutputSetti
     </FormFieldSet>
 
     <Button
+      v-if="showResetTemplate"
       variant="outline"
       size="sm"
       :label="$t('pdf-export-output-reset-template')"

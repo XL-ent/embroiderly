@@ -18,7 +18,7 @@ import {
 
 import { refAutoReset, useDebounceFn, useThrottleFn } from "@vueuse/core";
 import { isEqual } from "es-toolkit";
-import { ref, computed, onMounted, onUnmounted, toRaw, watch, useTemplateRef } from "vue";
+import { ref, computed, onMounted, onUnmounted, shallowRef, toRaw, watch, useTemplateRef } from "vue";
 
 import { useEditor, useFilePicker, useI18n } from "~/composables/";
 import { DEFAULT_FLOSS_ESTIMATE_SETTINGS, PatternPdf, PdfAsset } from "~/lib/pattern/";
@@ -28,6 +28,26 @@ import { usePatternFileStore, usePatternStore } from "~/stores/";
 
 import { createPdfFlossUsageAsset } from "../lib/floss-usage/";
 import { DEFAULT_PATTERN_META, PATTERN_META_FILE_NAME, createPatternMetaAsset } from "../lib/meta/";
+import {
+  CUSTOM_PDF_PRESET_VALUE,
+  InvalidPdfPresetError,
+  PDF_PRESET_FILE_EXTENSION,
+  applyPdfOverrides,
+  createBuiltinPdfPreset,
+  createPdfPresetRefAsset,
+  diffPdfSettings,
+  isGeneratedPdfFile,
+  mergePdfAssets,
+  packPdfPreset,
+  pdfPresetMatches,
+  readPdfPresetRef,
+  replacePdfFile,
+  sortPdfPresets,
+  PDF_PRESET_REF_FILE_NAME,
+} from "../lib/presets/";
+import type { PdfPreset, PdfPresetRef, PdfPresetRule } from "../lib/presets/";
+import { OpfsPdfPresetStorage, PdfPresetLibrary } from "../lib/presets/library.ts";
+import type { PdfPresetVersionInfo } from "../lib/presets/library.ts";
 import {
   PDF_OUTPUT_SETTINGS_FILE_NAME,
   DEFAULT_PDF_OUTPUT_SETTINGS,
@@ -43,6 +63,7 @@ import {
 } from "../stores/useTypstEditorStateStore.ts";
 
 import PdfOutputSettingsBlock from "./PdfOutputSettings.vue";
+import PdfPresetPanel from "./PdfPresetPanel.vue";
 import TypstAssets from "./TypstAssets.vue";
 import type { TypstAssetType } from "./TypstAssets.vue";
 import TypstEditor from "./TypstEditor.vue";
@@ -69,7 +90,24 @@ const typstEditor = useTemplateRef("typst-editor");
 const canvas = useTemplateRef("canvas");
 
 const pdf = ref(new PatternPdf(structuredClone(toRaw(patternStore.pattern.pdf))));
-const isDirty = computed(() => !isEqual(patternStore.pattern.pdf, pdf.value));
+/**
+ * The state of the PDF as it was saved in the pattern, or as it was resolved from the preset when the dialog opened.
+ * Picking up a newer preset version on open is not a change the user has to save.
+ */
+const savedPdf = ref(clonePdf(pdf.value));
+const isDirty = computed(() => !isEqual(savedPdf.value, clonePdf(pdf.value)));
+
+/** A deep copy of the PDF; works with the reactive proxies of the assets too. */
+function clonePdf(value: PatternPdf) {
+  const assets = (list: PdfAsset[]) =>
+    list.map((asset) => new PdfAsset({ fileName: asset.fileName, content: toRaw(asset).content.slice() }));
+  return new PatternPdf({
+    template: value.template,
+    files: assets(value.files),
+    fonts: assets(value.fonts),
+    images: assets(value.images),
+  });
+}
 
 const totalPages = ref<number>();
 const currentPage = ref(1);
@@ -175,12 +213,367 @@ async function applyOutputSettings(settings: PdfOutputSettings) {
 
   await service.removeFile(PDF_OUTPUT_SETTINGS_FILE_NAME);
   await service.addFiles(PdfAsset.serialize([asset]));
+
+  if (activePreset.value && presetRef.value) {
+    presetRef.value = { ...presetRef.value, overrides: diffPdfSettings(activePreset.value.settings, settings) };
+    writePresetRef();
+  }
+
   await updatePreviewDebounced();
 }
 const updatePreviewDebounced = useDebounceFn(
   () => updatePreview({ template: pdf.value.template, page: currentPage.value }),
   500,
 );
+
+// Presets: templates with their assets and settings, kept in the app library and shared by patterns.
+const builtinPreset = createBuiltinPdfPreset(defaultTemplate);
+const library = new PdfPresetLibrary(new OpfsPdfPresetStorage(), builtinPreset);
+
+const presets = ref<PdfPreset[]>([builtinPreset]);
+/** The preset of the pattern; `undefined` when the pattern has its own template. */
+const activePreset = shallowRef<PdfPreset>();
+const presetRef = ref<PdfPresetRef>();
+/** The preset version the pattern was saved with, when the library has a newer one. */
+const outdatedPresetVersion = ref<number>();
+const presetVersions = ref<PdfPresetVersionInfo[]>([]);
+const presetBusy = ref(false);
+/** The preset assets currently loaded into the Typst world (the pattern's own assets with the same names win). */
+let loadedPresetAssets = { files: [] as string[], fonts: [] as string[] };
+
+const fabric = computed(() => patternStore.pattern.fabric);
+const sortedPresets = computed(() => sortPdfPresets(presets.value, fabric.value.width, fabric.value.height));
+const matchingPresetIds = computed(() =>
+  presets.value
+    .filter((preset) => preset.rule.minSize > 0 || preset.rule.maxSize > 0)
+    .filter((preset) => pdfPresetMatches(preset.rule, fabric.value.width, fabric.value.height))
+    .map((preset) => preset.id),
+);
+const overridesCount = computed(() => Object.keys(presetRef.value?.overrides ?? {}).length);
+
+watch(
+  () => pdf.value.template,
+  (template) => {
+    if (!activePreset.value || !presetRef.value) return;
+    const templateOverride = template !== activePreset.value.template;
+    if (templateOverride === presetRef.value.templateOverride) return;
+    presetRef.value = { ...presetRef.value, templateOverride };
+    writePresetRef();
+  },
+);
+
+/** Stores the preset reference in the pattern's PDF assets. */
+function writePresetRef() {
+  const asset = activePreset.value && presetRef.value ? createPdfPresetRefAsset(presetRef.value) : undefined;
+  pdf.value.files = replacePdfFile(pdf.value.files, PDF_PRESET_REF_FILE_NAME, asset);
+}
+
+/** Sets the output settings without touching the preset reference. */
+async function setOutputSettings(settings: PdfOutputSettings) {
+  const asset = createPdfOutputSettingsAsset(settings);
+  pdf.value.files = replacePdfFile(pdf.value.files, PDF_OUTPUT_SETTINGS_FILE_NAME, asset);
+  await service.removeFile(PDF_OUTPUT_SETTINGS_FILE_NAME);
+  await service.addFiles(PdfAsset.serialize([asset]));
+}
+
+/** Swaps the preset assets in the Typst world. */
+async function loadPresetAssets(preset?: PdfPreset) {
+  const ownFiles = new Set([...pdf.value.files, ...pdf.value.images].map((asset) => asset.fileName));
+  const ownFonts = new Set(pdf.value.fonts.map((asset) => asset.fileName));
+
+  for (const name of loadedPresetAssets.files) if (!ownFiles.has(name)) await service.removeFile(name);
+  for (const name of loadedPresetAssets.fonts) if (!ownFonts.has(name)) await service.removeFont(name);
+
+  const files = preset ? [...preset.files, ...preset.images].filter((asset) => !ownFiles.has(asset.fileName)) : [];
+  const fonts = preset ? preset.fonts.filter((asset) => !ownFonts.has(asset.fileName)) : [];
+  if (files.length) await service.addFiles(PdfAsset.serialize(files));
+  if (fonts.length) await service.addFonts(PdfAsset.serialize(fonts));
+  loadedPresetAssets = { files: files.map((a) => a.fileName), fonts: fonts.map((a) => a.fileName) };
+}
+
+async function refreshPresets() {
+  try {
+    presets.value = await library.list();
+  } catch (err) {
+    LoggerService.error(`Failed to load the PDF presets: ${err}`);
+    presets.value = [builtinPreset];
+  }
+  const id = activePreset.value?.id;
+  presetVersions.value = id ? await library.versions(id).catch(() => []) : [];
+}
+
+/**
+ * Resolves the preset of the pattern when the dialog opens.
+ * A pattern without a preset reference whose template is the default one uses the built-in preset.
+ */
+async function resolvePatternPreset() {
+  await refreshPresets();
+
+  const stored = readPdfPresetRef(pdf.value.files);
+  let preset: PdfPreset | undefined;
+  if (stored) {
+    preset = presets.value.find((p) => p.id === stored.id);
+    if (!preset) {
+      toast.add({ color: "warning", duration: 5000, ...fluent.$ta("pdf-export-preset-missing", { id: stored.id }) });
+      return;
+    }
+  } else if (!pdf.value.template.trim() || pdf.value.template === defaultTemplate) {
+    preset = builtinPreset;
+  } else {
+    return;
+  }
+
+  const current = readPdfOutputSettings(pdf.value.files);
+  const overrides = stored ? stored.overrides : diffPdfSettings(preset.settings, current);
+  activePreset.value = preset;
+  presetRef.value = {
+    id: preset.id,
+    version: preset.version,
+    overrides,
+    templateOverride: stored?.templateOverride ?? false,
+  };
+  outdatedPresetVersion.value = stored && stored.version < preset.version ? stored.version : undefined;
+
+  pdf.value.files = replacePdfFile(
+    pdf.value.files,
+    PDF_OUTPUT_SETTINGS_FILE_NAME,
+    createPdfOutputSettingsAsset(applyPdfOverrides(preset.settings, overrides)),
+  );
+  if (!presetRef.value.templateOverride) pdf.value.template = preset.template;
+  writePresetRef();
+  presetVersions.value = await library.versions(preset.id).catch(() => []);
+}
+
+/** Applies a preset to the pattern, dropping the pattern's own changes of the settings and the template. */
+async function applyPreset(preset: PdfPreset) {
+  activePreset.value = preset;
+  presetRef.value = { id: preset.id, version: preset.version, overrides: {}, templateOverride: false };
+  outdatedPresetVersion.value = undefined;
+  writePresetRef();
+  pdf.value.template = preset.template;
+  await setOutputSettings({ ...preset.settings });
+  await loadPresetAssets(preset);
+  presetVersions.value = await library.versions(preset.id).catch(() => []);
+  await updatePreview({ template: pdf.value.template, page: currentPage.value });
+}
+
+/** Detaches the pattern from its preset: the pattern gets its own copy of the template and the assets. */
+function detachPreset() {
+  const preset = activePreset.value;
+  if (!preset) return;
+  pdf.value.files = mergePdfAssets(preset.files, pdf.value.files);
+  pdf.value.fonts = mergePdfAssets(preset.fonts, pdf.value.fonts);
+  pdf.value.images = mergePdfAssets(preset.images, pdf.value.images);
+  activePreset.value = undefined;
+  presetRef.value = undefined;
+  outdatedPresetVersion.value = undefined;
+  loadedPresetAssets = { files: [], fonts: [] };
+  writePresetRef();
+}
+
+async function selectPreset(id: string) {
+  if (id === (activePreset.value?.id ?? CUSTOM_PDF_PRESET_VALUE)) return;
+  if (id === CUSTOM_PDF_PRESET_VALUE) return detachPreset();
+
+  const preset = presets.value.find((p) => p.id === id);
+  if (!preset) return;
+
+  const hasOwnChanges = !activePreset.value || overridesCount.value > 0 || (presetRef.value?.templateOverride ?? false);
+  if (hasOwnChanges) {
+    const accepted = await confirm.open(fluent.$ta("pdf-export-preset-select-confirmation")).result;
+    if (!accepted) return;
+  }
+  await applyPreset(preset);
+}
+
+/** The preset made of the current state: the template, the settings and the assets added in this dialog. */
+function composePreset(base: PdfPreset, rule: PdfPresetRule): PdfPreset {
+  const ownFiles = pdf.value.files.filter((asset) => !isGeneratedPdfFile(asset.fileName));
+  return {
+    ...base,
+    rule,
+    template: pdf.value.template,
+    settings: readPdfOutputSettings(pdf.value.files),
+    files: mergePdfAssets(base.files, ownFiles),
+    fonts: mergePdfAssets(base.fonts, pdf.value.fonts),
+    images: mergePdfAssets(base.images, pdf.value.images),
+  };
+}
+
+/** After the preset took the pattern's own assets, the pattern doesn't keep copies of them. */
+function moveOwnAssetsToPreset() {
+  pdf.value.files = pdf.value.files.filter((asset) => isGeneratedPdfFile(asset.fileName));
+  pdf.value.fonts = [];
+  pdf.value.images = [];
+}
+
+async function withPresetBusy(action: () => Promise<void>, failureMessage: string) {
+  presetBusy.value = true;
+  try {
+    await action();
+  } catch (err) {
+    LoggerService.error(`${failureMessage}: ${err}`);
+    toast.add({ color: "error", duration: 3000, ...fluent.$ta("pdf-export-preset-failed") });
+  } finally {
+    presetBusy.value = false;
+  }
+}
+
+async function updatePreset(rule: PdfPresetRule) {
+  const preset = activePreset.value;
+  if (!preset) return;
+  await withPresetBusy(async () => {
+    const saved = await library.save(composePreset(preset, rule));
+    moveOwnAssetsToPreset();
+    await refreshPresets();
+    await applyPreset(saved);
+    toast.add({
+      color: "success",
+      duration: 2000,
+      title: fluent.$t("pdf-export-preset-updated", { version: saved.version }),
+    });
+  }, "Failed to update the PDF preset");
+}
+
+async function saveAsNewPreset(name: string, rule: PdfPresetRule) {
+  const base = activePreset.value ?? { ...builtinPreset, files: [], fonts: [], images: [] };
+  await withPresetBusy(async () => {
+    const saved = await library.saveAsNew(composePreset(base, rule), name);
+    moveOwnAssetsToPreset();
+    await refreshPresets();
+    await applyPreset(saved);
+  }, "Failed to save the PDF preset");
+}
+
+async function resetToPreset() {
+  const preset = activePreset.value;
+  if (!preset) return;
+  const accepted = await confirm.open(fluent.$ta("pdf-export-preset-reset-confirmation")).result;
+  if (!accepted) return;
+  await applyPreset(preset);
+}
+
+async function importPreset() {
+  const handle = await filePicker.open({ types: filePicker.filters.pdfPreset, id: filePicker.ids.pdfPreset });
+  if (!handle) return;
+  await withPresetBusy(async () => {
+    const data = new Uint8Array(await (await handle.getFile()).arrayBuffer());
+    let result;
+    try {
+      result = await library.import(data);
+    } catch (err) {
+      if (err instanceof InvalidPdfPresetError) {
+        toast.add({ color: "error", duration: 3000, ...fluent.$ta("pdf-export-preset-invalid-file") });
+        return;
+      }
+      throw err;
+    }
+    if (result.status === "outdated") {
+      const accepted = await confirm.open(
+        fluent.$ta("pdf-export-preset-import-outdated", { name: result.preset.name, version: result.preset.version }),
+      ).result;
+      if (!accepted) return;
+      result = await library.import(data, { force: true });
+    }
+    await refreshPresets();
+    // The pattern of this preset picks up the new version right away.
+    if (activePreset.value?.id === result.preset.id) await reloadActivePreset();
+    toast.add({
+      color: "success",
+      duration: 2000,
+      title: fluent.$t("pdf-export-preset-imported", { name: result.preset.name, version: result.preset.version }),
+    });
+  }, "Failed to import the PDF preset");
+}
+
+/** Re-applies the latest version of the active preset, keeping the pattern's own changes. */
+async function reloadActivePreset() {
+  const id = activePreset.value?.id;
+  const current = presetRef.value;
+  const preset = presets.value.find((p) => p.id === id);
+  if (!preset || !current) return;
+  activePreset.value = preset;
+  presetRef.value = { ...current, version: preset.version };
+  writePresetRef();
+  if (!current.templateOverride) pdf.value.template = preset.template;
+  await setOutputSettings(applyPdfOverrides(preset.settings, current.overrides));
+  await loadPresetAssets(preset);
+  presetVersions.value = await library.versions(preset.id).catch(() => []);
+  await updatePreview({ template: pdf.value.template, page: currentPage.value });
+}
+
+async function exportPreset() {
+  const preset = activePreset.value;
+  if (!preset) return;
+  const handle = await filePicker.save({
+    suggestedName: `${preset.name}-v${preset.version}.${PDF_PRESET_FILE_EXTENSION}`,
+    types: filePicker.filters.pdfPreset,
+    id: filePicker.ids.pdfPreset,
+  });
+  if (!handle) return;
+  await withPresetBusy(async () => {
+    const writable = await handle.createWritable();
+    // @ts-expect-error `Uint8Array` works just fine here.
+    await writable.write(packPdfPreset(preset));
+    await writable.close();
+  }, "Failed to export the PDF preset");
+}
+
+async function renamePreset(name: string) {
+  const preset = activePreset.value;
+  if (!preset) return;
+  await withPresetBusy(async () => {
+    await library.rename(preset.id, name);
+    await refreshPresets();
+    await reloadActivePreset();
+  }, "Failed to rename the PDF preset");
+}
+
+async function duplicatePreset(name: string) {
+  const preset = activePreset.value;
+  if (!preset) return;
+  await withPresetBusy(async () => {
+    const saved = await library.saveAsNew(preset, name);
+    await refreshPresets();
+    const current = presetRef.value;
+    // The copy keeps the pattern's own changes on top of it.
+    activePreset.value = saved;
+    presetRef.value = {
+      id: saved.id,
+      version: saved.version,
+      overrides: current?.overrides ?? {},
+      templateOverride: current?.templateOverride ?? false,
+    };
+    writePresetRef();
+    presetVersions.value = await library.versions(saved.id).catch(() => []);
+  }, "Failed to duplicate the PDF preset");
+}
+
+async function deletePreset() {
+  const preset = activePreset.value;
+  if (!preset) return;
+  const accepted = await confirm.open(fluent.$ta("pdf-export-preset-delete-confirmation", { name: preset.name }))
+    .result;
+  if (!accepted) return;
+  await withPresetBusy(async () => {
+    // The pattern keeps working: it gets its own copy of the template and the assets.
+    detachPreset();
+    await library.delete(preset.id);
+    await refreshPresets();
+  }, "Failed to delete the PDF preset");
+}
+
+async function restorePresetVersion(version: number) {
+  const preset = activePreset.value;
+  if (!preset) return;
+  const accepted = await confirm.open(fluent.$ta("pdf-export-preset-restore-confirmation", { version })).result;
+  if (!accepted) return;
+  await withPresetBusy(async () => {
+    await library.restore(preset.id, version);
+    await refreshPresets();
+    await reloadActivePreset();
+  }, "Failed to restore the PDF preset version");
+}
 
 async function resetTemplate() {
   const accepted = await confirm.open(fluent.$ta("pdf-export-output-reset-template-confirmation")).result;
@@ -195,6 +588,7 @@ async function saveTemplate() {
     saveInProgress.value = true;
 
     await patternStore.updatePatternPdf(pdf.value);
+    savedPdf.value = clonePdf(pdf.value);
 
     templateSaved.value = true;
   } catch (err) {
@@ -307,6 +701,15 @@ async function removeAsset(type: TypstAssetType, index: number, fileName: string
 }
 
 onMounted(async () => {
+  await resolvePatternPreset();
+  savedPdf.value = clonePdf(pdf.value);
+  const presetFiles = activePreset.value ? [...activePreset.value.files, ...activePreset.value.images] : [];
+  const presetFonts = activePreset.value?.fonts ?? [];
+  loadedPresetAssets = {
+    files: presetFiles.map((asset) => asset.fileName),
+    fonts: presetFonts.map((asset) => asset.fileName),
+  };
+
   const pattern = await patternEditor.loadPattern(patternStore.pattern.id);
   const baseFonts = await loadFonts([
     "/fonts/FixelVariable.ttf",
@@ -325,6 +728,8 @@ onMounted(async () => {
       await patternFileStore
         .exportPattern(patternStore.pattern.id, "oxs")
         .then((content) => new PdfAsset({ fileName: "pattern.oxs", content })),
+      // The pattern's own assets go after the preset ones, so that they win.
+      ...presetFiles,
       ...pdf.value.files,
       ...pdf.value.images,
       // The thread use is always calculated from the current pattern and the floss usage window settings.
@@ -341,7 +746,7 @@ onMounted(async () => {
         ? []
         : [createPatternMetaAsset({ ...DEFAULT_PATTERN_META })]),
     ]),
-    PdfAsset.serialize([...baseFonts, ...pdf.value.fonts]),
+    PdfAsset.serialize([...baseFonts, ...presetFonts, ...pdf.value.fonts]),
   );
 
   await updatePreview({ template: pdf.value.template, page: currentPage.value });
@@ -413,13 +818,34 @@ onUnmounted(() => service.destroy());
         @remove-asset="removeAsset"
       />
 
-      <PdfOutputSettingsBlock
-        v-if="typstEditorStateStore.activeAsideBlock === TypstEditorAsideBlock.Output"
-        v-model="outputSettings"
-        :template-uses-settings="templateUsesSettings"
-        :class="$style.asideBlock"
-        @reset-template="resetTemplate"
-      />
+      <div v-if="typstEditorStateStore.activeAsideBlock === TypstEditorAsideBlock.Output" :class="$style.asideBlock">
+        <PdfPresetPanel
+          :presets="sortedPresets"
+          :matching-ids="matchingPresetIds"
+          :active="activePreset"
+          :overrides="overridesCount"
+          :template-override="presetRef?.templateOverride ?? false"
+          :outdated-version="outdatedPresetVersion"
+          :versions="presetVersions"
+          :busy="presetBusy"
+          @select="selectPreset"
+          @update="updatePreset"
+          @save-as-new="saveAsNewPreset"
+          @reset="resetToPreset"
+          @import="importPreset"
+          @export="exportPreset"
+          @rename="renamePreset"
+          @duplicate="duplicatePreset"
+          @delete="deletePreset"
+          @restore="restorePresetVersion"
+        />
+        <PdfOutputSettingsBlock
+          v-model="outputSettings"
+          :template-uses-settings="templateUsesSettings"
+          :show-reset-template="!activePreset"
+          @reset-template="resetTemplate"
+        />
+      </div>
 
       <TypstSettings
         v-if="typstEditorStateStore.activeAsideBlock === TypstEditorAsideBlock.Settings"

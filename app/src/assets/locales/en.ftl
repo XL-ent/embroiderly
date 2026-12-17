@@ -779,3 +779,67 @@ pdf-export-output-reset-template-confirmation =
 pdf-export-unsaved-changes =
   .title = Unsaved Changes
   .description = The PDF template has unsaved changes. Do you want to save it before closing?
+
+pdf-export-preset = Preset
+pdf-export-preset-custom = The pattern's own template
+pdf-export-preset-builtin = Embroiderly (default)
+pdf-export-preset-option = { $name } · v{ $version }{ $matches ->
+    [yes] {" "}· fits the size
+   *[no] {""}
+  }
+pdf-export-preset-more = More preset actions
+pdf-export-preset-status-custom = The pattern has its own template, not from the library.
+pdf-export-preset-status-same = Same as the preset.
+pdf-export-preset-status-changed = Changed in this pattern: { $settings ->
+    [0] {""}
+    [one] { $settings } setting
+   *[other] { $settings } settings
+  }{ $template ->
+    [yes] { $settings ->
+        [0] the template
+       *[other] {", "}the template
+      }
+   *[no] {""}
+  }.
+pdf-export-preset-updated-since = The preset was updated from v{ $from } to v{ $to }.
+pdf-export-preset-update = Update preset
+pdf-export-preset-builtin-readonly = The default preset can't be changed. Save the changes as a new preset.
+pdf-export-preset-reset = Reset to preset
+pdf-export-preset-name = Name
+pdf-export-preset-save-as-new = Save as new
+pdf-export-preset-rule = For patterns from–to, stitches
+pdf-export-preset-rule-hint = The larger side of the pattern. 0 means no limit.
+pdf-export-preset-import = Import preset…
+pdf-export-preset-export = Export preset…
+pdf-export-preset-rename = Rename (name from the field)
+pdf-export-preset-duplicate = Duplicate
+pdf-export-preset-versions = Versions
+pdf-export-preset-version = v{ $version } · { $date }
+pdf-export-preset-delete = Delete preset
+pdf-export-preset-copy-name = { $name } (copy)
+pdf-export-preset-updated = The preset was updated to v{ $version }
+pdf-export-preset-imported = The preset "{ $name }" v{ $version } is in the library
+pdf-export-preset-failed =
+  .title = Error
+  .description = The preset action failed.
+pdf-export-preset-invalid-file =
+  .title = Not a preset
+  .description = The file doesn't look like a PDF export preset (.sgtpl).
+pdf-export-preset-missing =
+  .title = Preset not found
+  .description = The preset "{ $id }" is not in the library on this computer. The template copy from the pattern is used. Import the preset so that the pattern uses it again.
+pdf-export-preset-select-confirmation =
+  .title = Apply preset
+  .description = The template and the settings of this pattern will be replaced with the preset. Continue?
+pdf-export-preset-reset-confirmation =
+  .title = Reset to preset
+  .description = The changes of the settings and the template made for this pattern will be removed. Continue?
+pdf-export-preset-import-outdated =
+  .title = The preset is not newer
+  .description = The library already has "{ $name }" of the same or a newer version (the file has v{ $version }). Make the version from the file the current one anyway?
+pdf-export-preset-delete-confirmation =
+  .title = Delete preset
+  .description = The preset "{ $name }" and all its versions will be deleted from the library. This pattern keeps a copy of the template. Continue?
+pdf-export-preset-restore-confirmation =
+  .title = Restore version
+  .description = Version v{ $version } becomes the current one (as a new version). Newer versions stay in the list. Continue?

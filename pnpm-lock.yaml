@@ -198,6 +198,9 @@ catalogs:
     eventemitter3:
       specifier: 5.0.4
       version: 5.0.4
+    fflate:
+      specifier: 0.8.3
+      version: 0.8.3
     fluent-vue:
       specifier: 3.8.3
       version: 3.8.3
@@ -455,6 +458,9 @@ importers:
       eventemitter3:
         specifier: 'catalog:'
         version: 5.0.4
+      fflate:
+        specifier: 'catalog:'
+        version: 0.8.3
       fluent-vue:
         specifier: 'catalog:'
         version: 3.8.3(@fluent/bundle@0.19.1)(vue@3.5.46(typescript@6.0.3))
