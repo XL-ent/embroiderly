@@ -48,6 +48,7 @@
     "driver.js": "catalog:",
     "es-toolkit": "catalog:",
     "eventemitter3": "catalog:",
+    "fflate": "catalog:",
     "fluent-vue": "catalog:",
     "fuse.js": "catalog:",
     "pinia": "catalog:",

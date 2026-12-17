@@ -101,14 +101,19 @@ export function readPdfOutputSettings(files: PdfAsset[]): PdfOutputSettings {
   if (!file) return { ...DEFAULT_PDF_OUTPUT_SETTINGS };
 
   try {
-    const parsed = JSON.parse(decoder.decode(file.content)) as Partial<PdfOutputSettings>;
-    const merged: Record<string, unknown> = { ...DEFAULT_PDF_OUTPUT_SETTINGS, ...parsed };
-    // Keep only the known keys, so that settings of older versions (e.g., `fitToPage`) don't linger.
-    const keys = Object.keys(DEFAULT_PDF_OUTPUT_SETTINGS);
-    return Object.fromEntries(keys.map((key) => [key, merged[key]])) as unknown as PdfOutputSettings;
+    return normalizePdfOutputSettings(JSON.parse(decoder.decode(file.content)) as Partial<PdfOutputSettings>);
   } catch {
     return { ...DEFAULT_PDF_OUTPUT_SETTINGS };
   }
+}
+
+/** Fills missing keys with defaults and drops unknown ones. */
+export function normalizePdfOutputSettings(settings: Partial<PdfOutputSettings>): PdfOutputSettings {
+  if (typeof settings !== "object" || settings === null) return { ...DEFAULT_PDF_OUTPUT_SETTINGS };
+  const merged: Record<string, unknown> = { ...DEFAULT_PDF_OUTPUT_SETTINGS, ...settings };
+  // Keep only the known keys, so that settings of older versions (e.g., `fitToPage`) don't linger.
+  const keys = Object.keys(DEFAULT_PDF_OUTPUT_SETTINGS);
+  return Object.fromEntries(keys.map((key) => [key, merged[key]])) as unknown as PdfOutputSettings;
 }
 
 /** Creates the PDF asset that carries the output settings into the Typst world. */
