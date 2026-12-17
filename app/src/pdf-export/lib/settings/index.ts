@@ -81,8 +81,17 @@ export interface PdfOutputSettings {
   profiles: PdfPaperProfiles;
 }
 
-/** The settings that are kept per paper size: the page layout and the chart scale. */
-export const PDF_PAPER_PROFILE_KEYS = ["margin", "placement", "overlap", "scaleMode", "scale", "cellSize"] as const;
+/** The settings that are kept per paper size: the page layout, the chart scale and which charts to include. */
+export const PDF_PAPER_PROFILE_KEYS = [
+  "margin",
+  "placement",
+  "overlap",
+  "scaleMode",
+  "scale",
+  "cellSize",
+  "colorChart",
+  "monoChart",
+] as const;
 export type PdfPaperProfileKey = (typeof PDF_PAPER_PROFILE_KEYS)[number];
 export type PdfPaperProfile = Pick<PdfOutputSettings, PdfPaperProfileKey>;
 export type PdfPaperProfiles = Record<PdfPaper, PdfPaperProfile>;

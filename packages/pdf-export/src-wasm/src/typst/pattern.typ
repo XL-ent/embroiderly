@@ -313,6 +313,13 @@
   }
 }
 
+// The cover: a ready image for the whole first page, picked in the "Pattern Information" dialog.
+// The one-page file (for Pattern Keeper) goes without it.
+#let cover = meta-text("cover")
+#if cover != "" and paper != "fit" {
+  page(margin: 0pt, image(cover, width: 100%, height: 100%, fit: "cover"))
+}
+
 // Color pattern frames.
 #if show-color-chart { render-chart(true) }
 

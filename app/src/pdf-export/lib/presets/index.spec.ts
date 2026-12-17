@@ -80,7 +80,7 @@ describe("Pattern overrides", () => {
     const settings = normalizePdfOutputSettings({ ...base, scale: 80, colorChart: false });
     const overrides = diffPdfSettings(base, settings);
 
-    expect(overrides).toEqual({ colorChart: false, profiles: { a4: { scale: 80 } } });
+    expect(overrides).toEqual({ profiles: { a4: { scale: 80, colorChart: false } } });
     expect(countPdfOverrides(overrides)).toBe(2);
     expect(applyPdfOverrides(base, overrides)).toEqual(settings);
   });

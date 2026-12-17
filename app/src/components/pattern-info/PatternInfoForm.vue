@@ -1,49 +1,30 @@
 <script setup lang="ts">
-import { Button, FormField, FormFieldSet, Input, Select, Textarea } from "@embroiderly/ui";
+import { FormField, FormFieldSet, Input, Select, Textarea } from "@embroiderly/ui";
 
-import { computed, onUnmounted, ref, watch } from "vue";
+import { computed } from "vue";
 
-import { useFilePicker, useI18n } from "~/composables/";
+import { useI18n } from "~/composables/";
 import { PatternInfo } from "~/lib/pattern/";
 import { PATTERN_MAX_LEVEL } from "~/pdf-export/lib/meta/";
-import type { PatternMeta } from "~/pdf-export/lib/meta/";
+import type { PatternImageKind, PatternMeta } from "~/pdf-export/lib/meta/";
+
+import PatternImageField from "./PatternImageField.vue";
+import type { PatternImageSource } from "./PatternImageField.vue";
 
 const patternInfo = defineModel<PatternInfo>({ required: true });
-/** Publishing metadata (SKU, collection, difficulty, materials, notes). Not shown when not provided. */
+/** Publishing metadata (SKU, collection, difficulty, materials, contacts). Not shown when not provided. */
 const patternMeta = defineModel<PatternMeta>("meta");
-/** The QR code image: its source file name and content, or `null` when there is none. */
-const qr = defineModel<{ name: string; content: Uint8Array } | null>("qr", { default: null });
+/** The images of the pattern (QR code, cover, set picture, collection banner), `null` where there is none. */
+const images = defineModel<Record<PatternImageKind, PatternImageSource | null>>("images", {
+  default: () => ({ qr: null, cover: null, setImage: null, banner: null }),
+});
 /** Which fields were filled in automatically, to tell the user to check them. */
 defineProps<{ suggested?: (keyof PatternMeta)[] }>();
 
 const { fluent } = useI18n();
-const filePicker = useFilePicker();
 
-const qrUrl = ref<string>();
-watch(
-  qr,
-  (value) => {
-    if (qrUrl.value) URL.revokeObjectURL(qrUrl.value);
-    const type = value?.name.toLowerCase().endsWith(".svg") ? "image/svg+xml" : undefined;
-    // @ts-expect-error `Uint8Array` works just fine here.
-    qrUrl.value = value ? URL.createObjectURL(new Blob([value.content], { type })) : undefined;
-  },
-  { immediate: true },
-);
-onUnmounted(() => qrUrl.value && URL.revokeObjectURL(qrUrl.value));
-
-function clearQr() {
-  qr.value = null;
-}
-
-async function pickQr() {
-  const handle = await filePicker.open({
-    types: [{ description: "Images", accept: { "image/*": [".png", ".jpg", ".jpeg", ".svg"] } }],
-    id: filePicker.ids.image,
-  });
-  if (!handle) return;
-  const file = await handle.getFile();
-  qr.value = { name: file.name, content: new Uint8Array(await file.arrayBuffer()) };
+function setImage(kind: PatternImageKind, value: PatternImageSource | null) {
+  images.value = { ...images.value, [kind]: value };
 }
 
 const levelOptions = computed(() => [
@@ -134,27 +115,34 @@ function update<K extends keyof PatternMeta>(key: K, value: PatternMeta[K]) {
             @update:model-value="update('contacts', String($event ?? ''))"
           />
         </FormField>
-        <FormField :label="$t('pattern-info-qr')" :description="$t('pattern-info-qr-hint')">
-          <div :class="$style.qr">
-            <img v-if="qrUrl" :src="qrUrl" alt="" :class="$style.qrImage" data-testid="pattern-qr-image" />
-            <Button
-              size="sm"
-              variant="outline"
-              :label="qr ? $t('pattern-info-qr-replace') : $t('pattern-info-qr-choose')"
-              data-testid="pattern-qr-choose"
-              @click="pickQr"
-            />
-            <Button
-              v-if="qr"
-              size="sm"
-              variant="outline"
-              color="neutral"
-              :label="$t('pattern-info-qr-remove')"
-              data-testid="pattern-qr-remove"
-              @click="clearQr"
-            />
-          </div>
-        </FormField>
+        <PatternImageField
+          :model-value="images.qr"
+          :label="$t('pattern-info-qr')"
+          :description="$t('pattern-info-qr-hint')"
+          testid="pattern-qr"
+          @update:model-value="setImage('qr', $event)"
+        />
+        <PatternImageField
+          :model-value="images.cover"
+          :label="$t('pattern-info-cover')"
+          :description="$t('pattern-info-cover-hint')"
+          testid="pattern-cover"
+          @update:model-value="setImage('cover', $event)"
+        />
+        <PatternImageField
+          :model-value="images.setImage"
+          :label="$t('pattern-info-set-image')"
+          :description="$t('pattern-info-set-image-hint')"
+          testid="pattern-set-image"
+          @update:model-value="setImage('setImage', $event)"
+        />
+        <PatternImageField
+          :model-value="images.banner"
+          :label="$t('pattern-info-banner')"
+          :description="$t('pattern-info-banner-hint')"
+          testid="pattern-banner"
+          @update:model-value="setImage('banner', $event)"
+        />
       </div>
     </FormFieldSet>
   </div>
@@ -165,20 +153,6 @@ function update<K extends keyof PatternMeta>(key: K, value: PatternMeta[K]) {
   display: flex;
   flex-direction: column;
   row-gap: calc(var(--spacing) * 2);
-}
-
-.qr {
-  display: flex;
-  gap: calc(var(--spacing) * 2);
-  align-items: center;
-}
-
-.qr-image {
-  width: 4rem;
-  height: 4rem;
-
-  object-fit: contain;
-  background-color: var(--color-white);
 }
 
 .row {

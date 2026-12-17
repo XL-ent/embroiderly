@@ -24,7 +24,7 @@ import { computed, ref, shallowRef } from "vue";
 import { useEditor, useEditorModals, useFilePicker, useI18n } from "~/composables/";
 import { useTour } from "~/composables/core/";
 import { Fabric, deserializeFabricColors } from "~/lib/pattern/";
-import { readPatternMeta, suggestPatternMeta } from "~/pdf-export/lib/meta/";
+import { PATTERN_IMAGE_KINDS, readPatternMeta, suggestPatternMeta } from "~/pdf-export/lib/meta/";
 import { useSettingsStore } from "~/settings/";
 import { WorkspaceLayout, useEditorStateStore, usePatternFileStore, usePatternStore } from "~/stores/";
 import { getSystemInfo } from "~/utils/system.ts";
@@ -218,15 +218,20 @@ const appMenu = computed(() => {
           const { info, pdf, id } = patternStore.pattern;
           const tabTitle = patternFileStore.openedPatterns.find((p) => p.id === id)?.title;
           const { meta, suggested } = suggestPatternMeta(readPatternMeta(pdf.files), tabTitle, info.title);
-          const qrAsset = meta.qr ? pdf.files.find((file) => file.fileName === meta.qr) : undefined;
+          const patternImages = Object.fromEntries(
+            PATTERN_IMAGE_KINDS.map((kind) => {
+              const asset = meta[kind] ? pdf.files.find((file) => file.fileName === meta[kind]) : undefined;
+              return [kind, asset ? { name: asset.fileName, content: asset.content } : null];
+            }),
+          );
           modals.patternInfoModal.open({
             patternInfo: info,
             patternMeta: meta,
-            patternQr: qrAsset ? { name: qrAsset.fileName, content: qrAsset.content } : null,
+            patternImages,
             suggested,
-            async onSave(patternInfo, patternMeta, qr) {
+            async onSave(patternInfo, patternMeta, images) {
               if (!isEqual(patternInfo, patternStore.pattern.info)) await patternStore.updatePatternInfo(patternInfo);
-              if (patternMeta) await patternStore.updatePatternMeta(patternMeta, qr);
+              if (patternMeta) await patternStore.updatePatternMeta(patternMeta, images);
             },
           });
         },

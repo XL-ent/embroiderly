@@ -4,7 +4,8 @@ import type { PdfPaper } from "../settings/";
 export const PDF_PAPER_FILE_SUFFIXES: Readonly<Record<PdfPaper, string>> = Object.freeze({
   a4: "A4",
   "us-letter": "US_Letter",
-  fit: "Full_Size",
+  // The one-page file is the one for Pattern Keeper.
+  fit: "Full_Chart_for_Pattern_Keeper",
 });
 
 /** Characters Windows doesn't allow in file names, and control characters. */
