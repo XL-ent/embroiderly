@@ -100,6 +100,9 @@ describe("Pattern overrides", () => {
 
     const overrides = diffPdfSettings(base, settings);
     expect(overrides).toEqual({ profiles: { a4: { margin: 12 }, "us-letter": { margin: 8, scale: 90 } } });
+    expect(countPdfOverrides(overrides)).toBe(3);
+    // Only switching the paper is not a change of the preset.
+    expect(countPdfOverrides(diffPdfSettings(base, switchPdfPaper(base, "us-letter")))).toBe(0);
 
     // A preset update of the Letter scale doesn't override the pattern's own Letter scale, but A4 picks it up.
     const updated = applyPdfOverrides(base, { profiles: { a4: { cellSize: 3 }, "us-letter": { scale: 70 } } });
