@@ -8,10 +8,12 @@ import { MemoryPdfPresetStorage, PDF_PRESET_KEPT_VERSIONS, PdfPresetLibrary } fr
 
 import {
   BUILTIN_PDF_PRESET_ID,
+  CUSTOM_PDF_PRESET_VALUE,
   InvalidPdfPresetError,
   applyPdfOverrides,
   countPdfOverrides,
   createBuiltinPdfPreset,
+  createPdfPresetId,
   createPdfPresetRefAsset,
   diffPdfSettings,
   mergePdfAssets,
@@ -217,5 +219,18 @@ describe("Size categories", () => {
     expect(pickPdfPresetBySize(presets, 90, 150)?.id).toBe("medium");
     // No preset for large patterns: nothing is picked, the pattern keeps the default.
     expect(pickPdfPresetBySize(presets, 300, 250)).toBeUndefined();
+  });
+});
+
+describe("CUSTOM_PDF_PRESET_VALUE", () => {
+  test("is not empty, because the select refuses items with an empty value", () => {
+    expect(CUSTOM_PDF_PRESET_VALUE).not.toBe("");
+  });
+
+  test("never equals a preset ID", () => {
+    expect(CUSTOM_PDF_PRESET_VALUE).not.toBe(BUILTIN_PDF_PRESET_ID);
+    for (const name of ["", "__custom__", "Custom", "Мій пресет"]) {
+      expect(createPdfPresetId(name)).not.toBe(CUSTOM_PDF_PRESET_VALUE);
+    }
   });
 });
