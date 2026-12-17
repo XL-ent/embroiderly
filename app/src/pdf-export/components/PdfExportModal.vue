@@ -33,6 +33,7 @@ import {
   InvalidPdfPresetError,
   PDF_PRESET_FILE_EXTENSION,
   applyPdfOverrides,
+  countPdfOverrides,
   createBuiltinPdfPreset,
   createPdfPresetRefAsset,
   diffPdfSettings,
@@ -52,6 +53,7 @@ import {
   PDF_OUTPUT_SETTINGS_FILE_NAME,
   DEFAULT_PDF_OUTPUT_SETTINGS,
   createPdfOutputSettingsAsset,
+  normalizePdfOutputSettings,
   readPdfOutputSettings,
   templateUsesOutputSettings,
 } from "../lib/settings/";
@@ -204,7 +206,9 @@ const outputSettings = computed({
 const templateUsesSettings = computed(() => templateUsesOutputSettings(pdf.value.template));
 
 /** Stores the output settings as a PDF asset and passes them to the Typst world. */
-async function applyOutputSettings(settings: PdfOutputSettings) {
+async function applyOutputSettings(value: PdfOutputSettings) {
+  // Keeps the profile of the current paper in step with the changed page and scale values.
+  const settings = normalizePdfOutputSettings(value);
   const asset = createPdfOutputSettingsAsset(settings);
 
   const index = pdf.value.files.findIndex((file) => file.fileName === PDF_OUTPUT_SETTINGS_FILE_NAME);
@@ -249,7 +253,7 @@ const matchingPresetIds = computed(() =>
     .filter((preset) => pdfPresetMatches(preset.rule, fabric.value.width, fabric.value.height))
     .map((preset) => preset.id),
 );
-const overridesCount = computed(() => Object.keys(presetRef.value?.overrides ?? {}).length);
+const overridesCount = computed(() => countPdfOverrides(presetRef.value?.overrides ?? {}));
 
 watch(
   () => pdf.value.template,
@@ -269,7 +273,8 @@ function writePresetRef() {
 }
 
 /** Sets the output settings without touching the preset reference. */
-async function setOutputSettings(settings: PdfOutputSettings) {
+async function setOutputSettings(value: PdfOutputSettings) {
+  const settings = normalizePdfOutputSettings(value);
   const asset = createPdfOutputSettingsAsset(settings);
   pdf.value.files = replacePdfFile(pdf.value.files, PDF_OUTPUT_SETTINGS_FILE_NAME, asset);
   await service.removeFile(PDF_OUTPUT_SETTINGS_FILE_NAME);
@@ -688,7 +693,9 @@ async function removeAsset(type: TypstAssetType, index: number, fileName: string
 
       // The template always expects the output settings, so fall back to the defaults.
       if (fileName === PDF_OUTPUT_SETTINGS_FILE_NAME) {
-        await service.addFiles(PdfAsset.serialize([createPdfOutputSettingsAsset({ ...DEFAULT_PDF_OUTPUT_SETTINGS })]));
+        await service.addFiles(
+          PdfAsset.serialize([createPdfOutputSettingsAsset(structuredClone(DEFAULT_PDF_OUTPUT_SETTINGS))]),
+        );
       }
       // The same for the pattern metadata.
       if (fileName === PATTERN_META_FILE_NAME) {
@@ -752,7 +759,7 @@ onMounted(async () => {
       // The template always expects the output settings, so provide the defaults if they have not been saved yet.
       ...(pdf.value.files.some((file) => file.fileName === PDF_OUTPUT_SETTINGS_FILE_NAME)
         ? []
-        : [createPdfOutputSettingsAsset({ ...DEFAULT_PDF_OUTPUT_SETTINGS })]),
+        : [createPdfOutputSettingsAsset(structuredClone(DEFAULT_PDF_OUTPUT_SETTINGS))]),
       // The pattern metadata is edited in the "Pattern Information" dialog; the template expects it too.
       ...(pdf.value.files.some((file) => file.fileName === PATTERN_META_FILE_NAME)
         ? []

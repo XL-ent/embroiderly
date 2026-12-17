@@ -9,7 +9,7 @@
 
 #let paper = setting("paper", "a4") // "a4", "us-letter" or "fit" (one page per the whole pattern).
 // How the chart is scaled:
-// - "fit": cells as large as possible, so that a page holds `fit-columns` columns;
+// - "fit" (legacy, no longer offered by the app): cells as large as possible, so that a page holds `fit-columns` columns;
 // - "percent": `scale` percent of the real size of the stitched pattern for the fabric count;
 // - "mm": every cell is `cellSize` millimeters.
 #let scale-mode = setting("scaleMode", "percent")

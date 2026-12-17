@@ -4,6 +4,7 @@ import { PdfAsset } from "~/lib/pattern/";
 
 import {
   DEFAULT_PDF_OUTPUT_SETTINGS,
+  normalizePdfOutputSettings,
   PDF_OUTPUT_SETTINGS_FILE_NAME,
   createPdfOutputSettingsAsset,
   readPdfOutputSettings,
@@ -16,7 +17,12 @@ describe("PDF output settings", () => {
   });
 
   test("round-trips through a PDF asset", () => {
-    const settings = { ...DEFAULT_PDF_OUTPUT_SETTINGS, paper: "us-letter" as const, scale: 80, colorChart: false };
+    const settings = normalizePdfOutputSettings({
+      ...DEFAULT_PDF_OUTPUT_SETTINGS,
+      paper: "us-letter",
+      scale: 80,
+      colorChart: false,
+    });
     const asset = createPdfOutputSettingsAsset(settings);
 
     expect(asset.fileName).toBe(PDF_OUTPUT_SETTINGS_FILE_NAME);
@@ -39,11 +45,28 @@ describe("PDF output settings", () => {
       fileName: PDF_OUTPUT_SETTINGS_FILE_NAME,
       content: new TextEncoder().encode('{"fitToPage":true,"scale":150}'),
     });
-    expect(readPdfOutputSettings([legacy])).toEqual({ ...DEFAULT_PDF_OUTPUT_SETTINGS, scale: 150 });
+    const settings = readPdfOutputSettings([legacy]);
+    expect(settings).toEqual(normalizePdfOutputSettings({ scale: 150 }));
+    // Without stored profiles, every paper starts with the same page and scale values.
+    expect(settings.profiles["us-letter"].scale).toBe(150);
   });
 
   test("detects whether the template reads the settings", () => {
     expect(templateUsesOutputSettings('#let settings = json("export-settings.json")')).toBe(true);
     expect(templateUsesOutputSettings('#set page(paper: "a4")')).toBe(false);
+  });
+});
+
+describe("normalizePdfOutputSettings", () => {
+  test("reads the legacy fit scale mode as percent", () => {
+    const settings = normalizePdfOutputSettings({ scaleMode: "fit" as never, scale: 80 });
+    expect(settings.scaleMode).toBe("percent");
+    expect(settings.scale).toBe(80);
+  });
+
+  test("keeps known scale modes and drops unknown keys", () => {
+    const settings = normalizePdfOutputSettings({ scaleMode: "mm", fitToPage: true } as never);
+    expect(settings).toEqual(normalizePdfOutputSettings({ scaleMode: "mm" }));
+    expect(settings.profiles.a4.scaleMode).toBe("mm");
   });
 });

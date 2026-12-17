@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { PdfAsset } from "~/lib/pattern/";
 
-import { DEFAULT_PDF_OUTPUT_SETTINGS } from "../settings/";
+import { DEFAULT_PDF_OUTPUT_SETTINGS, normalizePdfOutputSettings, switchPdfPaper } from "../settings/";
 
 import { MemoryPdfPresetStorage, PDF_PRESET_KEPT_VERSIONS, PdfPresetLibrary } from "./library.ts";
 
@@ -10,6 +10,7 @@ import {
   BUILTIN_PDF_PRESET_ID,
   InvalidPdfPresetError,
   applyPdfOverrides,
+  countPdfOverrides,
   createBuiltinPdfPreset,
   createPdfPresetRefAsset,
   diffPdfSettings,
@@ -71,18 +72,46 @@ describe("PDF preset rules", () => {
 });
 
 describe("Pattern overrides", () => {
+  const base = normalizePdfOutputSettings({});
+
   test("keep only the settings that differ from the preset", () => {
-    const base = { ...DEFAULT_PDF_OUTPUT_SETTINGS };
-    const settings = { ...base, scale: 80, colorChart: false };
+    const settings = normalizePdfOutputSettings({ ...base, scale: 80, colorChart: false });
     const overrides = diffPdfSettings(base, settings);
 
-    expect(overrides).toEqual({ scale: 80, colorChart: false });
+    expect(overrides).toEqual({ colorChart: false, profiles: { a4: { scale: 80 } } });
+    expect(countPdfOverrides(overrides)).toBe(2);
     expect(applyPdfOverrides(base, overrides)).toEqual(settings);
   });
 
   test("survive an update of the preset", () => {
-    const updated = { ...DEFAULT_PDF_OUTPUT_SETTINGS, margin: 10 };
-    expect(applyPdfOverrides(updated, { scale: 80 })).toEqual({ ...updated, scale: 80 });
+    const updated = applyPdfOverrides(base, { profiles: { a4: { margin: 10 } } });
+    const result = applyPdfOverrides(updated, { profiles: { a4: { scale: 80 } } });
+    expect(result.margin).toBe(10);
+    expect(result.scale).toBe(80);
+  });
+
+  test("keep page and scale values per paper", () => {
+    let settings = normalizePdfOutputSettings({ ...base, margin: 12 }); // A4.
+    settings = switchPdfPaper(settings, "us-letter");
+    expect(settings.margin).toBe(base.margin);
+    settings = normalizePdfOutputSettings({ ...settings, margin: 8, scale: 90 }); // Letter.
+    settings = switchPdfPaper(settings, "a4");
+    expect(settings).toMatchObject({ paper: "a4", margin: 12, scale: 100 });
+
+    const overrides = diffPdfSettings(base, settings);
+    expect(overrides).toEqual({ profiles: { a4: { margin: 12 }, "us-letter": { margin: 8, scale: 90 } } });
+
+    // A preset update of the Letter scale doesn't override the pattern's own Letter scale, but A4 picks it up.
+    const updated = applyPdfOverrides(base, { profiles: { a4: { cellSize: 3 }, "us-letter": { scale: 70 } } });
+    const result = applyPdfOverrides(updated, overrides);
+    expect(result.profiles["us-letter"]).toMatchObject({ margin: 8, scale: 90 });
+    expect(result).toMatchObject({ paper: "a4", margin: 12, cellSize: 3 });
+  });
+
+  test("move legacy top-level page values into the profile of their paper", () => {
+    const result = applyPdfOverrides(base, { paper: "us-letter", margin: 15 });
+    expect(result).toMatchObject({ paper: "us-letter", margin: 15 });
+    expect(result.profiles.a4.margin).toBe(base.margin);
   });
 
   test("round-trip through the reference asset", () => {

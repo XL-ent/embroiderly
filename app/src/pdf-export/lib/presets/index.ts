@@ -4,8 +4,14 @@ import { PdfAsset } from "~/lib/pattern/";
 
 import { PDF_FLOSS_USAGE_FILE_NAME } from "../floss-usage/";
 import { PATTERN_META_FILE_NAME, isPatternQrFile } from "../meta/";
-import { DEFAULT_PDF_OUTPUT_SETTINGS, PDF_OUTPUT_SETTINGS_FILE_NAME, normalizePdfOutputSettings } from "../settings/";
-import type { PdfOutputSettings } from "../settings/";
+import {
+  DEFAULT_PDF_OUTPUT_SETTINGS,
+  PDF_OUTPUT_SETTINGS_FILE_NAME,
+  PDF_PAPERS,
+  isPdfPaperProfileKey,
+  normalizePdfOutputSettings,
+} from "../settings/";
+import type { PdfOutputSettings, PdfOutputSettingsInput, PdfPaper, PdfPaperProfile } from "../settings/";
 
 /** The extension of a preset file. */
 export const PDF_PRESET_FILE_EXTENSION = "sgtpl";
@@ -51,7 +57,7 @@ export interface PdfPresetRef {
   /** The preset version used at the last save, to show that the preset has been updated since. */
   version: number;
   /** Output settings changed for this pattern only. They are kept on top of the preset settings. */
-  overrides: Partial<PdfOutputSettings>;
+  overrides: PdfSettingsOverrides;
   /** Whether the template was changed for this pattern only; then the pattern's own template is used. */
   templateOverride: boolean;
 }
@@ -80,7 +86,7 @@ export function createBuiltinPdfPreset(template: string): PdfPreset {
     updatedAt: "",
     rule: { minSize: 0, maxSize: 0 },
     template,
-    settings: { ...DEFAULT_PDF_OUTPUT_SETTINGS },
+    settings: structuredClone(DEFAULT_PDF_OUTPUT_SETTINGS),
     files: [],
     fonts: [],
     images: [],
@@ -123,18 +129,65 @@ export function sortPdfPresets<T extends Pick<PdfPreset, "name" | "rule">>(
   return [...presets].sort((a, b) => score(a) - score(b) || a.name.localeCompare(b.name));
 }
 
-/** The settings of a pattern: the preset settings with the pattern's own changes on top. */
-export function applyPdfOverrides(settings: PdfOutputSettings, overrides: Partial<PdfOutputSettings>) {
-  return normalizePdfOutputSettings({ ...settings, ...overrides });
+/**
+ * The pattern's own changes of the preset settings.
+ * Page and scale values are kept per paper in `profiles`, so that a change for Letter doesn't touch A4.
+ */
+export type PdfSettingsOverrides = PdfOutputSettingsInput;
+
+/**
+ * The settings of a pattern: the preset settings with the pattern's own changes on top.
+ * The top-level page and scale values come from the profile of the resulting paper.
+ */
+export function applyPdfOverrides(settings: PdfOutputSettings, overrides: PdfSettingsOverrides): PdfOutputSettings {
+  const base = normalizePdfOutputSettings(settings);
+  const { profiles: ownProfiles = {}, ...flat } = overrides;
+  const paper = (flat.paper ?? base.paper) as PdfPaper;
+
+  // Overrides of older versions kept page and scale values at the top level: they belong to their paper.
+  const legacy: Partial<PdfPaperProfile> = {};
+  const rest: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(flat)) {
+    if (isPdfPaperProfileKey(key)) (legacy as Record<string, unknown>)[key] = value;
+    else rest[key] = value;
+  }
+
+  const profiles = Object.fromEntries(
+    PDF_PAPERS.map((p) => [
+      p,
+      { ...base.profiles[p], ...ownProfiles[p], ...(p === paper ? legacy : {}) } satisfies PdfPaperProfile,
+    ]),
+  ) as Record<PdfPaper, PdfPaperProfile>;
+  return normalizePdfOutputSettings({ ...base, ...rest, ...profiles[paper], paper, profiles });
 }
 
 /** The settings that differ from the preset, i.e. what the pattern has to keep on its own. */
-export function diffPdfSettings(base: PdfOutputSettings, settings: PdfOutputSettings): Partial<PdfOutputSettings> {
+export function diffPdfSettings(base: PdfOutputSettings, settings: PdfOutputSettings): PdfSettingsOverrides {
+  const from = normalizePdfOutputSettings(base);
+  const to = normalizePdfOutputSettings(settings);
   const overrides: Record<string, unknown> = {};
-  for (const key of Object.keys(settings) as (keyof PdfOutputSettings)[]) {
-    if (settings[key] !== base[key]) overrides[key] = settings[key];
+  for (const key of Object.keys(to) as (keyof PdfOutputSettings)[]) {
+    if (key === "profiles" || isPdfPaperProfileKey(key)) continue;
+    if (to[key] !== from[key]) overrides[key] = to[key];
   }
-  return overrides as Partial<PdfOutputSettings>;
+
+  const profiles: Partial<Record<PdfPaper, Partial<PdfPaperProfile>>> = {};
+  for (const paper of PDF_PAPERS) {
+    const changed = Object.entries(to.profiles[paper]).filter(
+      ([key, value]) => from.profiles[paper][key as keyof PdfPaperProfile] !== value,
+    );
+    if (changed.length) profiles[paper] = Object.fromEntries(changed) as Partial<PdfPaperProfile>;
+  }
+  if (Object.keys(profiles).length) overrides.profiles = profiles;
+  return overrides as PdfSettingsOverrides;
+}
+
+/** How many settings the pattern changed, counting every page and scale value of every paper. */
+export function countPdfOverrides(overrides: PdfSettingsOverrides) {
+  const { profiles = {}, ...flat } = overrides;
+  return (
+    Object.keys(flat).length + Object.values(profiles).reduce((sum, profile) => sum + Object.keys(profile).length, 0)
+  );
 }
 
 const encoder = new TextEncoder();
