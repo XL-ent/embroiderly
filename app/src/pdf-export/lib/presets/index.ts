@@ -16,8 +16,12 @@ import type { PdfOutputSettings, PdfOutputSettingsInput, PdfPaper, PdfPaperProfi
 /** The extension of a preset file. */
 export const PDF_PRESET_FILE_EXTENSION = "sgtpl";
 
-/** The value of the preset select option for a pattern that has its own template rather than a preset. */
-export const CUSTOM_PDF_PRESET_VALUE = "";
+/**
+ * The value of the preset select option for a pattern that has its own template rather than a preset.
+ * It must not be empty: the select (a Reka UI combobox) refuses items with an empty value and breaks the dialog.
+ * Preset IDs never take this form (see `createPdfPresetId`).
+ */
+export const CUSTOM_PDF_PRESET_VALUE = "__custom__";
 
 /** The ID of the built-in preset: the default template of the app with the default settings. */
 export const BUILTIN_PDF_PRESET_ID = "embroiderly";
