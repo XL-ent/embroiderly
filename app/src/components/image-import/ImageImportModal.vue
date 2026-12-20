@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ImageImportService } from "@embroiderly/image-import";
-import type { ImageImportOptions } from "@embroiderly/image-import";
+import type { BackgroundOptions, CropOptions, ImageImportOptions } from "@embroiderly/image-import";
 import {
   BlockUI,
   Button,
@@ -9,6 +9,8 @@ import {
   FormField,
   InputFile,
   FormFieldSet,
+  Icon,
+  InputColor,
   InputDimensions,
   InputNumberSlider,
   Progress,
@@ -25,6 +27,9 @@ import { DisplayMode, DisplaySettings, Pattern } from "~/lib/pattern/";
 import { LoggerService } from "~/services/";
 
 import { PaletteSelect } from "../palette/";
+
+import { detectBackgroundColor, hexToRgb, loadImagePixels, pickPixelColor, rgbToHex } from "./image-pixels.ts";
+import ImageCropper from "./ImageCropper.vue";
 
 interface ValueBounds {
   min: number;
@@ -46,6 +51,52 @@ const isMobilePortrait = useMediaQuery("(max-width: 767px) and (orientation: por
 
 const imageFile = ref<File>();
 const imageDimensions = ref<[number, number]>([0, 0]);
+const imageUrl = ref<string>();
+/** The decoded source image, used to detect and pick the background color. */
+const imagePixels = shallowRef<ImageData>();
+
+/** What the preview area shows: the source image (to crop and pick the background) or the resulting pattern. */
+const previewView = ref<"image" | "pattern">("pattern");
+
+/** The crop area in source image pixels. The whole image means no cropping. */
+const crop = ref<CropOptions>({ x: 0, y: 0, width: 0, height: 0 });
+const isCropped = computed(() => {
+  const [width, height] = imageDimensions.value;
+  const c = crop.value;
+  return c.x !== 0 || c.y !== 0 || c.width !== width || c.height !== height;
+});
+function resetCrop() {
+  const [width, height] = imageDimensions.value;
+  crop.value = { x: 0, y: 0, width, height };
+}
+
+const removeBackground = ref(false);
+const background = reactive({
+  /** The background color as a hex string without `#`. */
+  color: "FFFFFF",
+  tolerance: 0.15,
+  contiguous: true,
+});
+const pickingBackground = ref(false);
+
+function showView(view: "image" | "pattern") {
+  previewView.value = view;
+  if (view === "pattern") pickingBackground.value = false;
+}
+
+function startPickingBackground() {
+  pickingBackground.value = !pickingBackground.value;
+  if (pickingBackground.value) previewView.value = "image";
+}
+
+function onImagePick(x: number, y: number) {
+  pickingBackground.value = false;
+  if (!imagePixels.value) return;
+  const color = pickPixelColor(imagePixels.value, x, y);
+  if (!color) return;
+  background.color = rgbToHex(color);
+  removeBackground.value = true;
+}
 
 watch(imageFile, async (file) => {
   if (!file) return;
@@ -65,6 +116,13 @@ async function loadImageFile(file: File) {
 
     imageFile.value = file;
     imageDimensions.value = [width, height];
+    crop.value = { x: 0, y: 0, width, height };
+
+    if (imageUrl.value) URL.revokeObjectURL(imageUrl.value);
+    imageUrl.value = URL.createObjectURL(file);
+
+    imagePixels.value = undefined;
+    void detectImageBackground(file);
 
     imageImportOptions.patternSize = [Math.round(width * 0.1), Math.round(height * 0.1)];
   } catch (err) {
@@ -73,11 +131,39 @@ async function loadImageFile(file: File) {
   }
 }
 
+/** Decodes the image pixels and guesses its background color (the most common color on the edges). */
+async function detectImageBackground(file: File) {
+  try {
+    const pixels = await loadImagePixels(file);
+    if (imageFile.value !== file) return;
+    imagePixels.value = pixels;
+    const detected = detectBackgroundColor(pixels);
+    if (detected) background.color = rgbToHex(detected);
+  } catch (err) {
+    LoggerService.error(`Failed to decode image pixels: ${err}`);
+  }
+}
+
+// Keep the pattern proportional to the crop area when it changes.
+watch(
+  () => [crop.value.width, crop.value.height] as const,
+  ([width, height], [oldWidth, oldHeight]) => {
+    if (!width || !height || (width === oldWidth && height === oldHeight)) return;
+    const patternWidth = Math.min(Math.max(imageImportOptions.patternSize[0], 1), width);
+    const patternHeight = Math.min(Math.max(Math.round((patternWidth * height) / width), 1), height);
+    imageImportOptions.patternSize = [patternWidth, patternHeight];
+  },
+);
+
+onUnmounted(() => {
+  if (imageUrl.value) URL.revokeObjectURL(imageUrl.value);
+});
+
 const selectedPaletteBytes = ref<Uint8Array | null>(null);
 const selectedPaletteSize = ref(1);
 
 const applyDithering = ref(true);
-const imageImportOptions = reactive<Required<ImageImportOptions>>({
+const imageImportOptions = reactive<Omit<Required<ImageImportOptions>, "crop" | "background">>({
   patternSize: [0, 0],
   paletteSize: 32,
   quantization: {
@@ -89,8 +175,8 @@ const imageImportOptions = reactive<Required<ImageImportOptions>>({
 });
 
 const patternSizeBounds = computed<{ width: ValueBounds; height: ValueBounds }>(() => {
-  const width = { min: 1, max: imageDimensions.value[1] };
-  const height = { min: 1, max: imageDimensions.value[0] };
+  const width = { min: 1, max: crop.value.width };
+  const height = { min: 1, max: crop.value.height };
   return { width, height };
 });
 const paletteSizeBounds = computed<ValueBounds>(() => {
@@ -111,6 +197,9 @@ const imageImportOptionsValid = computed(() => {
   // Validate palette size.
   if (!checkValueInBounds(paletteSize, paletteSizeBounds.value)) return false;
 
+  // Validate background options.
+  if (removeBackground.value && !checkValueInBounds(background.tolerance, { min: 0, max: 1 })) return false;
+
   // Validate quantization options.
   if (!checkValueInBounds(quantization.samplingFactor, { min: 0, max: 1 })) return false;
 
@@ -128,10 +217,15 @@ const updatePreview = useDebounceFn(
   async () => {
     if (!imageImportOptionsValid.value) return;
 
+    const backgroundOptions: BackgroundOptions | null = removeBackground.value
+      ? { color: hexToRgb(background.color), tolerance: background.tolerance, contiguous: background.contiguous }
+      : null;
     const options: ImageImportOptions = {
       ...imageImportOptions,
       dithering:
         applyDithering.value && imageImportOptions.dithering!.errorDiffusion > 0 ? imageImportOptions.dithering : null,
+      crop: isCropped.value ? { ...crop.value } : null,
+      background: backgroundOptions,
     };
 
     importing.value = true;
@@ -159,7 +253,11 @@ const updatePreview = useDebounceFn(
   { maxWait: 500 },
 );
 
-watch([imageFile, selectedPaletteBytes, imageImportOptions, applyDithering], () => updatePreview(), { flush: "post" });
+watch(
+  [imageFile, selectedPaletteBytes, imageImportOptions, applyDithering, crop, removeBackground, background],
+  () => updatePreview(),
+  { flush: "post", deep: true },
+);
 
 onUnmounted(() => service.destroy());
 </script>
@@ -178,8 +276,75 @@ onUnmounted(() => service.destroy());
             :height-field-options="{ label: $t('fabric-height') }"
             :width-input-options="{ increment: false, decrement: false, ...patternSizeBounds.width }"
             :height-input-options="{ increment: false, decrement: false, ...patternSizeBounds.height }"
-            :aspect-ratio="imageDimensions[0] / imageDimensions[1]"
+            :aspect-ratio="crop.width / crop.height"
           />
+
+          <FormFieldSet :legend="$t('image-import-crop')" :class="$style.fieldset">
+            <div :class="$style.hint">
+              {{
+                isCropped
+                  ? $t("image-import-crop-area", { width: crop.width, height: crop.height })
+                  : $t("image-import-crop-hint")
+              }}
+            </div>
+            <div :class="$style.row">
+              <Button
+                :label="$t('image-import-crop-edit')"
+                size="sm"
+                variant="outline"
+                color="neutral"
+                :disabled="!imageFile"
+                @click="showView('image')"
+              />
+              <Button
+                :label="$t('image-import-crop-reset')"
+                size="sm"
+                variant="ghost"
+                color="neutral"
+                :disabled="!isCropped"
+                @click="resetCrop"
+              />
+            </div>
+          </FormFieldSet>
+
+          <FormFieldSet :legend="$t('image-import-background')" :class="$style.fieldset">
+            <Checkbox v-model="removeBackground" :label="$t('image-import-background-remove')" />
+
+            <FormField :label="$t('image-import-background-color')">
+              <div :class="$style.row">
+                <InputColor v-model="background.color" :disabled="!removeBackground" />
+                <Button
+                  square
+                  size="md"
+                  :variant="pickingBackground ? 'solid' : 'outline'"
+                  color="neutral"
+                  :disabled="!imageFile"
+                  :title="$t('image-import-background-pick')"
+                  :aria-label="$t('image-import-background-pick')"
+                  @click="startPickingBackground"
+                >
+                  <template #leading><Icon name="eyedropper" /></template>
+                </Button>
+              </div>
+            </FormField>
+
+            <FormField :label="$t('image-import-background-tolerance')">
+              <InputNumberSlider
+                v-model="background.tolerance"
+                :min="0"
+                :max="1"
+                :step="0.01"
+                :disabled="!removeBackground"
+                :format-options="{ style: 'percent', maximumFractionDigits: 0 }"
+              />
+            </FormField>
+
+            <Checkbox
+              v-model="background.contiguous"
+              :disabled="!removeBackground"
+              :label="$t('image-import-background-contiguous')"
+            />
+          </FormFieldSet>
 
           <FormField :label="$t('image-import-palette')">
             <PaletteSelect
@@ -222,10 +387,46 @@ onUnmounted(() => service.destroy());
 
         <Separator decorative :orientation="isMobilePortrait ? 'horizontal' : 'vertical'" size="sm" />
 
-        <BlockUI ref="drop-zone" :blocked="importing || isOverDropZone" :class="$style.preview">
+        <BlockUI
+          ref="drop-zone"
+          :blocked="(importing && previewView === 'pattern') || isOverDropZone"
+          :class="$style.preview"
+        >
           <Progress v-if="importing" size="sm" :class="$style.progress" />
 
+          <div v-if="imageUrl" :class="$style['view-switch']">
+            <Button
+              :label="$t('image-import-view-image')"
+              size="sm"
+              color="neutral"
+              :variant="previewView === 'image' ? 'soft' : 'ghost'"
+              @click="showView('image')"
+            />
+            <Button
+              :label="$t('image-import-view-pattern')"
+              size="sm"
+              color="neutral"
+              :variant="previewView === 'pattern' ? 'soft' : 'ghost'"
+              @click="showView('pattern')"
+            />
+            <span v-if="previewView === 'image'" :class="$style.hint">
+              {{ pickingBackground ? $t("image-import-background-pick-hint") : $t("image-import-crop-drag-hint") }}
+            </span>
+          </div>
+
+          <ImageCropper
+            v-if="imageUrl"
+            v-show="previewView === 'image'"
+            v-model:crop="crop"
+            :src="imageUrl"
+            :image-size="imageDimensions"
+            :picking="pickingBackground"
+            :class="$style.cropper"
+            @pick="onImagePick"
+          />
+
           <PatternCanvas
+            v-show="previewView === 'pattern' || !imageUrl"
             :pattern="preview?.pattern"
             :texture-manager-options="{ outlineStitches: false }"
             :class="[$style.canvas, { [$style.hidden]: !imageImportOptionsValid }]"
@@ -326,6 +527,36 @@ onUnmounted(() => service.destroy());
   &.hidden {
     display: none;
   }
+}
+
+.row {
+  display: flex;
+  gap: calc(var(--spacing) * 2);
+  align-items: center;
+}
+
+.hint {
+  font-size: var(--text-sm);
+  color: var(--text-color-muted);
+}
+
+.view-switch {
+  display: flex;
+  gap: calc(var(--spacing) * 1);
+  align-items: center;
+
+  padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2);
+  border-bottom: 1px solid var(--border-color-default);
+
+  .hint {
+    margin-inline-start: calc(var(--spacing) * 2);
+  }
+}
+
+.cropper {
+  flex: 1;
+
+  padding: calc(var(--spacing) * 4);
 }
 
 .properties {

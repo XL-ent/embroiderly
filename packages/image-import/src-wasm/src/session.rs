@@ -5,9 +5,9 @@ use embroiderly_pattern::{
   BrandPaletteItem, Coord, EmbroiderlyProject, Fabric, FullStitch, FullStitchKind, Layer, Layers, Palette, PaletteItem,
   Pattern, Stitches,
 };
-use image::{DynamicImage, GenericImageView as _};
+use image::{DynamicImage, RgbaImage};
 use palette::color_difference::EuclideanDistance as _;
-use palette::{Oklab, Srgb};
+use palette::{FromColor as _, Oklab, Srgb};
 use wasm_bindgen::prelude::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, borsh::BorshSerialize, borsh::BorshDeserialize)]
@@ -20,7 +20,35 @@ pub struct ImageImportOptions {
   pub quantization: QuantizationOptions,
   /// The image dithering options.
   pub dithering: Option<DitheringOptions>,
+  /// The area of the source image to use (in source image pixels).
+  pub crop: Option<CropOptions>,
+  /// The background removal options.
+  pub background: Option<BackgroundOptions>,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, borsh::BorshSerialize, borsh::BorshDeserialize)]
+pub struct CropOptions {
+  pub x: u32,
+  pub y: u32,
+  pub width: u32,
+  pub height: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, borsh::BorshSerialize, borsh::BorshDeserialize)]
+pub struct BackgroundOptions {
+  /// The background color in sRGB.
+  pub color: (u8, u8, u8),
+  /// How far (`0.0..=1.0`) a pixel color may be from the background color to be removed.
+  pub tolerance: f32,
+  /// Whether to remove only the background area connected to the image edges.
+  pub contiguous: bool,
+}
+
+/// The Oklab distance that corresponds to the 100% background tolerance.
+const MAX_BACKGROUND_DISTANCE: f32 = 0.3;
+
+/// Pixels with lower alpha become empty cells (no stitch).
+const ALPHA_THRESHOLD: u8 = 128;
 
 #[derive(Debug, Clone, Copy, PartialEq, borsh::BorshSerialize, borsh::BorshDeserialize)]
 pub struct QuantizationOptions {
@@ -56,18 +84,24 @@ pub struct ImageDimensions {
 
 #[wasm_bindgen]
 pub struct ImageImportSession {
-  image: DynamicImage,
-  resized: HashMap<(u16, u16), DynamicImage>,
+  image: RgbaImage,
+  /// The last cropped image with the background removed.
+  prepared: Option<(PrepareKey, RgbaImage)>,
+  /// The last prepared image resized to the pattern size.
+  resized: Option<(PrepareKey, (u16, u16), RgbaImage)>,
 }
+
+type PrepareKey = (Option<CropOptions>, Option<BackgroundOptions>);
 
 #[wasm_bindgen]
 impl ImageImportSession {
   #[wasm_bindgen(constructor)]
   pub fn new(image_bytes: &[u8]) -> Result<Self, JsError> {
-    let image = image::load_from_memory(image_bytes).map_err(to_js_error)?;
+    let image = image::load_from_memory(image_bytes).map_err(to_js_error)?.to_rgba8();
     Ok(Self {
       image,
-      resized: HashMap::new(),
+      prepared: None,
+      resized: None,
     })
   }
 
@@ -85,7 +119,7 @@ impl ImageImportSession {
     let palette: Vec<BrandPaletteItem> = borsh::from_slice(palette_bytes).map_err(to_js_error)?;
     let options: ImageImportOptions = borsh::from_slice(options_bytes).map_err(to_js_error)?;
 
-    let image = self.ensure_image(options.pattern_size);
+    let image = self.ensure_image(options);
     let palette = convert_palette_to_oklab(palette).ok_or_else(|| JsError::new("Failed to process target palette"))?;
     let pattern = convert_image_into_pattern(image, &palette, options).map_err(to_js_error)?;
 
@@ -94,14 +128,142 @@ impl ImageImportSession {
 }
 
 impl ImageImportSession {
-  fn ensure_image(&mut self, dimensions: (u16, u16)) -> &DynamicImage {
-    self.resized.entry(dimensions).or_insert_with(|| {
-      let (width, height) = dimensions;
-      self
-        .image
-        .resize_exact(width as u32, height as u32, image::imageops::FilterType::Lanczos3)
-    })
+  fn ensure_image(&mut self, options: ImageImportOptions) -> &RgbaImage {
+    let key: PrepareKey = (options.crop, options.background);
+    let size = options.pattern_size;
+
+    let cached = matches!(&self.resized, Some((k, s, _)) if *k == key && *s == size);
+    if !cached {
+      if !matches!(&self.prepared, Some((k, _)) if *k == key) {
+        self.prepared = Some((key, prepare_image(&self.image, options.crop, options.background)));
+      }
+      // This unwrap is safe because the prepared image has just been ensured.
+      let (_, prepared) = self.prepared.as_ref().unwrap();
+      self.resized = Some((key, size, resize_image(prepared, size)));
+    }
+
+    // This unwrap is safe because the resized image has just been ensured.
+    &self.resized.as_ref().unwrap().2
   }
+}
+
+/// Crops the image and removes its background.
+fn prepare_image(image: &RgbaImage, crop: Option<CropOptions>, background: Option<BackgroundOptions>) -> RgbaImage {
+  let mut image = match crop {
+    Some(crop) => {
+      let x = crop.x.min(image.width().saturating_sub(1));
+      let y = crop.y.min(image.height().saturating_sub(1));
+      let width = crop.width.clamp(1, image.width() - x);
+      let height = crop.height.clamp(1, image.height() - y);
+      image::imageops::crop_imm(image, x, y, width, height).to_image()
+    }
+    None => image.clone(),
+  };
+  if let Some(background) = background {
+    remove_background(&mut image, background);
+  }
+  image
+}
+
+/// Makes the pixels similar to the background color fully transparent.
+fn remove_background(image: &mut RgbaImage, background: BackgroundOptions) {
+  let (red, green, blue) = background.color;
+  let target = srgb8_to_oklab_single(red, green, blue);
+  let threshold = background.tolerance.clamp(0.0, 1.0) * MAX_BACKGROUND_DISTANCE;
+  let threshold_sq = threshold * threshold;
+
+  let (width, height) = image.dimensions();
+  let is_background: Vec<bool> = image
+    .pixels()
+    .map(|p| p[3] < ALPHA_THRESHOLD || srgb8_to_oklab_single(p[0], p[1], p[2]).distance_squared(target) <= threshold_sq)
+    .collect();
+
+  let remove: Vec<bool> = if background.contiguous {
+    // Flood fill from the image edges through the background pixels.
+    let (w, h) = (width as usize, height as usize);
+    debug_assert!(w > 0 && h > 0);
+    let mut visited = vec![false; w * h];
+    let mut stack: Vec<usize> = Vec::new();
+    let seed = |i: usize, visited: &mut Vec<bool>, stack: &mut Vec<usize>| {
+      if is_background[i] && !visited[i] {
+        visited[i] = true;
+        stack.push(i);
+      }
+    };
+    for x in 0..w {
+      seed(x, &mut visited, &mut stack);
+      seed((h - 1) * w + x, &mut visited, &mut stack);
+    }
+    for y in 0..h {
+      seed(y * w, &mut visited, &mut stack);
+      seed(y * w + w - 1, &mut visited, &mut stack);
+    }
+    while let Some(i) = stack.pop() {
+      let (col, row) = (i % w, i / w);
+      if col > 0 {
+        seed(i - 1, &mut visited, &mut stack);
+      }
+      if col + 1 < w {
+        seed(i + 1, &mut visited, &mut stack);
+      }
+      if row > 0 {
+        seed(i - w, &mut visited, &mut stack);
+      }
+      if row + 1 < h {
+        seed(i + w, &mut visited, &mut stack);
+      }
+    }
+    visited
+  } else {
+    is_background
+  };
+
+  for (pixel, remove) in image.pixels_mut().zip(remove) {
+    if remove {
+      pixel[3] = 0;
+    }
+  }
+}
+
+fn srgb8_to_oklab_single(r: u8, g: u8, b: u8) -> Oklab {
+  Oklab::from_color(Srgb::new(r, g, b).into_format::<f32>().into_linear())
+}
+
+/// Resizes the image to the pattern size.
+/// Colors are premultiplied by alpha so that transparent pixels do not bleed into visible ones.
+fn resize_image(image: &RgbaImage, (width, height): (u16, u16)) -> RgbaImage {
+  let has_transparency = image.pixels().any(|p| p[3] < u8::MAX);
+  if !has_transparency {
+    return image::imageops::resize(
+      image,
+      width as u32,
+      height as u32,
+      image::imageops::FilterType::Lanczos3,
+    );
+  }
+
+  let mut premultiplied = image.clone();
+  for p in premultiplied.pixels_mut() {
+    let a = u16::from(p[3]);
+    for c in 0..3 {
+      p[c] = ((u16::from(p[c]) * a + 127) / 255) as u8;
+    }
+  }
+  let mut resized = image::imageops::resize(
+    &premultiplied,
+    width as u32,
+    height as u32,
+    image::imageops::FilterType::Lanczos3,
+  );
+  for p in resized.pixels_mut() {
+    let a = u16::from(p[3]);
+    for c in 0..3 {
+      if let Some(value) = (u16::from(p[c]) * 255 + a / 2).checked_div(a) {
+        p[c] = value.min(255) as u8;
+      }
+    }
+  }
+  resized
 }
 
 /// Converts a vector of `BrandPaletteItem` to a vector of `(Oklab, BrandPaletteItem)` tuples.
@@ -121,8 +283,9 @@ fn convert_palette_to_oklab(palette: Vec<BrandPaletteItem>) -> Option<Vec<(Oklab
 }
 
 /// This function processes the provided image and converts it into the cross-stitch pattern with the specified target palette and options.
+/// Transparent pixels become empty cells.
 fn convert_image_into_pattern(
-  image: &DynamicImage,
+  image: &RgbaImage,
   target_palette: &[(Oklab, BrandPaletteItem)],
   options: ImageImportOptions,
 ) -> anyhow::Result<Pattern> {
@@ -137,15 +300,52 @@ fn convert_image_into_pattern(
   let palette_size = usize::min(options.palette_size as usize, target_palette.len());
   anyhow::ensure!(palette_size > 0, "Palette size must be greater than 0.");
 
-  let image = quantette::ImageBuf::try_from(image.to_rgb8())?;
-  let image = quantette::Pipeline::new()
+  let opaque: Vec<bool> = image.pixels().map(|p| p[3] >= ALPHA_THRESHOLD).collect();
+  let rgb = DynamicImage::ImageRgba8(image.clone()).to_rgb8();
+
+  if opaque.iter().all(|&o| o) {
+    let image = quantette::ImageBuf::try_from(rgb)?;
+    let image = quantette::Pipeline::new()
+      .palette_size(quantette::PaletteSize::from_usize_clamped(palette_size))
+      .quantize_method(options.quantization)
+      .ditherer(options.dithering.map(std::convert::Into::into))
+      .input_image(image.as_ref())
+      .output_oklab_indexed_image();
+    return finalize_pattern(width, height, &image, None, target_palette);
+  }
+
+  // Build the palette from the visible pixels only.
+  let pixels: Vec<Srgb<u8>> = rgb.pixels().map(|p| Srgb::new(p[0], p[1], p[2])).collect();
+  let visible: Vec<Srgb<u8>> = pixels
+    .iter()
+    .zip(&opaque)
+    .filter(|&(_, &o)| o)
+    .map(|(&c, _)| c)
+    .collect();
+  anyhow::ensure!(!visible.is_empty(), "The whole image is transparent.");
+
+  let quant_palette = quantette::Pipeline::new()
     .palette_size(quantette::PaletteSize::from_usize_clamped(palette_size))
     .quantize_method(options.quantization)
+    .input_slice(&visible)?
+    .output_oklab_palette();
+
+  // Fill the transparent pixels with a palette color so they don't skew the dithering of the visible ones.
+  let fill = quantette::color_space::oklab_to_srgb8(&quant_palette.as_slice()[..1])[0];
+  let pixels: Vec<Srgb<u8>> = pixels
+    .into_iter()
+    .zip(&opaque)
+    .map(|(c, &o)| if o { c } else { fill })
+    .collect();
+  let image = quantette::ImageBuf::new(width as u32, height as u32, pixels)?;
+  let image = quantette::Pipeline::new()
+    .palette_size(quant_palette.size())
+    .quantize_method(quant_palette)
     .ditherer(options.dithering.map(std::convert::Into::into))
     .input_image(image.as_ref())
     .output_oklab_indexed_image();
 
-  finalize_pattern(width, height, &image, target_palette)
+  finalize_pattern(width, height, &image, Some(&opaque), target_palette)
 }
 
 /// Finalizes a pattern by mapping the image to the target palette and creating a pattern object.
@@ -153,16 +353,28 @@ fn finalize_pattern(
   width: u16,
   height: u16,
   image: &quantette::IndexedImage<Oklab>,
+  opaque: Option<&[bool]>,
   target_palette: &[(Oklab, BrandPaletteItem)],
 ) -> anyhow::Result<Pattern> {
   // Resolve each quantized palette color to a brand palette item once.
   // Then collapse duplicates into the final pattern palette.
   let mut pattern_palette: Vec<BrandPaletteItem> = Vec::new();
   let mut palitem_to_palindex: HashMap<BrandPaletteItem, u32> = HashMap::new();
-  let quant_to_palindex: Vec<u32> = image
+  // Only the colors used by visible pixels get into the pattern palette.
+  let mut used = vec![false; image.palette().len()];
+  for (i, &qidx) in image.indices().iter().enumerate() {
+    if opaque.is_none_or(|opaque| opaque[i]) {
+      used[qidx as usize] = true;
+    }
+  }
+  let quant_to_palindex: Vec<Option<u32>> = image
     .palette()
     .iter()
-    .map(|quant_color| {
+    .zip(&used)
+    .map(|(quant_color, &used)| {
+      if !used {
+        return None;
+      }
       let (_best_color, best_palitem) = target_palette
         .iter()
         .min_by_key(|(palitem_color, _palitem)| {
@@ -172,25 +384,33 @@ fn finalize_pattern(
         })
         // This unwrap is safe because the target palette is guaranteed to be non-empty.
         .unwrap();
-      *palitem_to_palindex
-        .entry(best_palitem.clone())
-        .or_insert_with_key(|palitem| {
-          let palindex = pattern_palette.len() as u32;
-          pattern_palette.push(palitem.clone());
-          palindex
-        })
+      Some(
+        *palitem_to_palindex
+          .entry(best_palitem.clone())
+          .or_insert_with_key(|palitem| {
+            let palindex = pattern_palette.len() as u32;
+            pattern_palette.push(palitem.clone());
+            palindex
+          }),
+      )
     })
     .collect();
 
   let width_usize = width as usize;
   let mut fullstitches: Vec<FullStitch> = Vec::with_capacity(image.indices().len());
   for (i, &qidx) in image.indices().iter().enumerate() {
+    let Some(palindex) = quant_to_palindex[qidx as usize] else {
+      continue;
+    };
+    if opaque.is_some_and(|opaque| !opaque[i]) {
+      continue;
+    }
     let x = i % width_usize;
     let y = i / width_usize;
     fullstitches.push(FullStitch {
       x: Coord::new(x as f32)?,
       y: Coord::new(y as f32)?,
-      palindex: quant_to_palindex[qidx as usize],
+      palindex,
       kind: FullStitchKind::Full,
     });
   }
@@ -218,3 +438,7 @@ fn finalize_pattern(
 fn to_js_error(error: impl std::fmt::Display) -> JsError {
   JsError::new(&error.to_string())
 }
+
+#[cfg(test)]
+#[path = "./session.test.rs"]
+mod tests;

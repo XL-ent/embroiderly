@@ -656,6 +656,22 @@ image-import-import-image = Import Image
 image-import-palette = Palette
 image-import-palette-size = Max. Palette Size
 
+image-import-crop = Crop
+image-import-crop-hint = The whole image is used.
+image-import-crop-area = Area: { $width } × { $height } px.
+image-import-crop-edit = Crop
+image-import-crop-reset = Reset
+image-import-crop-drag-hint = Drag the frame or its edges, or select a new area.
+image-import-background = Background
+image-import-background-remove = Remove background (transparent)
+image-import-background-color = Background Color
+image-import-background-pick = Pick a color from the image
+image-import-background-pick-hint = Click the background on the image.
+image-import-background-tolerance = Tolerance
+image-import-background-contiguous = Only background touching the edges
+image-import-view-image = Image
+image-import-view-pattern = Pattern
+
 image-import-quant = Colors Reduction
 image-import-quant-sampling = Sampling Precision
 

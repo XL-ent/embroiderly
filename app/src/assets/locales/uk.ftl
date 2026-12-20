@@ -661,6 +661,22 @@ image-import-import-image = Імпортувати зображення
 image-import-palette = Палітра
 image-import-palette-size = Макс. розмір палітри
 
+image-import-crop = Обрізка
+image-import-crop-hint = Використовується все зображення.
+image-import-crop-area = Область: { $width } × { $height } px.
+image-import-crop-edit = Обрізати
+image-import-crop-reset = Скинути
+image-import-crop-drag-hint = Потягніть рамку або її краї, або виділіть нову область.
+image-import-background = Фон
+image-import-background-remove = Прибрати фон (прозорий)
+image-import-background-color = Колір фону
+image-import-background-pick = Взяти колір із зображення
+image-import-background-pick-hint = Клацніть по фону на зображенні.
+image-import-background-tolerance = Допуск
+image-import-background-contiguous = Лише фон, що торкається країв
+image-import-view-image = Зображення
+image-import-view-pattern = Схема
+
 image-import-quant = Зменшення кольорів
 image-import-quant-sampling = Точність вибірки
 
