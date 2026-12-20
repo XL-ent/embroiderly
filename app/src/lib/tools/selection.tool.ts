@@ -111,6 +111,7 @@ export class SelectionTool implements PatternEditorTool {
     context.ui.selection.set(
       current ? current.combine(mask, this.mode) : this.mode === SelectionCombineMode.Subtract ? undefined : mask,
     );
+    context.ui.selection.selected(this);
   }
 }
 

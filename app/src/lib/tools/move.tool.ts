@@ -1,8 +1,8 @@
 import type { PatternEditorTool, PatternEditorToolContext } from "./index.ts";
 
 /**
- * Moves the selected crosses: drag inside the selection, release to place them (replacing whatever is there).
- * Each move is one undo step.
+ * Moves the selected crosses: drag inside the selection.
+ * The crosses float over the pattern until the selection is dropped (see `FloatingFragment`).
  */
 export class MoveTool implements PatternEditorTool {
   readonly name = "move";
@@ -29,9 +29,10 @@ export class MoveTool implements PatternEditorTool {
   async release(context: PatternEditorToolContext) {
     if (!this.dragging) return;
     this.dragging = false;
-    context.ui.selection.previewMove(undefined);
     const { dx, dy } = this.offset;
     this.offset = { dx: 0, dy: 0 };
+    // Clear the preview only after the move, so the fragment doesn't jump back for a moment.
     if (dx || dy) await context.ui.selection.move(dx, dy);
+    context.ui.selection.previewMove(undefined);
   }
 }

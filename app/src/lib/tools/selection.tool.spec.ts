@@ -29,6 +29,7 @@ function createSession(pattern: Pattern) {
           get: () => selection,
           set: (mask: SelectionMask | undefined) => (selection = mask),
           preview,
+          selected: vi.fn(),
         },
       },
     }) as unknown as PatternEditorToolContext;

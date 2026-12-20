@@ -29,6 +29,8 @@ export interface PatternCanvasProps {
   showGaps?: boolean;
   /** The selected cells to outline. */
   selection?: SelectionMask;
+  /** The fragment floating over the pattern (being moved or pasted). */
+  floating?: FloatingPreview;
 }
 
 export interface PatternCanvasEmits {
@@ -60,6 +62,7 @@ function updatePatternView(pattern: Pattern, { fit = true }: { fit?: boolean } =
   patternView.setShowGaps(props.showGaps ?? false);
   if (currentScale) patternView.setSelectionZoom(currentScale);
   patternView.setSelection(props.selection);
+  patternView.setFloatingPreview(props.floating);
 
   const { signal } = patternAbortController;
 
@@ -194,6 +197,10 @@ watch(
   (mask) => patternApplication.view?.setSelection(mask),
 );
 watch(
+  () => props.floating,
+  (preview) => patternApplication.view?.setFloatingPreview(preview),
+);
+watch(
   () => props.showGaps,
   (value) => patternApplication.view?.setShowGaps(value ?? false),
 );
@@ -225,10 +232,6 @@ defineExpose({
   drawLineHint: (stitch: LineStitch) => patternApplication.view?.drawLineHint(stitch),
   drawNodeHint: (stitch: NodeStitch) => patternApplication.view?.drawNodeHint(stitch),
   clearHint: () => patternApplication.view?.clearHint(),
-  /** Temporarily shows another selection outline (`undefined` shows the selection from the props again). */
-  setSelectionOverride: (mask: SelectionMask | undefined) =>
-    patternApplication.view?.setSelection(mask ?? props.selection),
-  setFloatingPreview: (preview: FloatingPreview | undefined) => patternApplication.view?.setFloatingPreview(preview),
   setSelectionPreview: (points: { x: number; y: number }[] | undefined, closed?: boolean) =>
     patternApplication.view?.setSelectionPreview(points, closed),
 });
