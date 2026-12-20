@@ -17,7 +17,7 @@ import { resolveResource } from "@tauri-apps/api/path";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { openPath } from "@tauri-apps/plugin-opener";
 
-import { useMediaQuery } from "@vueuse/core";
+import { useEventListener, useMediaQuery } from "@vueuse/core";
 import { isEqual } from "es-toolkit";
 import { computed, ref, shallowRef } from "vue";
 
@@ -26,7 +26,13 @@ import { useTour } from "~/composables/core/";
 import { Fabric, deserializeFabricColors } from "~/lib/pattern/";
 import { PATTERN_IMAGE_KINDS, readPatternMeta, suggestPatternMeta } from "~/pdf-export/lib/meta/";
 import { useSettingsStore } from "~/settings/";
-import { WorkspaceLayout, useEditorStateStore, usePatternFileStore, usePatternStore } from "~/stores/";
+import {
+  WorkspaceLayout,
+  useEditorStateStore,
+  usePatternFileStore,
+  usePatternStore,
+  useSelectionStore,
+} from "~/stores/";
 import { getSystemInfo } from "~/utils/system.ts";
 import { isMainWindow, openWindow } from "~/utils/windows.ts";
 
@@ -44,6 +50,7 @@ const patternStore = usePatternStore();
 const patternFileStore = usePatternFileStore();
 const settingsStore = useSettingsStore();
 const editorStateStore = useEditorStateStore();
+const selectionStore = useSelectionStore();
 
 // This variable is needed for the conditional component rendering.
 // We must declare it in the setup function, since template doesn't have access to global variables.
@@ -340,9 +347,62 @@ const appMenu = computed(() => {
     ],
   ];
 
+  // The menu is always shown, so its shortcuts are registered even if no pattern is open on start.
+  // Its actions do nothing without a pattern or a selection.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const selectionItems: any[][] = [
+    [
+      // `Control+A` and `Escape` are handled separately (see `handleSelectionKeys`), so they keep working in inputs and dialogs.
+      { label: fluent.$t("selection-select-all"), onSelect: () => selectionStore.selectAll() },
+      {
+        label: fluent.$t("selection-deselect"),
+        icon: "select-off",
+        disabled: !selectionStore.hasSelection,
+        onSelect: () => selectionStore.clear(),
+      },
+      {
+        label: fluent.$t("selection-invert"),
+        icon: "select-inverse",
+        shortcut: "Alt+I",
+        onSelect: () => selectionStore.invert(),
+      },
+    ],
+    [
+      {
+        label: fluent.$t("selection-delete"),
+        icon: "trash",
+        shortcut: "Delete",
+        disabled: !selectionStore.hasSelection,
+        onSelect: () => selectionStore.deleteSelected(),
+      },
+      {
+        label: fluent.$t("selection-flip-horizontal"),
+        icon: "flip-horizontal",
+        shortcut: "Alt+H",
+        disabled: !selectionStore.hasSelection,
+        onSelect: () => selectionStore.flip("horizontal"),
+      },
+      {
+        label: fluent.$t("selection-flip-vertical"),
+        icon: "flip-vertical",
+        shortcut: "Alt+V",
+        disabled: !selectionStore.hasSelection,
+        onSelect: () => selectionStore.flip("vertical"),
+      },
+      {
+        label: fluent.$t("selection-fill"),
+        icon: "fill",
+        shortcut: "Alt+F",
+        disabled: !selectionStore.hasSelection || editorStateStore.selectedPaletteItemIndex === undefined,
+        onSelect: () => selectionStore.fill(),
+      },
+    ],
+  ];
+
   const desktopMenubarMenus: MenubarMenu[] = [
     { label: fluent.$t("app-menu-file"), items: fileItems },
     { label: fluent.$t("app-menu-pattern"), hidden: patternStore.pattern.isNil, items: patternItems },
+    { label: fluent.$t("app-menu-selection"), items: selectionItems },
     { label: fluent.$t("app-menu-tools"), items: toolsItems },
     { label: fluent.$t("app-menu-window"), items: windowItems },
     { label: fluent.$t("app-menu-help"), items: helpItems },
@@ -354,6 +414,7 @@ const appMenu = computed(() => {
       ...(patternStore.pattern.isNil
         ? []
         : [{ label: fluent.$t("app-menu-pattern"), children: patternItems as DropdownMenuItem[][] }]),
+      { label: fluent.$t("app-menu-selection"), children: selectionItems as DropdownMenuItem[][] },
       { label: fluent.$t("app-menu-tools"), children: toolsItems as DropdownMenuItem[][] },
       { label: fluent.$t("app-menu-window"), children: windowItems as DropdownMenuItem[][] },
       { label: fluent.$t("app-menu-help"), children: helpItems as DropdownMenuItem[][] },
@@ -429,6 +490,25 @@ async function showSystemInfo() {
   }).result;
   if (accepted) await navigator.clipboard.writeText(description);
 }
+
+/**
+ * `Control+A` selects the whole pattern and `Escape` drops the selection,
+ * but only when the focus is not in a text field and no dialog is open (they have their own meaning there).
+ */
+function handleSelectionKeys(e: KeyboardEvent) {
+  if (e.defaultPrevented || patternStore.pattern.isNil) return;
+  const target = e.target as HTMLElement | null;
+  if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+  if (document.querySelector("[role='dialog'], [role='alertdialog']")) return;
+
+  if (e.key === "Escape" && !e.ctrlKey && !e.altKey && !e.shiftKey && selectionStore.hasSelection) {
+    selectionStore.clear();
+  } else if (e.code === "KeyA" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+    e.preventDefault();
+    selectionStore.selectAll();
+  }
+}
+useEventListener(document, "keydown", handleSelectionKeys);
 
 useShortcuts({
   // `Control+Shift+Z` (the redo button's shortcut) is the main redo shortcut; `Control+Y` is kept as an alternative.

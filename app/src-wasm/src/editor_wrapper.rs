@@ -166,6 +166,21 @@ impl EditorWrapper {
     self.remove_stitch_at_impl(project_id, layer_index, x, y).await
   }
 
+  /// Removes and adds many stitches of the pattern layer in a single history step.
+  /// Both arguments are Borsh-encoded `Vec<Stitch>`.
+  #[wasm_bindgen(js_name = "replaceStitches")]
+  pub async fn replace_stitches(
+    &self,
+    project_id: &str,
+    layer_index: u32,
+    remove_data: &[u8],
+    add_data: &[u8],
+  ) -> Result<(), Error> {
+    self
+      .replace_stitches_impl(project_id, layer_index, remove_data, add_data)
+      .await
+  }
+
   /// Updates fabric properties.
   #[wasm_bindgen(js_name = "updateFabric")]
   pub async fn update_fabric(&self, project_id: &str, fabric_data: &[u8]) -> Result<(), Error> {
@@ -723,6 +738,40 @@ impl EditorWrapper {
           x,
           y,
           removed_stitches: None,
+        }),
+      )
+      .await
+  }
+
+  #[tracing::instrument(
+    name = "EditorWrapper::replace_stitches",
+    level = "debug",
+    skip(self, remove_data, add_data),
+    err
+  )]
+  async fn replace_stitches_impl(
+    &self,
+    project_id: &str,
+    layer_index: u32,
+    remove_data: &[u8],
+    add_data: &[u8],
+  ) -> Result<(), Error> {
+    let project_id = project_id.parse::<EmbroiderlyProjectId>()?;
+    let remove: Vec<Stitch> = borsh::from_slice(remove_data)?;
+    let add: Vec<Stitch> = borsh::from_slice(add_data)?;
+    if remove.is_empty() && add.is_empty() {
+      return Ok(());
+    }
+
+    self
+      .dispatch(
+        project_id,
+        EditorAction::Stitch(StitchAction::Replace {
+          layer_index,
+          remove,
+          add,
+          removed: None,
+          conflicts: None,
         }),
       )
       .await

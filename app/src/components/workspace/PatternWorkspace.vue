@@ -12,11 +12,11 @@ import { PaletteItem } from "~/lib/pattern/";
 import type { Pattern } from "~/lib/pattern/";
 import { StitchGraphics } from "~/lib/pixi/";
 import { getMouseButtons } from "~/lib/pixi/utils/";
-import { EyedropperTool, StitchTool, tools } from "~/lib/tools/";
+import { EyedropperTool, SelectionTool, StitchTool, tools } from "~/lib/tools/";
 import type { PatternEditorTool, PatternEditorToolContext } from "~/lib/tools/";
 import type { ToolEventDetail, TransformEventDetail } from "~/lib/types/";
 import { LoggerService } from "~/services/";
-import { PaletteMode, useEditorStateStore, usePatternStore } from "~/stores/";
+import { PaletteMode, useEditorStateStore, usePatternStore, useSelectionStore } from "~/stores/";
 import { addSymbolFonts } from "~/utils/font-face.ts";
 
 export interface PatternWorkspaceProps extends Omit<PatternCanvasProps, "pattern"> {
@@ -44,6 +44,7 @@ const toast = useToast();
 
 const editorStateStore = useEditorStateStore();
 const patternStore = usePatternStore();
+const selectionStore = useSelectionStore();
 
 const patternCanvas = useTemplateRef<InstanceType<typeof PatternCanvas>>("patternCanvas");
 
@@ -191,7 +192,15 @@ let isErasingWithRightButton = false;
 
 const isShiftPressed = useKeyModifier("Shift", { initial: false });
 /** Whether to show the eyedropper cursor over the canvas. */
-const isEyedropperCursor = computed(() => isShiftPressed.value || editorStateStore.selectedTool === tools.Eyedropper);
+const isEyedropperCursor = computed(
+  () => (isShiftPressed.value && !isSelectionTool()) || editorStateStore.selectedTool === tools.Eyedropper,
+);
+
+/** Whether a selection tool is selected (with it, `Shift` adds to the selection instead of picking a color). */
+function isSelectionTool() {
+  // `instanceof`, since the selected tool is wrapped into a reactive proxy.
+  return editorStateStore.selectedTool instanceof SelectionTool;
+}
 
 /** Selects the palette item of the stitch under the pointer, if any. */
 function pickPaletteItem({ event, end }: ToolEventDetail) {
@@ -258,7 +267,8 @@ async function handleToolMainAction(detail: ToolEventDetail) {
   }
   if (patternStore.pattern.isNil || editorStateStore.paletteMode === PaletteMode.Editing) return;
   if (detail.event.type === "pointerdown") {
-    isPickingPaletteItem = detail.modifiers.mod2 || editorStateStore.selectedTool === tools.Eyedropper;
+    isPickingPaletteItem =
+      (detail.modifiers.mod2 && !isSelectionTool()) || editorStateStore.selectedTool === tools.Eyedropper;
   }
   if (isPickingPaletteItem) return pickPaletteItem(detail);
   await editorStateStore.selectedTool.main(createPatternEditorToolContext(detail));
@@ -314,6 +324,7 @@ function createPatternEditorToolContext(detail: ToolEventDetail): PatternEditorT
   return {
     ...detail,
     pattern: patternStore.pattern,
+    layerIndex: editorStateStore.selectedLayerIndex,
     api: {
       async addStitch(stitch) {
         const palindex = editorStateStore.selectedPaletteItemIndex;
@@ -341,6 +352,12 @@ function createPatternEditorToolContext(detail: ToolEventDetail): PatternEditorT
         getSettings: () => patternCanvas.value?.getReferenceImageSettings(),
         focus: () => patternCanvas.value?.focusReferenceImage(),
         blur: () => patternCanvas.value?.blurReferenceImage(),
+      },
+
+      selection: {
+        get: () => selectionStore.get(patternStore.pattern),
+        set: (mask) => selectionStore.setActive(mask),
+        preview: (points, closed) => patternCanvas.value?.setSelectionPreview(points, closed),
       },
 
       hint: {
@@ -404,6 +421,7 @@ async function loadSymbolFonts(fonts: string[]) {
         active && editorStateStore.highlightSelectedColor ? editorStateStore.selectedPaletteItemIndex : undefined
       "
       :show-gaps="editorStateStore.showGaps"
+      :selection="selectionStore.get(pattern)"
       :class="[$style.canvas, { [$style.eyedropper]: isEyedropperCursor }]"
       @tool-main-action="handleToolMainAction"
       @tool-anti-action="handleToolAntiAction"

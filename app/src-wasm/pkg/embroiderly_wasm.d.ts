@@ -122,6 +122,11 @@ export class EditorWrapper {
      */
     reorderPaletteItems(project_id: string, old_position: number, new_position: number): Promise<void>;
     /**
+     * Removes and adds many stitches of the pattern layer in a single history step.
+     * Both arguments are Borsh-encoded `Vec<Stitch>`.
+     */
+    replaceStitches(project_id: string, layer_index: number, remove_data: Uint8Array, add_data: Uint8Array): Promise<void>;
+    /**
      * Encodes the pattern and writes it to the associated file handle.
      * If `handle` is provided it is persisted in IndexedDB and used for this write.
      * If `handle` is `null` and no handle is stored, returns a `NoFileHandle` error.
@@ -334,6 +339,7 @@ export interface InitOutput {
     readonly editorwrapper_removeStitchAt: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
     readonly editorwrapper_renameLayer: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
     readonly editorwrapper_reorderPaletteItems: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly editorwrapper_replaceStitches: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => any;
     readonly editorwrapper_savePattern: (a: number, b: number, c: number, d: number) => any;
     readonly editorwrapper_setAutoSaveInterval: (a: number, b: number) => void;
     readonly editorwrapper_setPaletteItemSymbol: (a: number, b: number, c: number, d: number, e: number) => any;

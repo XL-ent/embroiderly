@@ -5,6 +5,7 @@ import { onMounted, onUnmounted, useTemplateRef, watch } from "vue";
 import { PatternEvent } from "~/lib/pattern/";
 import type { DisplaySettings, LineStitch, NodeStitch, Pattern } from "~/lib/pattern/";
 import { PatternApplication } from "~/lib/pixi/";
+import type { SelectionMask } from "~/lib/selection/";
 import { ToolEvent } from "~/lib/types/";
 import type {
   PatternOptions,
@@ -25,6 +26,8 @@ export interface PatternCanvasProps {
   highlightedPaletteItem?: number;
   /** Whether to show fabric-colored gaps between stitches. */
   showGaps?: boolean;
+  /** The selected cells to outline. */
+  selection?: SelectionMask;
 }
 
 export interface PatternCanvasEmits {
@@ -52,6 +55,7 @@ function updatePatternView(pattern: Pattern, { fit = true }: { fit?: boolean } =
   if (props.patternOptions?.layerLayout) patternView.layerLayout = props.patternOptions.layerLayout;
   patternView.setHighlightedPaletteItem(props.highlightedPaletteItem);
   patternView.setShowGaps(props.showGaps ?? false);
+  patternView.setSelection(props.selection);
 
   const { signal } = patternAbortController;
 
@@ -146,21 +150,19 @@ function updatePatternView(pattern: Pattern, { fit = true }: { fit?: boolean } =
     { signal },
   );
 
-  // Stitches got other palette indexes (a color was removed, merged or restored), so re-render the whole pattern.
-  // A single palette change emits several events, so the re-render is batched.
+  // Stitches got other palette indexes (a color was removed, merged or restored) or many stitches changed at once,
+  // so re-render the whole pattern. A single change emits several events, so the re-render is batched.
   let reindexScheduled = false;
-  pattern.addEventListener(
-    PatternEvent.ReindexPaletteItems,
-    () => {
-      if (reindexScheduled) return;
-      reindexScheduled = true;
-      queueMicrotask(() => {
-        if (signal.aborted) return;
-        updatePatternView(pattern, { fit: false });
-      });
-    },
-    { signal },
-  );
+  const scheduleRebuild = () => {
+    if (reindexScheduled) return;
+    reindexScheduled = true;
+    queueMicrotask(() => {
+      if (signal.aborted) return;
+      updatePatternView(pattern, { fit: false });
+    });
+  };
+  pattern.addEventListener(PatternEvent.ReindexPaletteItems, scheduleRebuild, { signal });
+  pattern.addEventListener(PatternEvent.RebuildStitches, scheduleRebuild, { signal });
 }
 
 watch(
@@ -182,6 +184,10 @@ watch(
 watch(
   () => props.highlightedPaletteItem,
   (palindex) => patternApplication.view?.setHighlightedPaletteItem(palindex),
+);
+watch(
+  () => props.selection,
+  (mask) => patternApplication.view?.setSelection(mask),
 );
 watch(
   () => props.showGaps,
@@ -214,6 +220,8 @@ defineExpose({
   drawLineHint: (stitch: LineStitch) => patternApplication.view?.drawLineHint(stitch),
   drawNodeHint: (stitch: NodeStitch) => patternApplication.view?.drawNodeHint(stitch),
   clearHint: () => patternApplication.view?.clearHint(),
+  setSelectionPreview: (points: { x: number; y: number }[] | undefined, closed?: boolean) =>
+    patternApplication.view?.setSelectionPreview(points, closed),
 });
 
 onMounted(async () => {

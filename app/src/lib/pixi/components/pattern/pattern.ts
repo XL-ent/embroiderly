@@ -23,6 +23,7 @@ import {
   ReferenceImageSettings,
 } from "~/lib/pattern/";
 import type { Stitch } from "~/lib/pattern/";
+import type { SelectionMask } from "~/lib/selection/";
 import { LayerLayout } from "~/lib/types/";
 
 import { STITCH_SCALE_FACTOR } from "../../constants.ts";
@@ -33,6 +34,7 @@ import { GapsView } from "./gaps.ts";
 import { GridView } from "./grid.ts";
 import { ReferenceImageView } from "./image.ts";
 import { Rulers } from "./rulers.ts";
+import { SelectionView } from "./selection.ts";
 import {
   StitchGraphics,
   StitchGraphicsContainer,
@@ -120,6 +122,7 @@ export class PatternView extends Container {
   #layerContainers = new Map<number, LayerContainers>();
 
   #stitchesHint = new StitchesHint();
+  #selection = new SelectionView();
 
   #overlay = new RenderLayer();
 
@@ -512,6 +515,7 @@ export class PatternView extends Container {
       this.#gaps,
       ...stitchTypesAfterGrid,
       this.#stitchesHint,
+      this.#selection,
       this.#rulers,
       this.#overlay,
     );
@@ -617,6 +621,14 @@ export class PatternView extends Container {
 
   clearHint() {
     this.#stitchesHint.clear();
+  }
+
+  setSelection(mask: SelectionMask | undefined) {
+    this.#selection.setSelection(mask);
+  }
+
+  setSelectionPreview(points: { x: number; y: number }[] | undefined, closed?: boolean) {
+    this.#selection.setPreview(points, closed);
   }
 
   /**

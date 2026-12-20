@@ -16,6 +16,7 @@ import {
   PartStitchKind,
   LineStitch,
   NodeStitch,
+  stitchKey,
 } from "./stitches.ts";
 import type { Stitch } from "./stitches.ts";
 
@@ -261,6 +262,53 @@ export class Pattern extends EventTarget {
     this.dispatchEvent(new CustomEvent(PatternEvent.AddStitch, { detail: { layerIndex, stitch } }));
   }
 
+  /**
+   * Adds many stitches to the pattern on the given layer.
+   * Small batches emit an event per stitch, large ones a single `RebuildStitches` event (re-rendering everything is cheaper).
+   */
+  addStitches(layerIndex: number, stitches: Stitch[]) {
+    if (stitches.length < BULK_STITCHES_THRESHOLD) {
+      for (const stitch of stitches) this.addStitch(layerIndex, stitch);
+      return;
+    }
+
+    const layer = this.#layers.get(layerIndex)!;
+    for (const stitch of stitches) {
+      if (stitch instanceof FullStitch) layer.fullstitches.push(stitch);
+      else if (stitch instanceof PartStitch) layer.partstitches.push(stitch);
+      else if (stitch instanceof LineStitch) layer.linestitches.push(stitch);
+      else if (stitch instanceof NodeStitch) layer.nodestitches.push(stitch);
+    }
+    this.dispatchEvent(new CustomEvent(PatternEvent.RebuildStitches));
+  }
+
+  /**
+   * Removes many stitches from the pattern on the given layer.
+   * Small batches emit an event per stitch, large ones a single `RebuildStitches` event.
+   */
+  removeStitches(layerIndex: number, stitches: Stitch[]) {
+    if (stitches.length < BULK_STITCHES_THRESHOLD) {
+      for (const stitch of stitches) this.removeStitch(layerIndex, stitch);
+      return;
+    }
+
+    const keys = new Set(stitches.map((stitch) => stitchKey(stitch)));
+    const layer = this.#layers.get(layerIndex)!;
+    // Like `removeStitch`, only the first stitch equal to a removed one is dropped.
+    const keep = <T extends Stitch>(array: T[]) =>
+      array.filter((stitch) => {
+        const key = stitchKey(stitch);
+        if (!keys.has(key)) return true;
+        keys.delete(key);
+        return false;
+      });
+    layer.fullstitches = keep(layer.fullstitches);
+    layer.partstitches = keep(layer.partstitches);
+    layer.linestitches = keep(layer.linestitches);
+    layer.nodestitches = keep(layer.nodestitches);
+    this.dispatchEvent(new CustomEvent(PatternEvent.RebuildStitches));
+  }
+
   /** Removes a stitch from the pattern on the given layer. */
   removeStitch(layerIndex: number, stitch: Stitch) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -389,6 +437,9 @@ export class Pattern extends EventTarget {
   }
 }
 
+/** From this number of stitches, a batch change re-renders the whole pattern instead of updating stitch by stitch. */
+const BULK_STITCHES_THRESHOLD = 200;
+
 export const enum PatternEvent {
   UpdateReferenceImage = "image:set",
   UpdateReferenceImageSettings = "image:settings:update",
@@ -400,6 +451,8 @@ export const enum PatternEvent {
 
   AddStitch = "stitches:add",
   RemoveStitch = "stitches:remove",
+  /** Many stitches were added or removed at once, so all stitches must be re-rendered. */
+  RebuildStitches = "stitches:rebuild",
 
   AddPaletteItem = "palette:add_palette_item",
   RemovePaletteItem = "palette:remove_palette_item",
