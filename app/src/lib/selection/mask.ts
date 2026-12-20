@@ -175,3 +175,47 @@ export function flipCell(
 ): [number, number] {
   return direction === "horizontal" ? [bounds.minX + bounds.maxX - x, y] : [x, bounds.minY + bounds.maxY - y];
 }
+
+/** Returns a new mask with the selection moved by the given number of cells (cells moved outside are dropped). */
+export function shiftMask(mask: SelectionMask, dx: number, dy: number) {
+  const result = new SelectionMask(mask.width, mask.height);
+  for (let y = 0; y < mask.height; y++) {
+    for (let x = 0; x < mask.width; x++) {
+      if (!mask.has(x, y)) continue;
+      const [nx, ny] = [x + dx, y + dy];
+      if (nx >= 0 && ny >= 0 && nx < mask.width && ny < mask.height) result.cells[ny * mask.width + nx] = 1;
+    }
+  }
+  return result;
+}
+
+/**
+ * Returns how a cell moves when the selection is rotated by 90° clockwise around the center of its bounds.
+ * The rotated bounds are shifted to stay within the pattern if they fit.
+ */
+export function rotationTransform(bounds: CellBounds, patternWidth: number, patternHeight: number) {
+  const w = bounds.maxX - bounds.minX + 1;
+  const h = bounds.maxY - bounds.minY + 1;
+  // The rotated bounds are h×w, centered on the same point.
+  let minX = bounds.minX + Math.floor((w - h) / 2);
+  let minY = bounds.minY + Math.floor((h - w) / 2);
+  minX = Math.max(0, Math.min(minX, patternWidth - h));
+  minY = Math.max(0, Math.min(minY, patternHeight - w));
+  return (x: number, y: number): [number, number] => [minX + (h - 1 - (y - bounds.minY)), minY + (x - bounds.minX)];
+}
+
+/** Returns a new mask rotated by 90° clockwise (see `rotationTransform`). */
+export function rotateMask(mask: SelectionMask) {
+  const result = new SelectionMask(mask.width, mask.height);
+  const bounds = mask.bounds;
+  if (!bounds) return result;
+  const transform = rotationTransform(bounds, mask.width, mask.height);
+  for (let y = bounds.minY; y <= bounds.maxY; y++) {
+    for (let x = bounds.minX; x <= bounds.maxX; x++) {
+      if (!mask.has(x, y)) continue;
+      const [nx, ny] = transform(x, y);
+      if (nx >= 0 && ny >= 0 && nx < mask.width && ny < mask.height) result.cells[ny * mask.width + nx] = 1;
+    }
+  }
+  return result;
+}

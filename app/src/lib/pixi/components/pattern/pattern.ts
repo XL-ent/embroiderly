@@ -35,6 +35,7 @@ import { GridView } from "./grid.ts";
 import { ReferenceImageView } from "./image.ts";
 import { Rulers } from "./rulers.ts";
 import { SelectionView } from "./selection.ts";
+import type { FloatingPreview } from "./selection.ts";
 import {
   StitchGraphics,
   StitchGraphicsContainer,
@@ -627,6 +628,14 @@ export class PatternView extends Container {
     this.#selection.setSelection(mask);
   }
 
+  setSelectionZoom(zoom: number) {
+    this.#selection.setZoom(zoom);
+  }
+
+  setFloatingPreview(preview: FloatingPreview | undefined) {
+    this.#selection.setFloating(preview);
+  }
+
   setSelectionPreview(points: { x: number; y: number }[] | undefined, closed?: boolean) {
     this.#selection.setPreview(points, closed);
   }
@@ -637,6 +646,7 @@ export class PatternView extends Container {
    * @param bounds - The bounds of the viewport to adjust the ruler position.
    */
   adjustZoom(zoom: number, bounds?: Bounds) {
+    this.#selection.setZoom(zoom);
     this.#grid.renderGrid();
     this.#rulers.renderRulers(zoom, bounds);
   }

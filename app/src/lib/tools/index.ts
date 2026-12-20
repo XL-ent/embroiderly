@@ -16,6 +16,7 @@ import type { ToolEventDetail } from "~/lib/types/";
 import { CursorTool } from "./cursor.tool.ts";
 import { EraserTool } from "./eraser.tool.ts";
 import { EyedropperTool } from "./eyedropper.tool.ts";
+import { MoveTool } from "./move.tool.ts";
 import { SelectionShape, SelectionTool } from "./selection.tool.ts";
 import { StitchTool, StitchCorner } from "./stitch.tool.ts";
 
@@ -51,6 +52,7 @@ export const tools = Object.freeze({
   SelectRectangle: new SelectionTool(SelectionShape.Rectangle),
   SelectLasso: new SelectionTool(SelectionShape.Lasso),
   SelectMagicWand: new SelectionTool(SelectionShape.MagicWand),
+  Move: new MoveTool(),
 });
 
 export interface PatternEditorTool {
@@ -125,6 +127,10 @@ export interface PatternEditorToolContext extends ToolEventDetail {
       set(mask: SelectionMask | undefined): void;
       /** Draws the shape of a selection being made (`undefined` clears it). */
       preview(points: { x: number; y: number }[] | undefined, closed?: boolean): void;
+      /** Draws the selected crosses moved by the offset (`undefined` clears it). */
+      previewMove(offset: { dx: number; dy: number } | undefined): void;
+      /** Moves the selected crosses by the given number of cells. */
+      move(dx: number, dy: number): Promise<void>;
     };
 
     hint: {
@@ -144,4 +150,4 @@ export interface PatternEditorToolContext extends ToolEventDetail {
   };
 }
 
-export { StitchTool, EraserTool, CursorTool, EyedropperTool, SelectionTool, SelectionShape };
+export { StitchTool, EraserTool, CursorTool, EyedropperTool, SelectionTool, SelectionShape, MoveTool };

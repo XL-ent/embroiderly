@@ -184,6 +184,15 @@ export function useToolItems() {
     },
   ]);
 
+  const move = computed<ToolSelectItem[]>(() => [
+    {
+      value: tools.Move,
+      label: fluent.$t("selection-tool-move"),
+      icon: "move",
+      shortcut: "V",
+    },
+  ]);
+
   return {
     fullstitches,
     petitestitches,
@@ -195,5 +204,6 @@ export function useToolItems() {
     cursor,
     eyedropper,
     selection,
+    move,
   };
 }

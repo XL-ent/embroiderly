@@ -50,6 +50,7 @@ const {
   cursor,
   eyedropper,
   selection,
+  move,
 } = useToolItems();
 
 // Define shorter key sequences for enabling top-left and bottom-left positional stitch tools if the user hasn't typed the full shortcut.
@@ -95,6 +96,12 @@ useShortcuts({
       v-model="editorStateStore.selectedTool"
       v-bind="toolSelectProps"
       :items="selection"
+      :selection-color="undefined"
+    />
+    <ToolSelect
+      v-model="editorStateStore.selectedTool"
+      v-bind="toolSelectProps"
+      :items="move"
       :selection-color="undefined"
     />
   </div>

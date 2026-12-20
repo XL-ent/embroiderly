@@ -39,6 +39,12 @@ selection-flip-horizontal = Віддзеркалити горизонтальн�
 selection-flip-vertical = Віддзеркалити вертикально
 selection-fill = Залити вибраним кольором
 
+selection-tool-move = Перемістити виділене
+selection-rotate = Повернути на 90° за годинниковою
+selection-copy = Копіювати
+selection-cut = Вирізати
+selection-paste = Вставити
+
 app-menu-tools = Інструменти
 
 app-menu-window = Вікно

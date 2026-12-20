@@ -1,23 +1,61 @@
 import { defineStore } from "pinia";
 import { computed, shallowRef } from "vue";
 
-import type { Layer, Pattern } from "~/lib/pattern/";
-import { deleteSelection, fillSelection, flipSelection, SelectionMask } from "~/lib/selection/";
-import type { LayerChanges } from "~/lib/selection/";
+import { useEditor } from "~/composables/useEditor.ts";
+import { usePaletteTransfer } from "~/composables/usePaletteTransfer.ts";
+import type { Layer, PaletteItem, Pattern } from "~/lib/pattern/";
+import {
+  copySelection,
+  deleteSelection,
+  fillSelection,
+  flipSelection,
+  moveSelection,
+  placeFragment,
+  rotateMask,
+  rotateSelection,
+  SelectionMask,
+  shiftMask,
+} from "~/lib/selection/";
+import type { LayerChanges, SelectionFragment } from "~/lib/selection/";
 
 import { useEditorStateStore } from "./useEditorStateStore.ts";
 import { usePatternStore } from "./usePatternStore.ts";
 
+/** How many selection changes can be undone. */
+const SELECTION_HISTORY_LIMIT = 50;
+
+interface SelectionHistory {
+  undo: (SelectionMask | undefined)[];
+  redo: (SelectionMask | undefined)[];
+}
+
+/** The fragment in the clipboard and the colors of its crosses (to find or add them in the target palette). */
+interface Clipboard {
+  fragment: SelectionFragment;
+  palette: Map<number, PaletteItem>;
+}
+
 /**
  * Holds the selected cells of every open pattern and runs the actions on the selection of the active pattern.
  *
- * The selection is not a part of the pattern's history: undoing an action restores the stitches, not the selection.
+ * Selection changes have their own short history: `Ctrl+Z` first undoes the selection changes made since the last
+ * change of the pattern, then the pattern changes. Any pattern change (including its undo) drops that history.
  */
 export const useSelectionStore = defineStore("embroiderly-selection", () => {
   const patternStore = usePatternStore();
   const editorStateStore = useEditorStateStore();
+  const { events } = useEditor();
+  const { ensurePaletteItem } = usePaletteTransfer();
 
   const selections = shallowRef(new Map<string, SelectionMask>());
+  const histories = new Map<string, SelectionHistory>();
+  /** Bumped on history changes, so `canUndo`/`canRedo` are recomputed. */
+  const historyVersion = shallowRef(0);
+  const clipboard = shallowRef<Clipboard>();
+
+  events.on("app:pattern-changed", (patternId) => {
+    if (histories.delete(patternId)) historyVersion.value++;
+  });
 
   /** Returns the selection of a pattern, if it matches the pattern's size (it's dropped when the fabric is resized). */
   function get(pattern: Pattern): SelectionMask | undefined {
@@ -38,8 +76,59 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
   const active = computed(() => get(patternStore.pattern));
   const hasSelection = computed(() => active.value !== undefined);
 
-  function setActive(mask: SelectionMask | undefined) {
-    if (!patternStore.pattern.isNil) set(patternStore.pattern.id, mask);
+  /**
+   * Replaces the selection of the active pattern.
+   * @param record Whether the change can be undone (the user selected something), or it follows a pattern change.
+   */
+  function setActive(mask: SelectionMask | undefined, { record = true }: { record?: boolean } = {}) {
+    const pattern = patternStore.pattern;
+    if (pattern.isNil) return;
+    const previous = get(pattern);
+    if (previous === mask || (!previous && (!mask || mask.isEmpty))) return;
+
+    if (record) {
+      const history = histories.get(pattern.id) ?? { undo: [], redo: [] };
+      history.undo.push(previous);
+      if (history.undo.length > SELECTION_HISTORY_LIMIT) history.undo.shift();
+      history.redo = [];
+      histories.set(pattern.id, history);
+      historyVersion.value++;
+    }
+    set(pattern.id, mask);
+  }
+
+  const canUndoSelection = computed(() => {
+    void historyVersion.value;
+    const pattern = patternStore.pattern;
+    return !pattern.isNil && (histories.get(pattern.id)?.undo.length ?? 0) > 0;
+  });
+
+  /** Undoes the last selection change if there is one since the last pattern change, otherwise the last pattern change. */
+  async function undo() {
+    const pattern = patternStore.pattern;
+    if (pattern.isNil) return;
+    const history = histories.get(pattern.id);
+    if (history?.undo.length) {
+      history.redo.push(get(pattern));
+      set(pattern.id, history.undo.pop());
+      historyVersion.value++;
+      return;
+    }
+    await patternStore.undo();
+  }
+
+  /** Redoes the last undone selection change, otherwise the last undone pattern change. */
+  async function redo() {
+    const pattern = patternStore.pattern;
+    if (pattern.isNil) return;
+    const history = histories.get(pattern.id);
+    if (history?.redo.length) {
+      history.undo.push(get(pattern));
+      set(pattern.id, history.redo.pop());
+      historyVersion.value++;
+      return;
+    }
+    await patternStore.redo();
   }
 
   function selectAll() {
@@ -74,13 +163,18 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     });
   }
 
-  async function apply(changes: LayerChanges[]) {
+  /**
+   * Applies the changes in one history step.
+   * @param before Other changes (e.g. adding palette items) to put into the same step.
+   */
+  async function apply(changes: LayerChanges[], before?: () => Promise<void>) {
     const effective = changes.filter((c) => c.remove.length || c.add.length);
-    if (!effective.length) return;
-    // A change of several layers must still be undone in one step.
-    const transaction = effective.length > 1;
+    if (!effective.length && !before) return;
+    // Several changes must still be undone in one step.
+    const transaction = effective.length > 1 || before !== undefined;
     if (transaction) await patternStore.startTransaction();
     try {
+      await before?.();
       for (const { layerIndex, remove, add } of effective) {
         await patternStore.replaceStitches(layerIndex, remove, add);
       }
@@ -100,7 +194,23 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     if (!mask) return;
     await apply(changesOfTargetLayers((layer) => flipSelection(layer, mask, direction)));
     // The selection follows the mirrored crosses.
-    setActive(mask.flip(direction));
+    setActive(mask.flip(direction), { record: false });
+  }
+
+  /** Rotates the selection by 90° clockwise. */
+  async function rotate() {
+    const mask = active.value;
+    if (!mask) return;
+    await apply(changesOfTargetLayers((layer) => rotateSelection(layer, mask)));
+    setActive(rotateMask(mask), { record: false });
+  }
+
+  /** Moves the selected crosses by the given number of cells, replacing whatever is there. */
+  async function move(dx: number, dy: number) {
+    const mask = active.value;
+    if (!mask || (dx === 0 && dy === 0)) return;
+    await apply(changesOfTargetLayers((layer) => moveSelection(layer, mask, dx, dy)));
+    setActive(shiftMask(mask, dx, dy), { record: false });
   }
 
   /** Fills the selection with the selected palette color. */
@@ -111,5 +221,76 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     await apply(changesOfTargetLayers((layer) => fillSelection(layer, mask, palindex)));
   }
 
-  return { get, set, active, hasSelection, setActive, selectAll, clear, invert, deleteSelected, flip, fill };
+  /** Copies the selection of the active layer into the app's clipboard (not the system one). */
+  function copy() {
+    const mask = active.value;
+    const target = targetLayers()[0];
+    if (!mask || !target) return false;
+    const fragment = copySelection(target.layer, mask);
+    if (!fragment) return false;
+
+    const palette = new Map<number, PaletteItem>();
+    for (const { palindex } of fragment.stitches) {
+      const item = patternStore.pattern.palette.get(palindex);
+      if (item) palette.set(palindex, item);
+    }
+    clipboard.value = { fragment, palette };
+    return true;
+  }
+
+  async function cut() {
+    if (copy()) await deleteSelected();
+  }
+
+  /**
+   * Pastes the clipboard into the active pattern at the place it was copied from (shifted to fit), replacing the crosses there.
+   * Colors are matched by brand and number; missing ones are added to the palette (in the same undo step).
+   * The pasted cells become the selection, so they can be moved right away.
+   */
+  async function paste() {
+    const content = clipboard.value;
+    const pattern = patternStore.pattern;
+    const target = targetLayers()[0];
+    if (!content || pattern.isNil || !target) return;
+
+    const mapping = new Map<number, number>();
+    await apply([], async () => {
+      for (const [palindex, item] of content.palette) {
+        const mapped = await ensurePaletteItem(item);
+        if (mapped !== undefined) mapping.set(palindex, mapped);
+      }
+      const { add } = placeFragment(content.fragment, pattern.fabric.width, pattern.fabric.height, (palindex) =>
+        mapping.get(palindex),
+      );
+      if (add.length) await patternStore.replaceStitches(target.layerIndex, [], add);
+    });
+
+    const { mask } = placeFragment(content.fragment, pattern.fabric.width, pattern.fabric.height, () => undefined);
+    setActive(mask, { record: false });
+  }
+
+  const hasClipboard = computed(() => clipboard.value !== undefined);
+
+  return {
+    get,
+    set,
+    active,
+    hasSelection,
+    hasClipboard,
+    canUndoSelection,
+    setActive,
+    undo,
+    redo,
+    selectAll,
+    clear,
+    invert,
+    deleteSelected,
+    flip,
+    rotate,
+    move,
+    fill,
+    copy,
+    cut,
+    paste,
+  };
 });
