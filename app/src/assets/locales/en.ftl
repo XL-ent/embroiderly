@@ -27,6 +27,18 @@ app-menu-file-quit = Quit { -app-name }
 
 app-menu-pattern = Pattern
 
+app-menu-selection = Selection
+selection-tool-rectangle = Rectangular selection
+selection-tool-lasso = Lasso selection
+selection-tool-magic-wand = Magic wand (Ctrl: the whole color)
+selection-select-all = Select all
+selection-deselect = Deselect
+selection-invert = Invert selection
+selection-delete = Delete selected
+selection-flip-horizontal = Flip horizontally
+selection-flip-vertical = Flip vertically
+selection-fill = Fill with the selected color
+
 app-menu-tools = Tools
 
 app-menu-window = Window

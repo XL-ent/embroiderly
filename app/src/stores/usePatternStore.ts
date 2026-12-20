@@ -19,6 +19,7 @@ import {
   ReferenceImageSettings,
   PatternPdf,
   serializeStitch,
+  serializeStitches,
 } from "~/lib/pattern/";
 import type { BrandPaletteItem, Stitch, Symbol } from "~/lib/pattern/";
 import { readPatternMeta, withPatternImages, withPatternMeta } from "~/pdf-export/lib/meta/";
@@ -229,11 +230,19 @@ export const usePatternStore = defineStore("embroiderly-pattern", () => {
     if (pattern.value.isNil) return;
     await editor.removeStitchAt(pattern.value.id, layerIndex, x, y);
   }
+  /**
+   * Removes and adds many stitches of a layer in a single history step (used by the selection actions).
+   * The stitches are removed first, then added, replacing anything they conflict with.
+   */
+  async function replaceStitches(layerIndex: number, remove: Stitch[], add: Stitch[]) {
+    if (pattern.value.isNil || (!remove.length && !add.length)) return;
+    await editor.replaceStitches(pattern.value.id, layerIndex, serializeStitches(remove), serializeStitches(add));
+  }
   events.on("stitches:add", ({ layerIndex, stitches }) => {
-    for (const stitch of stitches) pattern.value.addStitch(layerIndex, stitch);
+    pattern.value.addStitches(layerIndex, stitches);
   });
   events.on("stitches:remove", ({ layerIndex, stitches }) => {
-    for (const stitch of stitches) pattern.value.removeStitch(layerIndex, stitch);
+    pattern.value.removeStitches(layerIndex, stitches);
   });
 
   async function updateDisplaySettings(settings: DisplaySettings) {
@@ -339,6 +348,7 @@ export const usePatternStore = defineStore("embroiderly-pattern", () => {
     addStitch,
     removeStitch,
     removeStitchAt,
+    replaceStitches,
     updateDisplaySettings,
     setDisplayMode,
     showSymbols,

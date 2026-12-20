@@ -3,3 +3,4 @@ export * from "./grid.ts";
 export * from "./pattern.ts";
 export * from "./stitches.ts";
 export * from "./image.ts";
+export * from "./selection.ts";

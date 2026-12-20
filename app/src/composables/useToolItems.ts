@@ -163,6 +163,27 @@ export function useToolItems() {
     },
   ]);
 
+  const selection = computed<ToolSelectItem[]>(() => [
+    {
+      value: tools.SelectRectangle,
+      label: fluent.$t("selection-tool-rectangle"),
+      icon: "select-rectangle",
+      shortcut: "M",
+    },
+    {
+      value: tools.SelectLasso,
+      label: fluent.$t("selection-tool-lasso"),
+      icon: "select-lasso",
+      shortcut: "L",
+    },
+    {
+      value: tools.SelectMagicWand,
+      label: fluent.$t("selection-tool-magic-wand"),
+      icon: "select-magic-wand",
+      shortcut: "W",
+    },
+  ]);
+
   return {
     fullstitches,
     petitestitches,
@@ -173,5 +194,6 @@ export function useToolItems() {
     eraser,
     cursor,
     eyedropper,
+    selection,
   };
 }

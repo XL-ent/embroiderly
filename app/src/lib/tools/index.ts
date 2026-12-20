@@ -10,11 +10,13 @@ import {
   ReferenceImageSettings,
 } from "~/lib/pattern/";
 import type { Stitch } from "~/lib/pattern/";
+import type { SelectionMask } from "~/lib/selection/";
 import type { ToolEventDetail } from "~/lib/types/";
 
 import { CursorTool } from "./cursor.tool.ts";
 import { EraserTool } from "./eraser.tool.ts";
 import { EyedropperTool } from "./eyedropper.tool.ts";
+import { SelectionShape, SelectionTool } from "./selection.tool.ts";
 import { StitchTool, StitchCorner } from "./stitch.tool.ts";
 
 export const tools = Object.freeze({
@@ -45,6 +47,10 @@ export const tools = Object.freeze({
   Eraser: new EraserTool(),
   Cursor: new CursorTool(),
   Eyedropper: new EyedropperTool(),
+
+  SelectRectangle: new SelectionTool(SelectionShape.Rectangle),
+  SelectLasso: new SelectionTool(SelectionShape.Lasso),
+  SelectMagicWand: new SelectionTool(SelectionShape.MagicWand),
 });
 
 export interface PatternEditorTool {
@@ -64,6 +70,9 @@ export interface PatternEditorTool {
 export interface PatternEditorToolContext extends ToolEventDetail {
   /** The view of the current pattern being edited. */
   readonly pattern: Pattern;
+
+  /** The index of the layer being edited. */
+  readonly layerIndex: number;
 
   /**
    * A collection of functions that call the **real** API.
@@ -109,6 +118,15 @@ export interface PatternEditorToolContext extends ToolEventDetail {
       blur(): void;
     };
 
+    selection: {
+      /** Returns the current selection of the pattern. */
+      get(): SelectionMask | undefined;
+      /** Replaces the selection of the pattern (`undefined` drops it). */
+      set(mask: SelectionMask | undefined): void;
+      /** Draws the shape of a selection being made (`undefined` clears it). */
+      preview(points: { x: number; y: number }[] | undefined, closed?: boolean): void;
+    };
+
     hint: {
       /**
        * Draws a hint for the given line stitch.
@@ -126,4 +144,4 @@ export interface PatternEditorToolContext extends ToolEventDetail {
   };
 }
 
-export { StitchTool, EraserTool, CursorTool, EyedropperTool };
+export { StitchTool, EraserTool, CursorTool, EyedropperTool, SelectionTool, SelectionShape };

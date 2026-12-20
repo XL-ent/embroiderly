@@ -25,6 +25,19 @@ pub enum StitchAction {
     y: f32,
     removed_stitches: Option<Vec<Stitch>>,
   },
+  /// Removes and adds many stitches of one layer in a single step (used by the selection actions).
+  /// The stitches are removed first, then added (replacing anything they conflict with).
+  ///
+  /// Appended last to keep the Borsh encoding of the persisted history compatible.
+  Replace {
+    layer_index: u32,
+    remove: Vec<Stitch>,
+    add: Vec<Stitch>,
+    /// The stitches which were actually removed (saved on perform to be able to revoke).
+    removed: Option<Vec<Stitch>>,
+    /// The stitches replaced by the added ones (saved on perform to be able to revoke).
+    conflicts: Option<Vec<Stitch>>,
+  },
 }
 
 impl StitchAction {
@@ -89,6 +102,45 @@ impl StitchAction {
           EditorEvent::PatternChanged(embproj.id),
         ])
       }
+      Self::Replace {
+        layer_index,
+        remove,
+        add,
+        removed,
+        conflicts,
+      } => {
+        let removed_now: Vec<Stitch> = remove
+          .iter()
+          .filter_map(|stitch| embproj.pattern.remove_stitch(*layer_index, *stitch))
+          .collect();
+        let mut conflicts_now = Vec::new();
+        for stitch in add.iter() {
+          conflicts_now.extend(embproj.pattern.add_stitch(*layer_index, *stitch));
+        }
+
+        let mut events = Vec::with_capacity(3);
+        let mut removed_events = removed_now.clone();
+        removed_events.extend(conflicts_now.iter().copied());
+        if !removed_events.is_empty() {
+          events.push(EditorEvent::StitchesRemove {
+            layer_index: *layer_index,
+            stitches: removed_events,
+          });
+        }
+        if !add.is_empty() {
+          events.push(EditorEvent::StitchesAdd {
+            layer_index: *layer_index,
+            stitches: add.clone(),
+          });
+        }
+        if !events.is_empty() {
+          events.push(EditorEvent::PatternChanged(embproj.id));
+        }
+
+        *removed = Some(removed_now);
+        *conflicts = Some(conflicts_now);
+        Ok(events)
+      }
     }
   }
 
@@ -148,6 +200,39 @@ impl StitchAction {
           },
           EditorEvent::PatternChanged(embproj.id),
         ])
+      }
+      Self::Replace {
+        layer_index,
+        add,
+        removed,
+        conflicts,
+        ..
+      } => {
+        let removed = removed.take().ok_or(Error::ActionNotPerformed)?;
+        let conflicts = conflicts.take().ok_or(Error::ActionNotPerformed)?;
+
+        embproj.pattern.remove_stitches(*layer_index, add.clone());
+        let mut restored = conflicts;
+        restored.extend(removed);
+        embproj.pattern.add_stitches(*layer_index, restored.clone());
+
+        let mut events = Vec::with_capacity(3);
+        if !add.is_empty() {
+          events.push(EditorEvent::StitchesRemove {
+            layer_index: *layer_index,
+            stitches: add.clone(),
+          });
+        }
+        if !restored.is_empty() {
+          events.push(EditorEvent::StitchesAdd {
+            layer_index: *layer_index,
+            stitches: restored,
+          });
+        }
+        if !events.is_empty() {
+          events.push(EditorEvent::PatternChanged(embproj.id));
+        }
+        Ok(events)
       }
     }
   }

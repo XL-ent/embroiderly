@@ -27,6 +27,18 @@ app-menu-file-quit = Вийти з { -app-name }
 
 app-menu-pattern = Схема
 
+app-menu-selection = Виділення
+selection-tool-rectangle = Прямокутне виділення
+selection-tool-lasso = Лассо
+selection-tool-magic-wand = Чарівна паличка (Ctrl — увесь колір)
+selection-select-all = Виділити все
+selection-deselect = Зняти виділення
+selection-invert = Інвертувати виділення
+selection-delete = Видалити виділене
+selection-flip-horizontal = Віддзеркалити горизонтально
+selection-flip-vertical = Віддзеркалити вертикально
+selection-fill = Залити вибраним кольором
+
 app-menu-tools = Інструменти
 
 app-menu-window = Вікно

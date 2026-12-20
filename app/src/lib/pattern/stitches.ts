@@ -173,6 +173,27 @@ export function serializeStitch(stitch: Stitch) {
   throw new Error("Invalid stitch variant");
 }
 
+export function serializeStitches(stitches: Stitch[]) {
+  return StitchesSchema.serialize(
+    stitches.map((stitch) => {
+      if (stitch instanceof FullStitch) return { full: stitch };
+      if (stitch instanceof PartStitch) return { part: stitch };
+      if (stitch instanceof LineStitch) return { line: stitch };
+      if (stitch instanceof NodeStitch) return { node: stitch };
+      throw new Error("Invalid stitch variant");
+    }),
+  );
+}
+
+/** Returns a key which is equal for stitches that are `equals` to each other (i.e. occupy the same place). */
+export function stitchKey(stitch: Stitch): string {
+  if (stitch instanceof FullStitch) return `f:${stitch.x}:${stitch.y}:${stitch.kind}`;
+  if (stitch instanceof PartStitch) return `p:${stitch.x}:${stitch.y}:${stitch.kind}:${stitch.direction}`;
+  if (stitch instanceof LineStitch) return `l:${stitch.x[0]}:${stitch.y[0]}:${stitch.x[1]}:${stitch.y[1]}`;
+  if (stitch instanceof NodeStitch) return `n:${stitch.x}:${stitch.y}`;
+  throw new Error("Invalid stitch variant");
+}
+
 export function deserializeStitches(data: Uint8Array) {
   return StitchesSchema.deserialize(data).map((stitch) => {
     if ("full" in stitch) return new FullStitch(stitch.full);
