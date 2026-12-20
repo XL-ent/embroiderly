@@ -75,6 +75,70 @@ impl From<NodeStitch> for Stitch {
   }
 }
 
+impl Stitch {
+  /// Returns the stitch moved by the given number of cells.
+  #[must_use]
+  pub fn translated(self, dx: f32, dy: f32) -> Self {
+    let mv = |c: Coord, d: f32| NotNan::new(c.into_inner() + d).expect("coordinate is not NaN");
+    match self {
+      Self::Full(s) => Self::Full(FullStitch {
+        x: mv(s.x, dx),
+        y: mv(s.y, dy),
+        ..s
+      }),
+      Self::Part(s) => Self::Part(PartStitch {
+        x: mv(s.x, dx),
+        y: mv(s.y, dy),
+        ..s
+      }),
+      Self::Line(s) => Self::Line(LineStitch {
+        x: (mv(s.x.0, dx), mv(s.x.1, dx)),
+        y: (mv(s.y.0, dy), mv(s.y.1, dy)),
+        ..s
+      }),
+      Self::Node(s) => Self::Node(NodeStitch {
+        x: mv(s.x, dx),
+        y: mv(s.y, dy),
+        ..s
+      }),
+    }
+  }
+
+  /// Returns the cells occupied by the stitch as `(min_x, min_y, max_x, max_y)`, where max values are exclusive.
+  ///
+  /// Line stitches lie on the grid lines, so a vertical line on the right edge of a cell occupies that cell only.
+  /// Node stitches (french knots, beads) occupy the cell to the bottom-right of their node,
+  /// the same way the fabric resizing treats them.
+  #[must_use]
+  pub fn cell_extent(&self) -> (f32, f32, f32, f32) {
+    let cell = |x: Coord, y: Coord| {
+      let (x, y) = (x.into_inner().floor(), y.into_inner().floor());
+      (x, y, x + 1.0, y + 1.0)
+    };
+    match self {
+      Self::Full(s) => cell(s.x, s.y),
+      Self::Part(s) => cell(s.x, s.y),
+      Self::Node(s) => cell(s.x, s.y),
+      Self::Line(s) => {
+        // A line along a grid line touches the cells on both sides of it; take the top-left one.
+        let span = |a: Coord, b: Coord| {
+          let (min, max) = (a.min(b).into_inner().floor(), a.max(b).into_inner().ceil());
+          if min < max {
+            (min, max)
+          } else if min > 0.0 {
+            (min - 1.0, max)
+          } else {
+            (min, max + 1.0)
+          }
+        };
+        let (min_x, max_x) = span(s.x.0, s.x.1);
+        let (min_y, max_y) = span(s.y.0, s.y.1);
+        (min_x, min_y, max_x, max_y)
+      }
+    }
+  }
+}
+
 /// A set of stitches.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "borsh", derive(borsh::BorshSerialize, borsh::BorshDeserialize))]

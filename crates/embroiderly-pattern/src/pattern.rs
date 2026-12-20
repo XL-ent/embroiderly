@@ -186,6 +186,41 @@ impl Pattern {
     self.layers[layer_index].restore_stitches(stitches, palindexes, palsize);
   }
 
+  /// Returns the smallest bounds that contain all stitches of all layers (hidden ones included).
+  /// Returns `None` if the pattern has no stitches.
+  #[must_use]
+  pub fn stitches_bounds(&self) -> Option<Bounds> {
+    let (min_x, min_y, max_x, max_y) = self.layers.iter().flat_map(Layer::all_stitches).fold(
+      (f32::MAX, f32::MAX, f32::MIN, f32::MIN),
+      |(min_x, min_y, max_x, max_y), stitch| {
+        let (x0, y0, x1, y1) = stitch.cell_extent();
+        (min_x.min(x0), min_y.min(y0), max_x.max(x1), max_y.max(y1))
+      },
+    );
+    if min_x > max_x {
+      return None;
+    }
+
+    let clamp = |v: f32| v.clamp(0.0, f32::from(u16::MAX)) as u16;
+    let (x, y) = (clamp(min_x), clamp(min_y));
+    Some(Bounds::new(x, y, clamp(max_x) - x, clamp(max_y) - y))
+  }
+
+  /// Moves all stitches of all layers by the given number of cells.
+  /// Returns the stitches before and after moving, per layer index.
+  pub fn translate_stitches(&mut self, dx: f32, dy: f32) -> Vec<(u32, Vec<Stitch>, Vec<Stitch>)> {
+    self
+      .layers
+      .iter_mut()
+      .enumerate()
+      .map(|(index, layer)| {
+        let (old, new) = layer.translate_stitches(dx, dy);
+        (index as u32, old, new)
+      })
+      .filter(|(_, old, _)| !old.is_empty())
+      .collect()
+  }
+
   /// Flattens all visible layers into a single layer, resolving stitch conflicts.
   #[must_use]
   pub fn flatten_visible_layers(&self) -> Layer {

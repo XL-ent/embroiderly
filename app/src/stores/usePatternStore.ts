@@ -77,6 +77,15 @@ export const usePatternStore = defineStore("embroiderly-pattern", () => {
     pattern.value.fabric = fabric;
   });
 
+  /**
+   * Crops the fabric to the stitches of all layers, removing the empty rows and columns around them.
+   * Returns `false` if there is nothing to crop.
+   */
+  async function cropFabricToStitches() {
+    if (pattern.value.isNil) return false;
+    return await editor.cropFabricToStitches(pattern.value.id);
+  }
+
   async function updateGrid(grid: Grid) {
     if (pattern.value.isNil) return;
     await editor.updateGrid(pattern.value.id, Grid.serialize(grid));
@@ -331,6 +340,7 @@ export const usePatternStore = defineStore("embroiderly-pattern", () => {
     updateReferenceImageSettings,
     updatePatternInfo,
     updateFabric,
+    cropFabricToStitches,
     updateGrid,
     addLayer,
     removeLayer,

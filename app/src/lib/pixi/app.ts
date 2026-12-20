@@ -155,6 +155,11 @@ export class PatternApplication extends EventTarget {
     return this.#pattern;
   }
 
+  /** Updates the pattern size known to the viewport, e.g. after the fabric was resized, so zoom-to-fit uses the new size. */
+  updatePatternSize() {
+    if (this.#pattern) this.#viewport.resizePattern(this.#pattern.width, this.#pattern.height);
+  }
+
   /**
    * Sets the zoom level of the viewport.
    * @param zoom The zoom level to set.

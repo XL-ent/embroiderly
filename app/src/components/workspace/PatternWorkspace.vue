@@ -133,6 +133,20 @@ const canvasContextMenuOptions = computed<ContextMenuItem[][]>(() => {
         ],
       },
     ],
+    [
+      {
+        icon: "crop",
+        label: fluent.$t("canvas-ctx-menu-crop-to-design"),
+        async onSelect() {
+          // Stitch coordinates change, so the selection would point to other cells.
+          await selectionStore.placeFloating();
+          selectionStore.clear();
+          const cropped = await patternStore.cropFabricToStitches();
+          if (cropped) patternCanvas.value?.setCanvasZoom("fit");
+          else toast.add({ title: fluent.$t("canvas-ctx-menu-crop-to-design-nothing") });
+        },
+      },
+    ],
   ];
 });
 

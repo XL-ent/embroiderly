@@ -559,6 +559,40 @@ impl Layer {
     removed
   }
 
+  /// Returns all stitches of the layer.
+  pub fn all_stitches(&self) -> impl Iterator<Item = Stitch> + '_ {
+    self
+      .fullstitches
+      .iter()
+      .map(|&s| Stitch::Full(s))
+      .chain(self.partstitches.iter().map(|&s| Stitch::Part(s)))
+      .chain(self.linestitches.iter().map(|&s| Stitch::Line(s)))
+      .chain(self.nodestitches.iter().map(|&s| Stitch::Node(s)))
+  }
+
+  /// Moves all stitches of the layer by the given number of cells.
+  /// Returns the stitches before and after moving.
+  pub fn translate_stitches(&mut self, dx: f32, dy: f32) -> (Vec<Stitch>, Vec<Stitch>) {
+    let old: Vec<Stitch> = self.all_stitches().collect();
+    let new: Vec<Stitch> = old.iter().map(|s| s.translated(dx, dy)).collect();
+
+    self.fullstitches = Stitches::new();
+    self.partstitches = Stitches::new();
+    self.linestitches = Stitches::new();
+    self.nodestitches = Stitches::new();
+    // The stitches were valid together before moving, so they are inserted as is, without conflict resolution.
+    for stitch in new.iter().copied() {
+      match stitch {
+        Stitch::Full(s) => self.fullstitches.insert(s).map(|_| ()),
+        Stitch::Part(s) => self.partstitches.insert(s).map(|_| ()),
+        Stitch::Line(s) => self.linestitches.insert(s).map(|_| ()),
+        Stitch::Node(s) => self.nodestitches.insert(s).map(|_| ()),
+      };
+    }
+
+    (old, new)
+  }
+
   /// Reindexes the palette item indexes of all stitches in this layer.
   pub fn reindex_palindexes(&mut self, palindexes: &[u32], palsize: u32) {
     self.fullstitches.reindex_palindexes(palindexes, palsize);
