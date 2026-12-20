@@ -131,6 +131,8 @@ export interface PatternEditorToolContext extends ToolEventDetail {
       previewMove(offset: { dx: number; dy: number } | undefined): void;
       /** Moves the selected crosses by the given number of cells. */
       move(dx: number, dy: number): Promise<void>;
+      /** Tells that the tool made a selection (the editor switches to the move tool). */
+      selected(tool: PatternEditorTool): void;
     };
 
     hint: {

@@ -3,7 +3,7 @@ import { ContextMenu, useToast } from "@embroiderly/ui";
 import type { ContextMenuItem, ToolSelectItem } from "@embroiderly/ui";
 
 import { useKeyModifier } from "@vueuse/core";
-import { computed, useTemplateRef, watch } from "vue";
+import { computed, shallowRef, useTemplateRef, watch } from "vue";
 
 import { PatternCanvas } from "~/components/canvas/";
 import type { PatternCanvasProps } from "~/components/canvas/";
@@ -11,9 +11,10 @@ import { useEditor, useFilePicker, useI18n, usePaletteTransfer, useToolItems } f
 import type { Pattern } from "~/lib/pattern/";
 import { FullStitchKind } from "~/lib/pattern/";
 import { StitchGraphics } from "~/lib/pixi/";
+import type { FloatingPreview } from "~/lib/pixi/";
 import { getMouseButtons } from "~/lib/pixi/utils/";
 import { shiftMask } from "~/lib/selection/";
-import { EyedropperTool, SelectionTool, StitchTool, tools } from "~/lib/tools/";
+import { EyedropperTool, MoveTool, SelectionTool, StitchTool, tools } from "~/lib/tools/";
 import type { PatternEditorTool, PatternEditorToolContext } from "~/lib/tools/";
 import type { ToolEventDetail, TransformEventDetail } from "~/lib/types/";
 import { LoggerService } from "~/services/";
@@ -200,7 +201,20 @@ const isEyedropperCursor = computed(
 /** Whether a selection tool is selected (with it, `Shift` adds to the selection instead of picking a color). */
 function isSelectionTool() {
   // `instanceof`, since the selected tool is wrapped into a reactive proxy.
-  return editorStateStore.selectedTool instanceof SelectionTool;
+  const tool = editorStateStore.selectedTool;
+  return tool instanceof SelectionTool || tool instanceof MoveTool;
+}
+
+/**
+ * The move tool only drags the selection: a press outside it (or with `Shift`/`Alt`) makes a new selection
+ * with the selection tool used last, which switches back to the move tool once something is selected.
+ */
+function delegateMoveToolPress(detail: ToolEventDetail) {
+  if (detail.event.type !== "pointerdown" || !(editorStateStore.selectedTool instanceof MoveTool)) return;
+  const mask = selectionStore.get(patternStore.pattern);
+  const inside = mask?.has(Math.floor(detail.end.x), Math.floor(detail.end.y)) ?? false;
+  if (inside && !detail.modifiers.mod2 && !detail.modifiers.mod3) return;
+  editorStateStore.selectedTool = selectionStore.lastSelectionTool;
 }
 
 /** Selects the palette item of the stitch under the pointer, if any. */
@@ -248,6 +262,7 @@ async function handleToolMainAction(detail: ToolEventDetail) {
       (detail.modifiers.mod2 && !isSelectionTool()) || editorStateStore.selectedTool === tools.Eyedropper;
   }
   if (isPickingPaletteItem) return pickPaletteItem(detail);
+  delegateMoveToolPress(detail);
   await editorStateStore.selectedTool.main(createPatternEditorToolContext(detail));
 }
 
@@ -264,6 +279,7 @@ async function handleToolAntiAction(detail: ToolEventDetail) {
   }
   if (isErasingWithRightButton) return tools.Eraser.main(createPatternEditorToolContext(detail));
   if (isPickingPaletteItem) return;
+  delegateMoveToolPress(detail);
   await editorStateStore.selectedTool.anti?.(createPatternEditorToolContext(detail));
 }
 
@@ -297,32 +313,51 @@ function handleTransform(detail: TransformEventDetail) {
   }
 }
 
+/** The offset of the selection being dragged with the move tool. */
+const dragOffset = shallowRef<{ dx: number; dy: number }>();
+
+/** The selection outline, following the drag. */
+const canvasSelection = computed(() => {
+  const mask = selectionStore.get(pattern);
+  const offset = active ? dragOffset.value : undefined;
+  return mask && offset ? shiftMask(mask, offset.dx, offset.dy) : mask;
+});
+
 /**
- * Shows the selected crosses of the active layer moved by the offset (and fabric-colored holes where they were),
- * with the selection outline following them.
+ * The fragment floating over the pattern, following the drag.
+ * While the selection is dragged for the first time (it's not lifted yet), its crosses are shown moved,
+ * with fabric-colored holes where they are.
  */
-function previewMove(offset: { dx: number; dy: number } | undefined) {
-  const mask = selectionStore.get(patternStore.pattern);
-  if (!offset || !mask) {
-    patternCanvas.value?.setFloatingPreview(undefined);
-    patternCanvas.value?.setSelectionOverride(undefined);
-    return;
+const canvasFloating = computed<FloatingPreview | undefined>(() => {
+  const offset = (active ? dragOffset.value : undefined) ?? { dx: 0, dy: 0 };
+  const f = selectionStore.floatingOf(pattern);
+  if (f) {
+    const { x, y } = f.fragment.origin;
+    return {
+      fabricColor: pattern.fabric.color.toNumber(),
+      holes: [],
+      cells: f.fragment.stitches.map((s) => ({
+        x: x + s.x + offset.dx,
+        y: y + s.y + offset.dy,
+        color: f.palette.get(s.palindex)?.color.toNumber() ?? 0,
+      })),
+    };
   }
 
-  const target = patternStore.pattern;
-  const layer = target.layers.get(editorStateStore.selectedLayerIndex);
+  const mask = selectionStore.get(pattern);
+  if (!mask || !dragOffset.value || !active) return undefined;
+  const layer = pattern.layers.get(editorStateStore.selectedLayerIndex);
   const stitches = layer?.fullstitches.filter((s) => s.kind === FullStitchKind.Full && mask.has(s.x, s.y)) ?? [];
-  patternCanvas.value?.setFloatingPreview({
-    fabricColor: target.fabric.color.toNumber(),
+  return {
+    fabricColor: pattern.fabric.color.toNumber(),
     holes: stitches.map(({ x, y }) => ({ x, y })),
     cells: stitches.map(({ x, y, palindex }) => ({
       x: x + offset.dx,
       y: y + offset.dy,
-      color: target.palette.get(palindex)?.color.toNumber() ?? 0,
+      color: pattern.palette.get(palindex)?.color.toNumber() ?? 0,
     })),
-  });
-  patternCanvas.value?.setSelectionOverride(shiftMask(mask, offset.dx, offset.dy));
-}
+  };
+});
 
 function createPatternEditorToolContext(detail: ToolEventDetail): PatternEditorToolContext {
   return {
@@ -362,7 +397,8 @@ function createPatternEditorToolContext(detail: ToolEventDetail): PatternEditorT
         get: () => selectionStore.get(patternStore.pattern),
         set: (mask) => selectionStore.setActive(mask),
         preview: (points, closed) => patternCanvas.value?.setSelectionPreview(points, closed),
-        previewMove: (offset) => previewMove(offset),
+        previewMove: (offset) => (dragOffset.value = offset),
+        selected: (tool) => selectionStore.selectionMade(tool),
         move: (dx, dy) => selectionStore.move(dx, dy),
       },
 
@@ -427,7 +463,8 @@ async function loadSymbolFonts(fonts: string[]) {
         active && editorStateStore.highlightSelectedColor ? editorStateStore.selectedPaletteItemIndex : undefined
       "
       :show-gaps="editorStateStore.showGaps"
-      :selection="selectionStore.get(pattern)"
+      :selection="canvasSelection"
+      :floating="canvasFloating"
       :class="[$style.canvas, { [$style.eyedropper]: isEyedropperCursor }]"
       @tool-main-action="handleToolMainAction"
       @tool-anti-action="handleToolAntiAction"

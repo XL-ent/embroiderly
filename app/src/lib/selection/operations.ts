@@ -104,12 +104,44 @@ export function copySelection(layer: Layer, mask: SelectionMask): SelectionFragm
   };
 }
 
+/** Returns the top-left corner closest to the given one at which the fragment fits into the pattern (if it can fit). */
+export function fitFragment(fragment: SelectionFragment, x: number, y: number, width: number, height: number) {
+  return {
+    x: Math.max(0, Math.min(x, width - fragment.width)),
+    y: Math.max(0, Math.min(y, height - fragment.height)),
+  };
+}
+
+/** Mirrors a fragment within its bounds. */
+export function flipFragment(fragment: SelectionFragment, direction: "horizontal" | "vertical"): SelectionFragment {
+  const map = ({ x, y }: { x: number; y: number }) =>
+    direction === "horizontal" ? { x: fragment.width - 1 - x, y } : { x, y: fragment.height - 1 - y };
+  return {
+    ...fragment,
+    cells: fragment.cells.map(map),
+    stitches: fragment.stitches.map((s) => ({ ...map(s), palindex: s.palindex })),
+  };
+}
+
+/** Rotates a fragment by 90° clockwise around its center. */
+export function rotateFragment(fragment: SelectionFragment): SelectionFragment {
+  const { width: w, height: h } = fragment;
+  const map = ({ x, y }: { x: number; y: number }) => ({ x: h - 1 - y, y: x });
+  return {
+    origin: { x: fragment.origin.x + Math.floor((w - h) / 2), y: fragment.origin.y + Math.floor((h - w) / 2) },
+    width: h,
+    height: w,
+    cells: fragment.cells.map(map),
+    stitches: fragment.stitches.map((s) => ({ ...map(s), palindex: s.palindex })),
+  };
+}
+
 /**
- * Places a fragment into a pattern of the given size: at the place it was copied from, shifted to fit if needed.
- * Cells which still don't fit (the fragment is larger than the pattern) are dropped.
+ * Places a fragment into a pattern of the given size at its origin.
+ * Cells outside the pattern are dropped.
  *
  * @param mapPalindex Maps a source palette index to the target one (`undefined` skips the cross).
- * @returns The crosses to add and the mask of the pasted cells.
+ * @returns The crosses to add and the mask of the placed cells.
  */
 export function placeFragment(
   fragment: SelectionFragment,
@@ -117,8 +149,7 @@ export function placeFragment(
   height: number,
   mapPalindex: (palindex: number) => number | undefined,
 ) {
-  const x0 = Math.max(0, Math.min(fragment.origin.x, width - fragment.width));
-  const y0 = Math.max(0, Math.min(fragment.origin.y, height - fragment.height));
+  const { x: x0, y: y0 } = fragment.origin;
   const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < width && y < height;
 
   const mask = new SelectionMask(width, height);

@@ -10,7 +10,10 @@ import {
   flipSelection,
   magicWandMask,
   moveSelection,
+  fitFragment,
+  flipFragment,
   placeFragment,
+  rotateFragment,
   rotateSelection,
 } from "./operations.ts";
 
@@ -88,9 +91,23 @@ describe("selection operations", () => {
       { x: 1, y: 0, palindex: 3 },
     ]);
 
-    // A narrower pattern: the fragment is shifted left to fit; color 3 is unknown there and skipped.
+    // A narrower pattern: the fragment's right column is outside; color 3 is unknown there and skipped.
     const { add, mask } = placeFragment(fragment, 2, 2, (palindex) => (palindex === 2 ? 7 : undefined));
-    expect(describeStitches(add)).toEqual(["0,0:7"]);
-    expect([...mask.cells]).toEqual([1, 1, 0, 0]);
+    expect(describeStitches(add)).toEqual(["1,0:7"]);
+    expect([...mask.cells]).toEqual([0, 1, 0, 0]);
+    // Fitting shifts it left so it fits.
+    expect(fitFragment(fragment, 1, 0, 2, 2)).toEqual({ x: 0, y: 0 });
+  });
+
+  test("flip and rotate a fragment", () => {
+    const fragment = copySelection(layer, SelectionMask.rect(3, 2, 0, 0, 2, 0))!;
+    expect(flipFragment(fragment, "horizontal").stitches.map((s) => `${s.x}:${s.palindex}`)).toEqual([
+      "2:1",
+      "1:2",
+      "0:3",
+    ]);
+    const rotated = rotateFragment(fragment);
+    expect([rotated.width, rotated.height, rotated.origin.x, rotated.origin.y]).toEqual([1, 3, 1, -1]);
+    expect(rotated.stitches.map((s) => `${s.x},${s.y}:${s.palindex}`)).toEqual(["0,0:1", "0,1:2", "0,2:3"]);
   });
 });
