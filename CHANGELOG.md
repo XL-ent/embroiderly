@@ -3,11 +3,33 @@
 Changes in the fork XL-ent/embroiderly, made from the pull requests merged into `dev`.
 Do not edit by hand: run `pnpm fork:changelog`.
 
-## Unreleased
+## 0.10.0 (2026-12-20)
 
-### Інше (Unreleased)
+### Нове (0.10.0)
+
+- feat: метадані видання схеми (етап 1 бібліотеки шаблонів) ([#39](https://github.com/XL-ent/embroiderly/pull/39))
+- feat: бібліотека пресетів експорту PDF (етап 2) ([#40](https://github.com/XL-ent/embroiderly/pull/40))
+- feat: контакти і QR у інформації про схему, папка журналів у меню ([#41](https://github.com/XL-ent/embroiderly/pull/41))
+- feat(pdf-export): per-paper page and scale profiles; drop fit-to-page scale mode ([#42](https://github.com/XL-ent/embroiderly/pull/42))
+- feat(pdf-export): size categories, auto-picked preset, Export All with SKU names ([#44](https://github.com/XL-ent/embroiderly/pull/44))
+- feat(pdf-export): Export All into a SKU + title folder ([#45](https://github.com/XL-ent/embroiderly/pull/45))
+- feat(pdf-export): charts per paper, Pattern Keeper file name, cover/set/banner images ([#46](https://github.com/XL-ent/embroiderly/pull/46))
+- feat(pdf-export): preview zoom and template design fields ([#49](https://github.com/XL-ent/embroiderly/pull/49))
+- feat(image-import): crop and transparent background ([#50](https://github.com/XL-ent/embroiderly/pull/50))
+- feat(editor): selection tools and actions (delete, flip, fill) ([#51](https://github.com/XL-ent/embroiderly/pull/51))
+- feat(editor): move/rotate/copy/paste selection, marching ants, selection undo ([#52](https://github.com/XL-ent/embroiderly/pull/52))
+- feat(editor): floating fragments, auto move tool, paste offset ([#53](https://github.com/XL-ent/embroiderly/pull/53))
+- feat(editor): crop fabric to design ([#54](https://github.com/XL-ent/embroiderly/pull/54))
+
+### Виправлення (0.10.0)
+
+- fix(pdf-export): switching the paper is not a preset change ([#43](https://github.com/XL-ent/embroiderly/pull/43))
+- fix(pdf-export): non-empty value for the custom preset option ([#48](https://github.com/XL-ent/embroiderly/pull/48))
+
+### Інше (0.10.0)
 
 - ci: run checks on PRs into dev in the fork ([#37](https://github.com/XL-ent/embroiderly/pull/37))
+- build: fork scripts for releases, changelog and Wasm rebuilds ([#38](https://github.com/XL-ent/embroiderly/pull/38))
 
 ## 0.9.0 (2026-12-16)
 
