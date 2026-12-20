@@ -15,11 +15,13 @@ import {
   InputNumberSlider,
   Progress,
   Separator,
+  useShortcuts,
   useToast,
 } from "@embroiderly/ui";
 
-import { useDebounceFn, useDropZone, useMediaQuery } from "@vueuse/core";
-import { ref, reactive, onUnmounted, computed, shallowRef, useTemplateRef, watch } from "vue";
+import { useDebounceFn, useDropZone, useManualRefHistory, useMediaQuery } from "@vueuse/core";
+import { isEqual } from "es-toolkit";
+import { ref, reactive, onUnmounted, computed, nextTick, shallowRef, useTemplateRef, watch } from "vue";
 
 import { PatternCanvas } from "~/components/canvas/";
 import { useEditor, useI18n } from "~/composables/";
@@ -125,6 +127,7 @@ async function loadImageFile(file: File) {
     void detectImageBackground(file);
 
     imageImportOptions.patternSize = [Math.round(width * 0.1), Math.round(height * 0.1)];
+    await resetHistory();
   } catch (err) {
     LoggerService.error(`Failed to load image file: ${err}`);
     toast.add({ color: "error", title: fluent.$t("error"), duration: 3000 });
@@ -139,6 +142,8 @@ async function detectImageBackground(file: File) {
     imagePixels.value = pixels;
     const detected = detectBackgroundColor(pixels);
     if (detected) background.color = rgbToHex(detected);
+    // The detected color is a part of the initial state, not a user change.
+    if (!historyChanged()) await resetHistory();
   } catch (err) {
     LoggerService.error(`Failed to decode image pixels: ${err}`);
   }
@@ -148,6 +153,8 @@ async function detectImageBackground(file: File) {
 watch(
   () => [crop.value.width, crop.value.height] as const,
   ([width, height], [oldWidth, oldHeight]) => {
+    // Undo/redo restores the pattern size together with the crop area.
+    if (restoringHistory) return;
     if (!width || !height || (width === oldWidth && height === oldHeight)) return;
     const patternWidth = Math.min(Math.max(imageImportOptions.patternSize[0], 1), width);
     const patternHeight = Math.min(Math.max(Math.round((patternWidth * height) / width), 1), height);
@@ -209,6 +216,76 @@ const imageImportOptionsValid = computed(() => {
   return true;
 });
 
+// === Undo/redo of the import settings ===
+
+/** All settings the user can change in this dialog (the palette choice lives in `PaletteSelect` and isn't included). */
+interface ImportSettingsSnapshot {
+  crop: CropOptions;
+  removeBackground: boolean;
+  background: { color: string; tolerance: number; contiguous: boolean };
+  options: typeof imageImportOptions;
+  applyDithering: boolean;
+}
+
+let restoringHistory = false;
+const settingsSnapshot = computed<ImportSettingsSnapshot>({
+  get: () => ({
+    crop: { ...crop.value },
+    removeBackground: removeBackground.value,
+    background: { ...background },
+    options: JSON.parse(JSON.stringify(imageImportOptions)) as typeof imageImportOptions,
+    applyDithering: applyDithering.value,
+  }),
+  set: (snapshot) => {
+    restoringHistory = true;
+    crop.value = { ...snapshot.crop };
+    removeBackground.value = snapshot.removeBackground;
+    Object.assign(background, snapshot.background);
+    Object.assign(imageImportOptions, JSON.parse(JSON.stringify(snapshot.options)));
+    applyDithering.value = snapshot.applyDithering;
+    // Let the watchers see the restored values before reacting to changes again.
+    void nextTick(() => (restoringHistory = false));
+  },
+});
+
+const history = useManualRefHistory(settingsSnapshot, { clone: true });
+
+/** Whether the current settings differ from the last history record. */
+function historyChanged() {
+  return !isEqual(settingsSnapshot.value, history.last.value.snapshot);
+}
+
+/** Starts the history from the current settings (a new image is loaded). */
+async function resetHistory() {
+  await nextTick();
+  // `commit` makes the current settings the last record; `clear` drops everything before it.
+  history.commit();
+  history.clear();
+}
+
+// Drags and slider moves become one step once the settings stop changing for a moment.
+const commitHistory = useDebounceFn(() => {
+  if (!restoringHistory && historyChanged()) history.commit();
+}, 300);
+watch(settingsSnapshot, () => void commitHistory(), { deep: true });
+
+function undo() {
+  // Commit a pending change first, so undo returns to the state before it.
+  if (historyChanged()) history.commit();
+  history.undo();
+}
+
+const dialogRef = useTemplateRef<InstanceType<typeof Dialog>>("dialog");
+// Bound to the dialog, so the shortcuts don't reach the pattern behind it.
+useShortcuts(
+  {
+    "Control+Z": () => undo(),
+    "Control+Shift+Z": () => history.redo(),
+    "Control+Y": () => history.redo(),
+  },
+  { target: () => dialogRef.value?.contentRef?.$el ?? null },
+);
+
 const preview = shallowRef<{ bytes: Uint8Array; pattern: Pattern } | null>(null);
 const importing = ref(false);
 
@@ -263,7 +340,7 @@ onUnmounted(() => service.destroy());
 </script>
 
 <template>
-  <Dialog fullscreen :dismissible="false" :title="$t('image-import')" :class="$style.dialog">
+  <Dialog ref="dialog" fullscreen :dismissible="false" :title="$t('image-import')" :class="$style.dialog">
     <template #body>
       <div :class="[$style.layout, { [$style.portrait]: isMobilePortrait }]">
         <div :class="$style.options">
