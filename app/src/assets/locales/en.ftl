@@ -39,6 +39,12 @@ selection-flip-horizontal = Flip horizontally
 selection-flip-vertical = Flip vertically
 selection-fill = Fill with the selected color
 
+selection-tool-move = Move selected crosses
+selection-rotate = Rotate 90° clockwise
+selection-copy = Copy
+selection-cut = Cut
+selection-paste = Paste
+
 app-menu-tools = Tools
 
 app-menu-window = Window

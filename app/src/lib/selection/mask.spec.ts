@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { SelectionCombineMode, SelectionMask } from "./mask.ts";
+import { rotateMask, SelectionCombineMode, SelectionMask, shiftMask } from "./mask.ts";
 
 function cells(mask: SelectionMask) {
   const rows: string[] = [];
@@ -56,5 +56,12 @@ describe("SelectionMask", () => {
     expect(SelectionMask.rect(3, 3, 0, 0, 0, 0).outline()).toHaveLength(4);
     // A 2x2 square has 8 unit sides on its border.
     expect(SelectionMask.rect(3, 3, 0, 0, 1, 1).outline()).toHaveLength(8);
+  });
+
+  test("shift and rotate", () => {
+    const mask = SelectionMask.rect(4, 4, 0, 0, 1, 0);
+    expect(cells(shiftMask(mask, 3, 3))).toEqual(["....", "....", "....", "...#"]);
+    // A 2x1 bar at the top-left turns into a 1x2 bar, kept inside the pattern.
+    expect(cells(rotateMask(mask))).toEqual(["#...", "#...", "....", "...."]);
   });
 });

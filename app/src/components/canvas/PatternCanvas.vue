@@ -5,6 +5,7 @@ import { onMounted, onUnmounted, useTemplateRef, watch } from "vue";
 import { PatternEvent } from "~/lib/pattern/";
 import type { DisplaySettings, LineStitch, NodeStitch, Pattern } from "~/lib/pattern/";
 import { PatternApplication } from "~/lib/pixi/";
+import type { FloatingPreview } from "~/lib/pixi/";
 import type { SelectionMask } from "~/lib/selection/";
 import { ToolEvent } from "~/lib/types/";
 import type {
@@ -45,6 +46,8 @@ const canvas = useTemplateRef("canvas");
 const patternApplication = new PatternApplication();
 
 let patternAbortController: AbortController | undefined;
+/** The last known zoom, to restore the selection outline's dash length after the pattern view is re-created. */
+let currentScale: number | undefined;
 function updatePatternView(pattern: Pattern, { fit = true }: { fit?: boolean } = {}) {
   if (!patternApplication.initialized) return;
 
@@ -55,6 +58,7 @@ function updatePatternView(pattern: Pattern, { fit = true }: { fit?: boolean } =
   if (props.patternOptions?.layerLayout) patternView.layerLayout = props.patternOptions.layerLayout;
   patternView.setHighlightedPaletteItem(props.highlightedPaletteItem);
   patternView.setShowGaps(props.showGaps ?? false);
+  if (currentScale) patternView.setSelectionZoom(currentScale);
   patternView.setSelection(props.selection);
 
   const { signal } = patternAbortController;
@@ -204,6 +208,7 @@ useEventListener<CustomEvent<ToolEventDetail>>(patternApplication, ToolEvent.Too
   emit("tool-release", e.detail);
 });
 useEventListener<CustomEvent<TransformEventDetail>>(patternApplication, ToolEvent.Transform, (e) => {
+  currentScale = e.detail.scale;
   patternApplication.view?.adjustZoom(e.detail.scale, e.detail.bounds);
   emit("transform", e.detail);
 });
@@ -220,6 +225,10 @@ defineExpose({
   drawLineHint: (stitch: LineStitch) => patternApplication.view?.drawLineHint(stitch),
   drawNodeHint: (stitch: NodeStitch) => patternApplication.view?.drawNodeHint(stitch),
   clearHint: () => patternApplication.view?.clearHint(),
+  /** Temporarily shows another selection outline (`undefined` shows the selection from the props again). */
+  setSelectionOverride: (mask: SelectionMask | undefined) =>
+    patternApplication.view?.setSelection(mask ?? props.selection),
+  setFloatingPreview: (preview: FloatingPreview | undefined) => patternApplication.view?.setFloatingPreview(preview),
   setSelectionPreview: (points: { x: number; y: number }[] | undefined, closed?: boolean) =>
     patternApplication.view?.setSelectionPreview(points, closed),
 });

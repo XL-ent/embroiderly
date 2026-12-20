@@ -390,11 +390,39 @@ const appMenu = computed(() => {
         onSelect: () => selectionStore.flip("vertical"),
       },
       {
+        label: fluent.$t("selection-rotate"),
+        icon: "rotate-right",
+        shortcut: "Alt+R",
+        disabled: !selectionStore.hasSelection,
+        onSelect: () => selectionStore.rotate(),
+      },
+      {
         label: fluent.$t("selection-fill"),
         icon: "fill",
         shortcut: "Alt+F",
         disabled: !selectionStore.hasSelection || editorStateStore.selectedPaletteItemIndex === undefined,
         onSelect: () => selectionStore.fill(),
+      },
+    ],
+    [
+      // `Control+C/X/V` are handled separately (see `handleSelectionKeys`), so they keep working in text fields.
+      {
+        label: fluent.$t("selection-copy"),
+        icon: "content-copy",
+        disabled: !selectionStore.hasSelection,
+        onSelect: () => selectionStore.copy(),
+      },
+      {
+        label: fluent.$t("selection-cut"),
+        icon: "content-cut",
+        disabled: !selectionStore.hasSelection,
+        onSelect: () => selectionStore.cut(),
+      },
+      {
+        label: fluent.$t("selection-paste"),
+        icon: "content-paste",
+        disabled: !selectionStore.hasClipboard,
+        onSelect: () => selectionStore.paste(),
       },
     ],
   ];
@@ -492,8 +520,9 @@ async function showSystemInfo() {
 }
 
 /**
- * `Control+A` selects the whole pattern and `Escape` drops the selection,
- * but only when the focus is not in a text field and no dialog is open (they have their own meaning there).
+ * Selection keys which have their own meaning in text fields and dialogs, so they are handled only outside them:
+ * `Control+A` selects the whole pattern, `Escape` drops the selection, `Control+C/X/V` copy, cut and paste,
+ * arrows move the selected crosses by one cell.
  */
 function handleSelectionKeys(e: KeyboardEvent) {
   if (e.defaultPrevented || patternStore.pattern.isNil) return;
@@ -501,18 +530,44 @@ function handleSelectionKeys(e: KeyboardEvent) {
   if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
   if (document.querySelector("[role='dialog'], [role='alertdialog']")) return;
 
-  if (e.key === "Escape" && !e.ctrlKey && !e.altKey && !e.shiftKey && selectionStore.hasSelection) {
+  const mod = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
+  const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+  const arrows: Record<string, [number, number]> = {
+    ArrowLeft: [-1, 0],
+    ArrowRight: [1, 0],
+    ArrowUp: [0, -1],
+    ArrowDown: [0, 1],
+  };
+
+  if (e.key === "Escape" && plain && selectionStore.hasSelection) {
     selectionStore.clear();
-  } else if (e.code === "KeyA" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+  } else if (mod && e.code === "KeyA") {
     e.preventDefault();
     selectionStore.selectAll();
+  } else if (mod && e.code === "KeyC" && selectionStore.hasSelection) {
+    e.preventDefault();
+    selectionStore.copy();
+  } else if (mod && e.code === "KeyX" && selectionStore.hasSelection) {
+    e.preventDefault();
+    void selectionStore.cut();
+  } else if (mod && e.code === "KeyV" && selectionStore.hasClipboard) {
+    e.preventDefault();
+    void selectionStore.paste();
+  } else if (plain && e.key in arrows && selectionStore.hasSelection) {
+    // Menus, toolbars, lists, sliders and buttons use arrows for their own navigation.
+    const navigation =
+      "button, [role='menu'], [role='menubar'], [role='toolbar'], [role='listbox'], [role='tablist'], [role='slider'], [role='radiogroup'], [role='tree'], [role='grid']";
+    if (target?.closest(navigation)) return;
+    e.preventDefault();
+    const [dx, dy] = arrows[e.key]!;
+    void selectionStore.move(dx, dy);
   }
 }
 useEventListener(document, "keydown", handleSelectionKeys);
 
 useShortcuts({
   // `Control+Shift+Z` (the redo button's shortcut) is the main redo shortcut; `Control+Y` is kept as an alternative.
-  "Control+Y": () => patternStore.redo(),
+  "Control+Y": () => selectionStore.redo(),
   "Control+Home": () => {
     const first = patternFileStore.openedPatterns.at(0);
     if (first) patternFileStore.switchPattern(first.id);
@@ -579,7 +634,7 @@ useShortcuts({
             variant="ghost"
             shortcut="Control+Z"
             :tooltip="$t('history-undo')"
-            @click="() => patternStore.undo()"
+            @click="() => selectionStore.undo()"
           />
           <ButtonIcon
             data-testid="redo-button"
@@ -588,7 +643,7 @@ useShortcuts({
             variant="ghost"
             shortcut="Control+Shift+Z"
             :tooltip="$t('history-redo')"
-            @click="() => patternStore.redo()"
+            @click="() => selectionStore.redo()"
           />
           <Separator orientation="vertical" />
         </template>

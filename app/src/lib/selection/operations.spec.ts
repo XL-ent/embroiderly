@@ -3,7 +3,16 @@ import { describe, expect, test } from "vitest";
 import { FullStitch, FullStitchKind, Layer, LineStitch, LineStitchKind } from "~/lib/pattern/";
 
 import { SelectionMask } from "./mask.ts";
-import { deleteSelection, fillSelection, flipSelection, magicWandMask } from "./operations.ts";
+import {
+  copySelection,
+  deleteSelection,
+  fillSelection,
+  flipSelection,
+  magicWandMask,
+  moveSelection,
+  placeFragment,
+  rotateSelection,
+} from "./operations.ts";
 
 const full = (x: number, y: number, palindex: number) => new FullStitch({ x, y, palindex, kind: FullStitchKind.Full });
 
@@ -54,5 +63,34 @@ describe("selection operations", () => {
     // An empty cell selects the connected empty cells.
     const empty = magicWandMask([wandLayer], 4, 2, 3, 1, true);
     expect([...empty.cells]).toEqual([0, 0, 0, 0, 0, 1, 1, 1]);
+  });
+
+  test("move shifts the crosses and drops the ones moved outside", () => {
+    const { remove, add } = moveSelection(layer, firstTwoColumns, 1, 1);
+    expect(describeStitches(remove)).toEqual(["0,0:1", "0,1:1", "1,0:2"]);
+    // (0,1) moves to (1,2), outside the 3x2 pattern.
+    expect(describeStitches(add)).toEqual(["1,1:1", "2,1:2"]);
+  });
+
+  test("rotate turns the crosses by 90° clockwise around the selection center", () => {
+    // A 3x1 row in a 3x3 pattern becomes a 1x3 column in the middle.
+    const rowLayer = createLayer([full(0, 1, 1), full(1, 1, 2), full(2, 1, 3)]);
+    const row = SelectionMask.rect(3, 3, 0, 1, 2, 1);
+    const { add } = rotateSelection(rowLayer, row);
+    expect(describeStitches(add)).toEqual(["1,0:1", "1,1:2", "1,2:3"]);
+  });
+
+  test("copy and place keep the fragment's place and remap colors", () => {
+    const fragment = copySelection(layer, SelectionMask.rect(3, 2, 1, 0, 2, 0))!;
+    expect(fragment.origin).toEqual({ x: 1, y: 0 });
+    expect(fragment.stitches).toEqual([
+      { x: 0, y: 0, palindex: 2 },
+      { x: 1, y: 0, palindex: 3 },
+    ]);
+
+    // A narrower pattern: the fragment is shifted left to fit; color 3 is unknown there and skipped.
+    const { add, mask } = placeFragment(fragment, 2, 2, (palindex) => (palindex === 2 ? 7 : undefined));
+    expect(describeStitches(add)).toEqual(["0,0:7"]);
+    expect([...mask.cells]).toEqual([1, 1, 0, 0]);
   });
 });

@@ -7,11 +7,12 @@ import { computed, useTemplateRef, watch } from "vue";
 
 import { PatternCanvas } from "~/components/canvas/";
 import type { PatternCanvasProps } from "~/components/canvas/";
-import { useEditor, useFilePicker, useI18n, usePaletteSymbols, useToolItems } from "~/composables/";
-import { PaletteItem } from "~/lib/pattern/";
+import { useEditor, useFilePicker, useI18n, usePaletteTransfer, useToolItems } from "~/composables/";
 import type { Pattern } from "~/lib/pattern/";
+import { FullStitchKind } from "~/lib/pattern/";
 import { StitchGraphics } from "~/lib/pixi/";
 import { getMouseButtons } from "~/lib/pixi/utils/";
+import { shiftMask } from "~/lib/selection/";
 import { EyedropperTool, SelectionTool, StitchTool, tools } from "~/lib/tools/";
 import type { PatternEditorTool, PatternEditorToolContext } from "~/lib/tools/";
 import type { ToolEventDetail, TransformEventDetail } from "~/lib/types/";
@@ -37,7 +38,7 @@ const { pattern, active = true, ...canvasProps } = defineProps<PatternWorkspaceP
 const emit = defineEmits<{ activate: [] }>();
 
 const { files } = useEditor();
-const { pickFreeSymbol } = usePaletteSymbols();
+const { ensurePaletteItem } = usePaletteTransfer();
 const filePicker = useFilePicker();
 const { fluent } = useI18n();
 const toast = useToast();
@@ -225,32 +226,8 @@ async function pickPaletteItemIntoActivePattern({ event, end }: ToolEventDetail)
   const source = stitch === undefined ? undefined : pattern.palette.get(stitch.palindex);
   if (source === undefined) return;
 
-  const findInTarget = () =>
-    target.palette.items.findIndex((pi) => pi.brand === source.brand && pi.number === source.number);
-
-  let palindex = findInTarget();
-  if (palindex === -1) {
-    // Keep the symbol of the source pattern if the active palette doesn't use it yet, otherwise pick a free one.
-    const symbolIsUsed =
-      source.symbol !== undefined &&
-      target.palette.items.some(
-        (pi) => pi.symbol?.font === source.symbol!.font && pi.symbol?.code === source.symbol!.code,
-      );
-    const symbol = source.symbol && !symbolIsUsed ? source.symbol : await pickFreeSymbol(target.palette.items);
-
-    await patternStore.addPaletteItem(
-      new PaletteItem(target.palette.length, {
-        brand: source.brand,
-        number: source.number,
-        name: source.name,
-        color: source.hex.slice(1),
-        blends: source.blends ?? null,
-        symbol: symbol ? { code: symbol.code, font: symbol.font } : null,
-      }),
-    );
-    palindex = findInTarget();
-    if (palindex === -1) return;
-  }
+  const palindex = await ensurePaletteItem(source);
+  if (palindex === undefined) return;
 
   editorStateStore.selectedPaletteItemIndex = palindex;
   if (!(editorStateStore.selectedTool instanceof StitchTool)) editorStateStore.selectedTool = tools.FullStitch;
@@ -320,6 +297,33 @@ function handleTransform(detail: TransformEventDetail) {
   }
 }
 
+/**
+ * Shows the selected crosses of the active layer moved by the offset (and fabric-colored holes where they were),
+ * with the selection outline following them.
+ */
+function previewMove(offset: { dx: number; dy: number } | undefined) {
+  const mask = selectionStore.get(patternStore.pattern);
+  if (!offset || !mask) {
+    patternCanvas.value?.setFloatingPreview(undefined);
+    patternCanvas.value?.setSelectionOverride(undefined);
+    return;
+  }
+
+  const target = patternStore.pattern;
+  const layer = target.layers.get(editorStateStore.selectedLayerIndex);
+  const stitches = layer?.fullstitches.filter((s) => s.kind === FullStitchKind.Full && mask.has(s.x, s.y)) ?? [];
+  patternCanvas.value?.setFloatingPreview({
+    fabricColor: target.fabric.color.toNumber(),
+    holes: stitches.map(({ x, y }) => ({ x, y })),
+    cells: stitches.map(({ x, y, palindex }) => ({
+      x: x + offset.dx,
+      y: y + offset.dy,
+      color: target.palette.get(palindex)?.color.toNumber() ?? 0,
+    })),
+  });
+  patternCanvas.value?.setSelectionOverride(shiftMask(mask, offset.dx, offset.dy));
+}
+
 function createPatternEditorToolContext(detail: ToolEventDetail): PatternEditorToolContext {
   return {
     ...detail,
@@ -358,6 +362,8 @@ function createPatternEditorToolContext(detail: ToolEventDetail): PatternEditorT
         get: () => selectionStore.get(patternStore.pattern),
         set: (mask) => selectionStore.setActive(mask),
         preview: (points, closed) => patternCanvas.value?.setSelectionPreview(points, closed),
+        previewMove: (offset) => previewMove(offset),
+        move: (dx, dy) => selectionStore.move(dx, dy),
       },
 
       hint: {
