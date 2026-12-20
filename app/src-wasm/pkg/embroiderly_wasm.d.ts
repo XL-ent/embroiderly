@@ -43,6 +43,11 @@ export class EditorWrapper {
      */
     createPattern(fabric_data: Uint8Array): Promise<OpenPatternResult>;
     /**
+     * Crops the fabric to the stitches, removing the empty rows and columns around them.
+     * Returns `false` if there is nothing to crop (no stitches, or no empty space around them).
+     */
+    cropFabricToStitches(project_id: string): Promise<boolean>;
+    /**
      * Removes the pattern from this editor instance only, keeping its persisted entry and journal in IndexedDB.
      * Used to hand the pattern over to another window, which restores it from IndexedDB with the full history.
      */
@@ -322,6 +327,7 @@ export interface InitOutput {
     readonly editorwrapper_closePattern: (a: number, b: number, c: number, d: number) => any;
     readonly editorwrapper_create: (a: any) => any;
     readonly editorwrapper_createPattern: (a: number, b: number, c: number) => any;
+    readonly editorwrapper_cropFabricToStitches: (a: number, b: number, c: number) => any;
     readonly editorwrapper_detachPattern: (a: number, b: number, c: number) => [number, number];
     readonly editorwrapper_endTransaction: (a: number, b: number, c: number) => any;
     readonly editorwrapper_exportPattern: (a: number, b: number, c: number, d: number, e: number) => any;

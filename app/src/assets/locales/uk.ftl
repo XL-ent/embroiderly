@@ -370,6 +370,8 @@ canvas-ctx-menu-tools = Інструменти
 canvas-ctx-menu-image =  Зразкове зображення
 canvas-ctx-menu-image-set = Встановити зразкове зображення
 canvas-ctx-menu-image-remove = Вилучити зразкове зображення
+canvas-ctx-menu-crop-to-design = Підрізати під зображення
+canvas-ctx-menu-crop-to-design-nothing = Нічого підрізати: навколо зображення немає порожніх рядків і стовпчиків.
 
 ## Canvas notifications.
 

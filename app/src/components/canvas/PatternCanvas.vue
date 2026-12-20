@@ -81,9 +81,14 @@ function updatePatternView(pattern: Pattern, { fit = true }: { fit?: boolean } =
     { signal },
   );
 
-  pattern.addEventListener(PatternEvent.UpdateFabric, (e) => patternView.setFabric((e as CustomEvent).detail), {
-    signal,
-  });
+  pattern.addEventListener(
+    PatternEvent.UpdateFabric,
+    (e) => {
+      patternView.setFabric((e as CustomEvent).detail);
+      patternApplication.updatePatternSize();
+    },
+    { signal },
+  );
   pattern.addEventListener(PatternEvent.UpdateGrid, (e) => patternView.setGrid((e as CustomEvent).detail), {
     signal,
   });

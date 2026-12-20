@@ -12,7 +12,16 @@ pub enum FabricAction {
   Update {
     fabric: Fabric,
     old_fabric: Option<Fabric>,
-    extra_stitches: Option<Vec<Stitch>>,
+    /// The stitches removed because they were outside the new fabric, per layer index.
+    extra_stitches: Option<Vec<(u32, Vec<Stitch>)>>,
+  },
+  /// Crops the fabric to the given bounds, moving all stitches and the reference image accordingly.
+  Crop {
+    x: u16,
+    y: u16,
+    width: u16,
+    height: u16,
+    old_fabric: Option<Fabric>,
   },
 }
 
@@ -28,19 +37,42 @@ impl FabricAction {
         let mut events = vec![EditorEvent::FabricUpdate(fabric.clone())];
 
         if fabric.width < prev.width || fabric.height < prev.height {
-          let removed = embproj
-            .pattern
-            .remove_stitches_outside_bounds(Bounds::new(0, 0, fabric.width, fabric.height));
-          events.push(EditorEvent::StitchesRemove {
-            layer_index: 0,
-            stitches: removed.clone(),
-          });
+          let bounds = Bounds::new(0, 0, fabric.width, fabric.height);
+          let mut removed = Vec::new();
+          for (index, layer) in embproj.pattern.layers.iter_mut().enumerate() {
+            let stitches = layer.remove_stitches_outside_bounds(bounds);
+            if stitches.is_empty() {
+              continue;
+            }
+            let layer_index = index as u32;
+            events.push(EditorEvent::StitchesRemove {
+              layer_index,
+              stitches: stitches.clone(),
+            });
+            removed.push((layer_index, stitches));
+          }
           extra_stitches.get_or_insert(removed);
         }
 
         old_fabric.get_or_insert(prev);
         events.push(EditorEvent::PatternChanged(embproj.id));
         Ok(events)
+      }
+      Self::Crop {
+        x,
+        y,
+        width,
+        height,
+        old_fabric,
+      } => {
+        let fabric = Fabric {
+          width: *width,
+          height: *height,
+          ..embproj.pattern.fabric.clone()
+        };
+        let prev = std::mem::replace(&mut embproj.pattern.fabric, fabric.clone());
+        old_fabric.get_or_insert(prev);
+        Ok(shift_project(embproj, fabric, -f32::from(*x), -f32::from(*y)))
       }
     }
   }
@@ -56,17 +88,49 @@ impl FabricAction {
         embproj.pattern.fabric = old.clone();
         let mut events = vec![EditorEvent::FabricUpdate(old)];
 
-        if let Some(stitches) = extra_stitches.take() {
-          embproj.pattern.add_stitches(0, stitches.clone());
-          events.push(EditorEvent::StitchesAdd {
-            layer_index: 0,
-            stitches,
-          });
+        for (layer_index, stitches) in extra_stitches.take().unwrap_or_default() {
+          embproj.pattern.add_stitches(layer_index, stitches.clone());
+          events.push(EditorEvent::StitchesAdd { layer_index, stitches });
         }
 
         events.push(EditorEvent::PatternChanged(embproj.id));
         Ok(events)
       }
+      Self::Crop { x, y, old_fabric, .. } => {
+        let old = old_fabric.take().ok_or(crate::error::Error::ActionNotPerformed)?;
+        embproj.pattern.fabric = old.clone();
+        Ok(shift_project(embproj, old, f32::from(*x), f32::from(*y)))
+      }
     }
   }
+}
+
+/// Moves all stitches and the reference image by the given number of cells
+/// and returns the events to redraw the pattern with the given (already applied) fabric.
+fn shift_project(embproj: &mut EmbroiderlyProject, fabric: Fabric, dx: f32, dy: f32) -> Vec<EditorEvent> {
+  let moved = embproj.pattern.translate_stitches(dx, dy);
+
+  // Remove the stitches at the old positions first, so the fabric is never smaller than the drawn stitches.
+  let mut events: Vec<EditorEvent> = moved
+    .iter()
+    .map(|(layer_index, old, _)| EditorEvent::StitchesRemove {
+      layer_index: *layer_index,
+      stitches: old.clone(),
+    })
+    .collect();
+  events.push(EditorEvent::FabricUpdate(fabric));
+  events.extend(
+    moved
+      .into_iter()
+      .map(|(layer_index, _, stitches)| EditorEvent::StitchesAdd { layer_index, stitches }),
+  );
+
+  if let Some(image) = embproj.reference_image.as_mut() {
+    image.settings.x += dx;
+    image.settings.y += dy;
+    events.push(EditorEvent::ImageSettingsUpdate(image.settings));
+  }
+
+  events.push(EditorEvent::PatternChanged(embproj.id));
+  events
 }

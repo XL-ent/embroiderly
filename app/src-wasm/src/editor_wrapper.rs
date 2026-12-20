@@ -187,6 +187,13 @@ impl EditorWrapper {
     self.update_fabric_impl(project_id, fabric_data).await
   }
 
+  /// Crops the fabric to the stitches, removing the empty rows and columns around them.
+  /// Returns `false` if there is nothing to crop (no stitches, or no empty space around them).
+  #[wasm_bindgen(js_name = "cropFabricToStitches")]
+  pub async fn crop_fabric_to_stitches(&self, project_id: &str) -> Result<bool, Error> {
+    self.crop_fabric_to_stitches_impl(project_id).await
+  }
+
   /// Updates grid properties.
   #[wasm_bindgen(js_name = "updateGrid")]
   pub async fn update_grid(&self, project_id: &str, grid_data: &[u8]) -> Result<(), Error> {
@@ -791,6 +798,37 @@ impl EditorWrapper {
         }),
       )
       .await
+  }
+
+  #[tracing::instrument(name = "EditorWrapper::crop_fabric_to_stitches", level = "debug", skip(self), err)]
+  async fn crop_fabric_to_stitches_impl(&self, project_id: &str) -> Result<bool, Error> {
+    let project_id = project_id.parse::<EmbroiderlyProjectId>()?;
+    let crop = self.run(|editor| {
+      editor.get_pattern(&project_id).and_then(|embproj| {
+        let fabric = &embproj.pattern.fabric;
+        embproj
+          .pattern
+          .stitches_bounds()
+          .filter(|b| b.x > 0 || b.y > 0 || b.width < fabric.width || b.height < fabric.height)
+      })
+    });
+    let Some(bounds) = crop else {
+      return Ok(false);
+    };
+
+    self
+      .dispatch(
+        project_id,
+        EditorAction::Fabric(FabricAction::Crop {
+          x: bounds.x,
+          y: bounds.y,
+          width: bounds.width,
+          height: bounds.height,
+          old_fabric: None,
+        }),
+      )
+      .await?;
+    Ok(true)
   }
 
   #[tracing::instrument(name = "EditorWrapper::update_grid", level = "debug", skip(self, grid_data), err)]
