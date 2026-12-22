@@ -221,7 +221,8 @@
     place(top + left, line(start: (0pt, y), end: (pw, y), stroke: strokes.minor))
 
     if show-marks and i + bounds.y == center-y {
-      let ya = if calc.rem(i + bounds.y, 10) == 0 { y - cell / 2 } else { y }
+      // The marks are one cell wide: shift them by a half, so that they point exactly at the center line.
+      let ya = y - cell / 2
       draw-centering-mark(-cell, ya, "left", cell: cell)
       draw-centering-mark(pw, ya, "right", cell: cell)
     }
@@ -233,7 +234,7 @@
     place(top + left, line(start: (x, 0pt), end: (x, ph), stroke: strokes.minor))
 
     if show-marks and i + bounds.x == center-x {
-      let xa = if calc.rem(i + bounds.x, 10) == 0 { x - cell / 2 } else { x }
+      let xa = x - cell / 2
       draw-centering-mark(xa, -cell, "top", cell: cell)
       draw-centering-mark(xa, ph, "bottom", cell: cell)
     }

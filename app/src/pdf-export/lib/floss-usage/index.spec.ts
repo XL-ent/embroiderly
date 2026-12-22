@@ -29,7 +29,8 @@ describe("calculatePdfFlossUsage", () => {
   test("gives a row for every palette item, unused ones are zero", () => {
     expect(usage.colors).toHaveLength(3);
     expect(usage.colors[0]!.meters).toBeGreaterThan(3);
-    expect(usage.colors[1]!.skeins).toBe(1);
+    // A single cross still takes some thread.
+    expect(usage.colors[1]).toMatchObject({ meters: 0.1, yards: 0.1, skeins: 1 });
     expect(usage.colors[2]).toMatchObject({ meters: 0, yards: 0, skeins: 0 });
   });
 

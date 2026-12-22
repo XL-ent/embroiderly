@@ -1,4 +1,4 @@
-import { AIDA_COUNTS, PdfAsset, calculateFlossUsage, estimateFloss } from "~/lib/pattern/";
+import { AIDA_COUNTS, PdfAsset, calculateFlossUsage, estimateFloss, roundThreadLength } from "~/lib/pattern/";
 import type { FlossEstimateSettings, Pattern } from "~/lib/pattern/";
 
 /**
@@ -33,8 +33,8 @@ export interface PdfFlossUsage {
 
 const round1 = (value: number) => Math.round(value * 10) / 10;
 const toThreadUse = (estimate: { meters: number; yards: number; skeinsToBuy: number }): ThreadUse => ({
-  meters: round1(estimate.meters),
-  yards: round1(estimate.yards),
+  meters: roundThreadLength(estimate.meters),
+  yards: roundThreadLength(estimate.yards),
   skeins: estimate.skeinsToBuy,
 });
 

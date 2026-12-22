@@ -14,7 +14,7 @@ import { computed } from "vue";
 
 import { useI18n } from "~/composables/";
 
-import { PDF_PLACEMENTS, switchPdfPaper } from "../lib/settings/";
+import { DEFAULT_PDF_OUTPUT_SETTINGS, PDF_MARGIN_KEYS, PDF_PLACEMENTS, switchPdfPaper } from "../lib/settings/";
 import type { PdfOutputSettings, PdfPaper } from "../lib/settings/";
 
 import AsideBlock from "./utils/AsideBlock.vue";
@@ -76,12 +76,16 @@ function updatePaper(paper: PdfPaper) {
       </FormField>
 
       <FormField :label="$t('pdf-export-output-margin')">
-        <InputNumber
-          :model-value="settings.margin"
-          :min="5"
-          :max="50"
-          @update:model-value="update('margin', $event ?? 25)"
-        />
+        <div :class="$style.margins">
+          <FormField v-for="key in PDF_MARGIN_KEYS" :key="key" :label="$t('pdf-export-output-margin-side', { key })">
+            <InputNumber
+              :model-value="settings[key]"
+              :min="5"
+              :max="50"
+              @update:model-value="update(key, $event ?? DEFAULT_PDF_OUTPUT_SETTINGS[key])"
+            />
+          </FormField>
+        </div>
       </FormField>
 
       <FormField :label="$t('pdf-export-output-placement')">
@@ -118,7 +122,7 @@ function updatePaper(paper: PdfPaper) {
           :min="25"
           :max="400"
           :step="5"
-          @update:model-value="update('scale', $event ?? 100)"
+          @update:model-value="update('scale', $event ?? DEFAULT_PDF_OUTPUT_SETTINGS.scale)"
         />
       </FormField>
 
@@ -220,6 +224,12 @@ function updatePaper(paper: PdfPaper) {
 </template>
 
 <style module>
+.margins {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(var(--spacing) * 2);
+}
+
 .warning {
   max-width: 16rem;
 

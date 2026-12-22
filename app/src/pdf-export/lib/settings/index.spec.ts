@@ -69,4 +69,20 @@ describe("normalizePdfOutputSettings", () => {
     expect(settings).toEqual(normalizePdfOutputSettings({ scaleMode: "mm" }));
     expect(settings.profiles.a4.scaleMode).toBe("mm");
   });
+
+  test("applies the single margin of older versions to every side", () => {
+    const settings = normalizePdfOutputSettings({
+      margin: 12,
+      marginLeft: 20,
+      profiles: { "us-letter": { margin: 8 } },
+    });
+    expect(settings).toMatchObject({ marginTop: 12, marginRight: 12, marginBottom: 12, marginLeft: 20 });
+    expect(settings.profiles["us-letter"]).toMatchObject({ marginTop: 8, marginLeft: 8 });
+    expect(settings).not.toHaveProperty("margin");
+  });
+
+  test("passes the largest margin to templates that read a single one", () => {
+    const asset = createPdfOutputSettingsAsset(normalizePdfOutputSettings({ margin: 10, marginBottom: 30 }));
+    expect(JSON.parse(new TextDecoder().decode(asset.content))).toMatchObject({ margin: 30, marginTop: 10 });
+  });
 });
