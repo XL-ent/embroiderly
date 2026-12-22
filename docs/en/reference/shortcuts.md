@@ -58,6 +58,8 @@ If you wait longer, the sequence resets and you'll need to start over.
 - `Ctrl+O` - Open an existing pattern.
 - `Ctrl+S` - Save the current pattern.
 - `Ctrl+Shift+S` - Save the current pattern with a new name or location.
+- `Ctrl+I` - Import an image as a new pattern.
+- `Ctrl+E` - Export the current pattern to PDF.
 - `Ctrl+W` - Close the current pattern.
 - `Ctrl+Q` - Close the application (available only on desktop).
 

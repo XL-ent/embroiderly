@@ -67,6 +67,15 @@ export interface TelemetryOptions {
   metrics: boolean;
 }
 
+export interface ToolbarOptions {
+  /**
+   * IDs of the toolbar buttons hidden by the user.
+   * Hidden (not visible) ones are stored, so buttons added in new versions are shown by default.
+   * @default []
+   */
+  hiddenItems: string[];
+}
+
 export interface OtherOptions {
   /**
    * The pattern auto save interval, in minutes.
@@ -151,6 +160,8 @@ export const useSettingsStore = defineStore(
       showOpenDemoPatternOption: true,
       usePaletteItemColorForStitchTools: true,
     });
+
+    const toolbar = ref<ToolbarOptions>({ hiddenItems: [] });
 
     /** Settings of the skein estimate in the floss usage window. */
     const flossEstimate = ref<FlossEstimateSettings>({ ...DEFAULT_FLOSS_ESTIMATE_SETTINGS });
@@ -272,6 +283,7 @@ export const useSettingsStore = defineStore(
         showOpenDemoPatternOption: true,
         usePaletteItemColorForStitchTools: true,
       };
+      toolbar.value = { hiddenItems: [] };
       flossEstimate.value = { ...DEFAULT_FLOSS_ESTIMATE_SETTINGS };
     }
 
@@ -283,6 +295,7 @@ export const useSettingsStore = defineStore(
       updater,
       telemetry,
       other,
+      toolbar,
       flossEstimate,
       openSettingsModal,
       checkForUpdates,

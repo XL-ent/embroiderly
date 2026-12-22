@@ -51,6 +51,18 @@ app-menu-window = Window
 app-menu-window-layout-single = One pattern
 app-menu-window-layout-columns = Side by side
 app-menu-window-layout-rows = One under another
+
+toolbar = Toolbar
+toolbar-show-all = Show all
+toolbar-stitches = Stitches
+toolbar-selection-tools = Selection tools
+toolbar-export-oxs = Export to OXS
+toolbar-export-pdf = Export to PDF
+toolbar-import-image = Import image
+toolbar-layout-single = Layout: one pattern
+toolbar-layout-columns = Layout: side by side
+toolbar-layout-rows = Layout: one under another
+
 app-menu-help = Help
 app-menu-help-about = About
 app-menu-help-guide = Guide

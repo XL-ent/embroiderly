@@ -1,0 +1,23 @@
+import { describe, expect, test } from "vitest";
+
+import { createToolCursor } from "./cursors.ts";
+
+const PATH = `<path fill="currentColor" d="M0 0h24v24H0z"/>`;
+
+const decode = (cursor: string) => decodeURIComponent(cursor);
+
+describe("createToolCursor", () => {
+  test("uses the tip of the icon as the hotspot", () => {
+    const cursor = createToolCursor("eyedropper", PATH);
+    expect(cursor).toMatch(/^url\("data:image\/svg\+xml,[^"]+"\) 2 22, crosshair$/u);
+    expect(decode(cursor)).toContain(PATH);
+    expect(decode(cursor)).toContain('width="24"');
+  });
+
+  test("draws a crosshair at the hotspot for icons without a tip", () => {
+    const cursor = createToolCursor("stitch-full", PATH);
+    expect(cursor).toMatch(/^url\("data:image\/svg\+xml,[^"]+"\) 8 8, crosshair$/u);
+    expect(decode(cursor)).toContain(PATH);
+    expect(decode(cursor)).toContain('width="32"');
+  });
+});
