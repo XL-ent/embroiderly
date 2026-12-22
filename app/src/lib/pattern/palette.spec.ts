@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  PaletteOrder,
+  orderPaletteItems,
   Blend,
   BrandPaletteItem,
   Palette,
@@ -411,5 +413,38 @@ describe("assignFreeSymbols", () => {
     const data = palette([item("1"), item("2")]);
     assignFreeSymbols(data, FONT, [65]);
     expect(data.items[1]!.symbol).toBeNull();
+  });
+});
+
+describe("orderPaletteItems", () => {
+  const item = (index: number, number: string, color: string, brand = "DMC") =>
+    new PaletteItem(index, { brand, number, name: "", color, blends: null, symbol: null });
+  const items = [
+    item(0, "666", "E31D42"),
+    item(1, "B5200", "FFFFFF"),
+    item(2, "3799", "424242"),
+    item(3, "310", "000000"),
+    item(4, "1", "A08070", "Anchor"),
+    item(5, "3371", "1E1108"),
+  ];
+  const numbers = (order: PaletteOrder) => orderPaletteItems(items, order).map((pi) => pi.number);
+
+  test("keeps the custom order", () => {
+    expect(numbers(PaletteOrder.Custom)).toEqual(["666", "B5200", "3799", "310", "1", "3371"]);
+  });
+
+  test("orders by brand and number", () => {
+    expect(numbers(PaletteOrder.Number)).toEqual(["1", "310", "666", "3371", "3799", "B5200"]);
+  });
+
+  test("orders from muted to vivid colors, near-black colors are muted", () => {
+    const sorted = numbers(PaletteOrder.Saturation);
+    expect(sorted.slice(0, 3).sort()).toEqual(["310", "3799", "B5200"]);
+    expect(sorted.slice(3)).toEqual(["3371", "1", "666"]);
+  });
+
+  test("doesn't modify the source", () => {
+    orderPaletteItems(items, PaletteOrder.Number);
+    expect(items.map((pi) => pi.index)).toEqual([0, 1, 2, 3, 4, 5]);
   });
 });

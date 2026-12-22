@@ -149,6 +149,7 @@ function handlePaletteCatalogOptionDoubleClick(option: BrandPaletteItem) {
         :display-settings="PALETTE_CATALOG_DISPLAY_SETTINGS"
         :filter-input="{ ...$ta('palette-catalog-search') }"
         multiple
+        :class="$style.list"
         @option-dblclick="({ palitem }) => handlePaletteCatalogOptionDoubleClick(palitem)"
         @option-contextmenu="({ palitem }) => (contextMenuTarget = palitem)"
       >
@@ -181,6 +182,11 @@ function handlePaletteCatalogOptionDoubleClick(option: BrandPaletteItem) {
 </template>
 
 <style module>
+/* Outweighs the fixed number of columns: a wider catalog shows more colors in a row. */
+.list.list [data-slot="root"] [data-slot="group"] {
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--spacing) * 12), 1fr));
+}
+
 .header {
   display: flex;
   column-gap: calc(var(--spacing) * 1);

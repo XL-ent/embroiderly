@@ -2,10 +2,10 @@ import { App, Splitter, SplitterPanel } from "@embroiderly/ui";
 
 import { NIL as NIL_UUID, v4 as uuidV4 } from "uuid";
 import { describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { defineComponent } from "vue";
 
-import { BrandPaletteItem, Pattern, SortPaletteBy, serializeBrandPalette } from "~/lib/pattern/";
+import { BrandPaletteItem, PaletteOrder, Pattern, SortPaletteBy, serializeBrandPalette } from "~/lib/pattern/";
 import { PaletteMode, useEditorStateStore, usePatternStore } from "~/stores/";
 import { createMockEditorContext as originalCreateMockEditorContext } from "~test-utils/mock-editor-context.ts";
 import { renderComponent } from "~test-utils/render-component.ts";
@@ -236,12 +236,12 @@ describe("WorkspacePalettePanel", () => {
   });
 
   describe("editing context menu", () => {
-    test("opens with Sort By, Delete All and Save Palette entries", async () => {
+    test("opens with Reorder, Delete All and Save Palette entries", async () => {
       const screen = await renderPanel({ editorState: { paletteMode: PaletteMode.Editing } });
 
       await userEvent.click(screen.getByRole("listbox"), { button: "right" });
 
-      await expect.element(screen.getByRole("menuitem", { name: "Sort By" })).toBeVisible();
+      await expect.element(screen.getByRole("menuitem", { name: "Reorder in File and PDF" })).toBeVisible();
       await expect.element(screen.getByRole("menuitem", { name: "Delete All" })).toBeVisible();
       await expect.element(screen.getByRole("menuitem", { name: "Save Palette" })).toBeVisible();
     });
@@ -250,8 +250,8 @@ describe("WorkspacePalettePanel", () => {
       const screen = await renderPanel({ editorState: { paletteMode: PaletteMode.Editing } });
 
       await userEvent.click(screen.getByRole("listbox"), { button: "right" });
-      await userEvent.hover(screen.getByRole("menuitem", { name: "Sort By" }));
-      await userEvent.click(screen.getByRole("menuitem", { name: "Brand & Number" }));
+      await userEvent.hover(screen.getByRole("menuitem", { name: "Reorder in File and PDF" }));
+      await userEvent.click(screen.getByRole("menuitem", { name: "By Brand & Number" }));
 
       expect(usePatternStore().sortPaletteBy).toHaveBeenCalledExactlyOnceWith(SortPaletteBy.BrandAndNumber);
     });
@@ -346,6 +346,52 @@ describe("WorkspacePalettePanel", () => {
       await userEvent.click(screen.getByRole("button", { name: "Close" }).first());
 
       await expect.element(screen.getByText("Symbols", { exact: true })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("sections", () => {
+    test("opens both colors and symbols and keeps the width of the palette list", async () => {
+      await page.viewport(1280, 720);
+      const screen = await renderPanel();
+      const list = screen.container.querySelector<HTMLElement>('[role="listbox"]')!;
+      const width = list.getBoundingClientRect().width;
+
+      await userEvent.click(screen.getByRole("button", { name: "Edit Palette" }));
+
+      await expect.element(screen.getByText("Colors")).toBeVisible();
+      await expect.element(screen.getByText("Symbols", { exact: true })).toBeVisible();
+      const editingWidth = () =>
+        screen.container.querySelector<HTMLElement>('[role="listbox"]')!.getBoundingClientRect().width;
+      // The panel has a border in the editing mode.
+      await expect.poll(() => Math.abs(editingWidth() - width)).toBeLessThanOrEqual(4);
+
+      const size = useEditorStateStore().palettePanelSize;
+      await userEvent.click(screen.getByRole("button", { name: "Save Palette" }));
+      await expect.poll(() => Math.abs(editingWidth() - width)).toBeLessThanOrEqual(1);
+      expect(useEditorStateStore().palettePanelSize).toBeCloseTo(size!, 1);
+    });
+  });
+
+  describe("palette order", () => {
+    test("changes only the view", async () => {
+      const screen = await renderPanel({
+        palette: [PALETTE[2]!, PALETTE[0]!, PALETTE[1]!],
+        paletteSettings: { colorOnly: false },
+        editorState: { paletteMode: PaletteMode.Editing },
+      });
+      const first = screen.getByRole("option").first();
+
+      await expect.element(screen.getByRole("button", { name: "My order" })).toHaveAttribute("aria-pressed", "true");
+      await expect.element(first).toHaveTextContent("436, Tan");
+
+      await userEvent.click(screen.getByRole("button", { name: "Number", exact: true }));
+      await expect.element(first).toHaveTextContent("310, Black");
+      expect(useEditorStateStore().paletteOrder).toBe(PaletteOrder.Number);
+      expect(usePatternStore().pattern.palette.positions).toEqual([0, 1, 2]);
+      expect(usePatternStore().sortPaletteBy).not.toHaveBeenCalled();
+
+      await userEvent.click(screen.getByRole("button", { name: "My order" }));
+      await expect.element(first).toHaveTextContent("436, Tan");
     });
   });
 

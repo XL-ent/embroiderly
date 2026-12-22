@@ -56,6 +56,16 @@ export enum SortPaletteBy {
   BrandAndNumber = "BrandAndNumber",
 }
 
+/** The order in which the palette panel shows palette items. */
+export enum PaletteOrder {
+  /** The order set by the user, stored in the pattern. */
+  Custom = "Custom",
+  /** By brand and number. */
+  Number = "Number",
+  /** From muted to vivid colors. */
+  Saturation = "Saturation",
+}
+
 export class Blend {
   brand: string;
   number: string;
@@ -387,6 +397,43 @@ export class Palette {
   set(index: number, item: PaletteItem): void {
     if (index < 0 || index >= this.#items.length) return;
     this.#items[index] = item;
+  }
+}
+
+const paletteCollator = new Intl.Collator("en", { numeric: true });
+
+/** Returns the perceived colorfulness of a color (the OKLab chroma), so near-black colors aren't treated as vivid. */
+function getChroma(color: Color) {
+  const [r, g, b] = [color.red, color.green, color.blue].map((c) =>
+    c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
+  ) as [number, number, number];
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return Math.hypot(
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  );
+}
+
+/**
+ * Returns palette items in the requested order, without modifying the source.
+ * @param items Palette items in their visual (custom) order. Equal items keep it.
+ */
+export function orderPaletteItems(items: readonly PaletteItem[], order: PaletteOrder): PaletteItem[] {
+  switch (order) {
+    case PaletteOrder.Custom: {
+      return [...items];
+    }
+    case PaletteOrder.Number: {
+      return [...items].sort(
+        (a, b) => paletteCollator.compare(a.brand, b.brand) || paletteCollator.compare(a.number, b.number),
+      );
+    }
+    case PaletteOrder.Saturation: {
+      const chroma = new Map(items.map((item) => [item, getChroma(item.color)]));
+      return [...items].sort((a, b) => chroma.get(a)! - chroma.get(b)!);
+    }
   }
 }
 

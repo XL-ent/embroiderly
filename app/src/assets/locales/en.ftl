@@ -569,10 +569,17 @@ palette-show-brand = Show thread brands
 palette-show-number = Show color numbers
 palette-show-name = Show color names
 
+## Palette order.
+
+palette-order = Sort
+palette-order-custom = My order
+palette-order-number = Number
+palette-order-saturation = Saturation
+
 ## Working palette context menu.
 
-palette-ctx-menu-sort-by = Sort By
-palette-ctx-menu-sort-by-brand-and-number = Brand & Number
+palette-ctx-menu-sort-by = Reorder in File and PDF
+palette-ctx-menu-sort-by-brand-and-number = By Brand & Number
 palette-ctx-menu-delete-selected = { $selected ->
   [0] Delete Selected
   *[other] Delete { $selected } Selected

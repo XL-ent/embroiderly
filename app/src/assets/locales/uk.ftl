@@ -570,10 +570,17 @@ palette-show-brand = Відображати бренди ниток
 palette-show-number = Відображати номери кольорів
 palette-show-name = Відображати назви кольорів
 
+## Palette order.
+
+palette-order = Сортування
+palette-order-custom = Мій порядок
+palette-order-number = За номером
+palette-order-saturation = За насиченістю
+
 ## Working palette context menu.
 
-palette-ctx-menu-sort-by = Сортувати за
-palette-ctx-menu-sort-by-brand-and-number = Брендом і номером
+palette-ctx-menu-sort-by = Змінити порядок у файлі й PDF
+palette-ctx-menu-sort-by-brand-and-number = За брендом і номером
 palette-ctx-menu-delete-selected = { $selected ->
   [0] Видалити вибрані
   [one] Видалити { $selected } вибраний

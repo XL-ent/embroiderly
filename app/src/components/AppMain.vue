@@ -131,7 +131,6 @@ onMounted(async () => {
         :default-size="editorStateStore.palettePanelSize ?? palettePanelDefaultSize"
         @collapse="editorStateStore.palettePanelCollapsed = true"
         @expand="editorStateStore.palettePanelCollapsed = false"
-        @resize="editorStateStore.palettePanelSize = round($event, 2)"
       />
 
       <SplitterPanel :class="$style.workspace">

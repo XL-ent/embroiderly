@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 
+import { PaletteOrder } from "~/lib/pattern/";
 import { tools } from "~/lib/tools/";
 import type { PatternEditorTool } from "~/lib/tools/";
 import type { ZoomState } from "~/lib/types/";
@@ -32,6 +33,8 @@ export const useEditorStateStore = defineStore(
   () => {
     const palettePanelCollapsed = ref(false);
     const palettePanelSize = ref<number>();
+    /** The size of the palette panel with the colors and symbols open next to the palette. */
+    const palettePanelEditingSize = ref<number>();
 
     const canvasPanelCollapsed = ref(false);
     const canvasPanelSize = ref<number>();
@@ -41,6 +44,8 @@ export const useEditorStateStore = defineStore(
     const selectedLayerIndex = ref(0);
 
     const paletteMode = ref(PaletteMode.Regular);
+    /** The order in which the palette panel shows colors. The order in the pattern stays the same. */
+    const paletteOrder = ref(PaletteOrder.Custom);
 
     /** Whether to fade stitches of all colors except the selected one. */
     const highlightSelectedColor = ref(false);
@@ -64,12 +69,14 @@ export const useEditorStateStore = defineStore(
     return {
       palettePanelCollapsed,
       palettePanelSize,
+      palettePanelEditingSize,
       canvasPanelCollapsed,
       canvasPanelSize,
       selectedTool,
       selectedPaletteItemIndex,
       selectedLayerIndex,
       paletteMode,
+      paletteOrder,
       highlightSelectedColor,
       showGaps,
       canvasZoom,
@@ -84,6 +91,7 @@ export const useEditorStateStore = defineStore(
         "showGaps",
         "palettePanelCollapsed",
         "palettePanelSize",
+        "palettePanelEditingSize",
         "canvasPanelCollapsed",
         "canvasPanelSize",
         "workspaceLayout",
