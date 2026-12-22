@@ -132,3 +132,9 @@ export function roundSkeins(skeins: number, rounding: SkeinRounding): number {
   // Subtract a tiny epsilon so that floating point noise (e.g. 2.0000000001) doesn't add a whole step.
   return Math.max(step, Math.ceil(skeins / step - 1e-9) * step);
 }
+
+/** Rounds a thread length to tenths. Any used color needs at least 0.1, so that it never shows as "not used". */
+export function roundThreadLength(length: number): number {
+  if (length <= 0) return 0;
+  return Math.max(0.1, Math.round(length * 10) / 10);
+}

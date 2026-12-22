@@ -829,6 +829,12 @@ pdf-export-output-charts = Схеми
 pdf-export-output-scale = Масштаб, %
 pdf-export-output-scale-description = 100% = реальний розмір вишивки за каунтом тканини (напр., 1,81 мм на клітинку для 14 каунта).
 pdf-export-output-margin = Поля сторінки, мм
+pdf-export-output-margin-side = { $key ->
+  *[marginTop] Верхнє
+   [marginRight] Праве
+   [marginBottom] Нижнє
+   [marginLeft] Ліве
+}
 pdf-export-output-label-size = Розмір цифр сітки, pt
 pdf-export-output-overlap = Перекриття між сторінками, клітинок
 pdf-export-output-color-chart = Кольорова схема

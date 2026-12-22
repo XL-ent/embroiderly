@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { DEFAULT_FLOSS_ESTIMATE_SETTINGS, estimateFloss, roundSkeins } from "./floss-estimate.ts";
+import { DEFAULT_FLOSS_ESTIMATE_SETTINGS, estimateFloss, roundSkeins, roundThreadLength } from "./floss-estimate.ts";
 import type { FlossUsage } from "./floss-usage.ts";
 
 const usage = (counts: Partial<FlossUsage>): FlossUsage => ({
@@ -65,5 +65,14 @@ describe("roundSkeins", () => {
     expect(roundSkeins(1.2, "half")).toBe(1.5);
     expect(roundSkeins(1.6, "whole")).toBe(2);
     expect(roundSkeins(2, "whole")).toBe(2);
+  });
+});
+
+describe("roundThreadLength", () => {
+  test("rounds to tenths, at least 0.1 for a used color", () => {
+    expect(roundThreadLength(0)).toBe(0);
+    expect(roundThreadLength(0.02)).toBe(0.1);
+    expect(roundThreadLength(0.16)).toBe(0.2);
+    expect(roundThreadLength(3.44)).toBe(3.4);
   });
 });

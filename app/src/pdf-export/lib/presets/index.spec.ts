@@ -88,22 +88,22 @@ describe("Pattern overrides", () => {
   });
 
   test("survive an update of the preset", () => {
-    const updated = applyPdfOverrides(base, { profiles: { a4: { margin: 10 } } });
+    const updated = applyPdfOverrides(base, { profiles: { a4: { marginTop: 10 } } });
     const result = applyPdfOverrides(updated, { profiles: { a4: { scale: 80 } } });
-    expect(result.margin).toBe(10);
+    expect(result.marginTop).toBe(10);
     expect(result.scale).toBe(80);
   });
 
   test("keep page and scale values per paper", () => {
-    let settings = normalizePdfOutputSettings({ ...base, margin: 12 }); // A4.
+    let settings = normalizePdfOutputSettings({ ...base, marginTop: 12 }); // A4.
     settings = switchPdfPaper(settings, "us-letter");
-    expect(settings.margin).toBe(base.margin);
-    settings = normalizePdfOutputSettings({ ...settings, margin: 8, scale: 90 }); // Letter.
+    expect(settings.marginTop).toBe(base.marginTop);
+    settings = normalizePdfOutputSettings({ ...settings, marginTop: 8, scale: 90 }); // Letter.
     settings = switchPdfPaper(settings, "a4");
-    expect(settings).toMatchObject({ paper: "a4", margin: 12, scale: 100 });
+    expect(settings).toMatchObject({ paper: "a4", marginTop: 12, scale: 150 });
 
     const overrides = diffPdfSettings(base, settings);
-    expect(overrides).toEqual({ profiles: { a4: { margin: 12 }, "us-letter": { margin: 8, scale: 90 } } });
+    expect(overrides).toEqual({ profiles: { a4: { marginTop: 12 }, "us-letter": { marginTop: 8, scale: 90 } } });
     expect(countPdfOverrides(overrides)).toBe(3);
     // Only switching the paper is not a change of the preset.
     expect(countPdfOverrides(diffPdfSettings(base, switchPdfPaper(base, "us-letter")))).toBe(0);
@@ -111,14 +111,24 @@ describe("Pattern overrides", () => {
     // A preset update of the Letter scale doesn't override the pattern's own Letter scale, but A4 picks it up.
     const updated = applyPdfOverrides(base, { profiles: { a4: { cellSize: 3 }, "us-letter": { scale: 70 } } });
     const result = applyPdfOverrides(updated, overrides);
-    expect(result.profiles["us-letter"]).toMatchObject({ margin: 8, scale: 90 });
-    expect(result).toMatchObject({ paper: "a4", margin: 12, cellSize: 3 });
+    expect(result.profiles["us-letter"]).toMatchObject({ marginTop: 8, scale: 90 });
+    expect(result).toMatchObject({ paper: "a4", marginTop: 12, cellSize: 3 });
   });
 
   test("move legacy top-level page values into the profile of their paper", () => {
     const result = applyPdfOverrides(base, { paper: "us-letter", margin: 15 });
-    expect(result).toMatchObject({ paper: "us-letter", margin: 15 });
-    expect(result.profiles.a4.margin).toBe(base.margin);
+    expect(result).toMatchObject({
+      paper: "us-letter",
+      marginTop: 15,
+      marginRight: 15,
+      marginBottom: 15,
+      marginLeft: 15,
+    });
+    expect(result.profiles.a4.marginTop).toBe(base.marginTop);
+
+    const inProfile = applyPdfOverrides(base, { profiles: { a4: { margin: 7 } } });
+    expect(inProfile).toMatchObject({ marginTop: 7, marginLeft: 7 });
+    expect(countPdfOverrides(diffPdfSettings(base, inProfile))).toBe(4);
   });
 
   test("round-trip through the reference asset", () => {

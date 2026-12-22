@@ -14,12 +14,13 @@
 // - "mm": every cell is `cellSize` millimeters.
 #let scale-mode = setting("scaleMode", "percent")
 #let fit-to-page = scale-mode == "fit"
-#let scale-percent = setting("scale", 100) // 100% = the real size of the stitched pattern.
+#let scale-percent = setting("scale", 150) // 100% = the real size of the stitched pattern.
 #let cell-size-mm = setting("cellSize", 2.5)
 #let show-color-chart = setting("colorChart", true)
 #let show-mono-chart = setting("monoChart", true)
 #let overlap = setting("overlap", 3)
-#let margin-mm = setting("margin", 25) // Page margins around the content, in millimeters.
+// Page margins around the content, in millimeters. Settings of older versions have one `margin` for all sides.
+#let margin-of(side) = setting("margin" + side, setting("margin", 25)) * 1mm
 #let label-size = setting("labelSize", 8) * 1pt // Size of the grid numbers around the chart; doesn't depend on the scale.
 #let grid-numbers = setting("gridNumbers", "contour") // "contour" (outer edge of the pattern) or "frame" (every page).
 // Where a chart frame sits on the page: "top-left", "top-center", ..., "center", ..., "bottom-right".
@@ -46,7 +47,7 @@
 }
 
 #let text-paper = if paper == "fit" { "a4" } else { paper }
-#let page-margin = margin-mm * 1mm
+#let page-margin = (top: margin-of("Top"), right: margin-of("Right"), bottom: margin-of("Bottom"), left: margin-of("Left"))
 
 // Publishing metadata edited in the "Pattern Information" dialog (SKU, collection, difficulty, materials, notes).
 // The app provides it as the `pattern-meta.json` file; empty values mean "not set".
@@ -195,6 +196,7 @@
   set text(font: "Liberation Mono", size: 10pt, top-edge: "baseline", bottom-edge: "baseline")
   let fabric = pattern.fabric
   let size-cm(stitches) = calc.round(stitches / fabric.count * 2.54, digits: 2)
+  let size-in(stitches) = calc.round(stitches / fabric.count, digits: 2)
   // Places `body` with its baseline at `y` points from the top-left corner of the page area.
   let at(x, y, body) = place(top + left, dx: x * 1pt, dy: y * 1pt, body)
 
@@ -211,7 +213,7 @@
       at(53, 37.44)[#fabric.kind #fabric.count, #fabric.name]
       at(53, 48.84)[#{ str(fabric.width) + "w" } X #{ str(fabric.height) + "h" } Stitches]
       at(0, 60.24, strong[Size:])
-      at(53, 60.24)[#fabric.count Count, #size-cm(fabric.width)w X #size-cm(fabric.height)h cm]
+      at(53, 60.24)[#fabric.count Count, #size-cm(fabric.width)w X #size-cm(fabric.height)h cm / #size-in(fabric.width)w X #size-in(fabric.height)h in]
     }
     at(0, 94.44, strong[Floss Used for Full Stitches:])
     at(16, 105.84, strong[Symbol])
@@ -269,8 +271,8 @@
 
   // The free area of the page.
   let (width, height) = if paper == "us-letter" { (8.5in, 11in) } else { (210mm, 297mm) }
-  let area-width = width - 2 * page-margin
-  let area-height = height - 2 * page-margin
+  let area-width = width - page-margin.left - page-margin.right
+  let area-height = height - page-margin.top - page-margin.bottom
 
   let cell-size = if fit-to-page {
     // Cells as large as possible, so that `fit-columns` columns fill the page width.

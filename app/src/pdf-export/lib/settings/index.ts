@@ -45,7 +45,10 @@ export interface PdfOutputSettings {
   /** Paper size. `fit` puts the whole pattern on a single page sized to the chart. */
   paper: PdfPaper;
   /** Page margins around the content (chart, text), in millimeters. */
-  margin: number;
+  marginTop: number;
+  marginRight: number;
+  marginBottom: number;
+  marginLeft: number;
   /** Where a chart frame sits on the page. */
   placement: PdfPlacement;
   /** How many rows/columns are repeated on adjacent pages. */
@@ -87,9 +90,11 @@ export interface PdfOutputSettings {
   profiles: PdfPaperProfiles;
 }
 
+export const PDF_MARGIN_KEYS = ["marginTop", "marginRight", "marginBottom", "marginLeft"] as const;
+
 /** The settings that are kept per paper size: the page layout, the chart scale and which charts to include. */
 export const PDF_PAPER_PROFILE_KEYS = [
-  "margin",
+  ...PDF_MARGIN_KEYS,
   "placement",
   "overlap",
   "scaleMode",
@@ -113,11 +118,14 @@ export function pickPdfPaperProfile(settings: Pick<PdfOutputSettings, PdfPaperPr
 
 const DEFAULT_FLAT_SETTINGS = {
   paper: "a4",
-  margin: 25,
+  marginTop: 25,
+  marginRight: 25,
+  marginBottom: 25,
+  marginLeft: 25,
   placement: "top-left",
   overlap: 3,
   scaleMode: "percent",
-  scale: 100,
+  scale: 150,
   cellSize: 2.5,
   labelSize: 8,
   gridNumbers: "contour",
@@ -155,13 +163,26 @@ export function readPdfOutputSettings(files: PdfAsset[]): PdfOutputSettings {
   }
 }
 
-/** Input of `normalizePdfOutputSettings`: any part of the settings, with any part of the profiles. */
-export type PdfOutputSettingsInput = Partial<Omit<PdfOutputSettings, "profiles">> & {
-  profiles?: Partial<Record<PdfPaper, Partial<PdfPaperProfile>>>;
-};
+/** Settings of older versions had one margin for all sides of the page. */
+interface LegacyMargin {
+  margin?: number;
+}
 
-function normalizeFlat(settings: Record<string, unknown>) {
-  const merged: Record<string, unknown> = { ...DEFAULT_FLAT_SETTINGS, ...settings };
+/** Input of `normalizePdfOutputSettings`: any part of the settings, with any part of the profiles. */
+export type PdfOutputSettingsInput = Partial<Omit<PdfOutputSettings, "profiles">> &
+  LegacyMargin & {
+    profiles?: Partial<Record<PdfPaper, Partial<PdfPaperProfile> & LegacyMargin>>;
+  };
+
+/** Replaces the single `margin` of older versions with the margins of every side that isn't set on its own. */
+export function expandLegacyPdfMargin<T extends object>(settings: T): Omit<T, "margin"> {
+  const { margin, ...rest } = settings as T & { margin?: unknown };
+  if (typeof margin !== "number") return rest;
+  return { ...Object.fromEntries(PDF_MARGIN_KEYS.map((key) => [key, margin])), ...rest } as Omit<T, "margin">;
+}
+
+function normalizeFlat(settings: object) {
+  const merged: Record<string, unknown> = { ...DEFAULT_FLAT_SETTINGS, ...expandLegacyPdfMargin(settings) };
   // Keep only the known keys, so that settings of older versions (e.g., `fitToPage`) don't linger.
   const flat = Object.fromEntries(Object.keys(DEFAULT_FLAT_SETTINGS).map((key) => [key, merged[key]])) as Omit<
     PdfOutputSettings,
@@ -184,7 +205,7 @@ export function normalizePdfOutputSettings(settings: PdfOutputSettingsInput): Pd
   const stored = typeof settings.profiles === "object" && settings.profiles !== null ? settings.profiles : {};
   const profiles = Object.fromEntries(
     PDF_PAPERS.map((paper) => {
-      const profile = paper === flat.paper ? {} : (stored[paper] ?? {});
+      const profile = paper === flat.paper ? {} : expandLegacyPdfMargin(stored[paper] ?? {});
       return [paper, pickPdfPaperProfile(normalizeFlat({ ...flat, ...profile }))];
     }),
   ) as unknown as PdfPaperProfiles;
@@ -200,9 +221,11 @@ export function switchPdfPaper(settings: PdfOutputSettings, paper: PdfPaper): Pd
 
 /** Creates the PDF asset that carries the output settings into the Typst world. */
 export function createPdfOutputSettingsAsset(settings: PdfOutputSettings): PdfAsset {
+  // Templates of older versions read a single `margin`: give them the largest one.
+  const margin = Math.max(...PDF_MARGIN_KEYS.map((key) => settings[key]));
   return new PdfAsset({
     fileName: PDF_OUTPUT_SETTINGS_FILE_NAME,
-    content: encoder.encode(JSON.stringify(settings, null, 2)),
+    content: encoder.encode(JSON.stringify({ ...settings, margin }, null, 2)),
   });
 }
 

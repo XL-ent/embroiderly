@@ -9,6 +9,7 @@ import {
   DEFAULT_PDF_OUTPUT_SETTINGS,
   PDF_OUTPUT_SETTINGS_FILE_NAME,
   PDF_PAPERS,
+  expandLegacyPdfMargin,
   isPdfPaperProfileKey,
   normalizePdfOutputSettings,
 } from "../settings/";
@@ -177,7 +178,8 @@ export type PdfSettingsOverrides = PdfOutputSettingsInput;
  */
 export function applyPdfOverrides(settings: PdfOutputSettings, overrides: PdfSettingsOverrides): PdfOutputSettings {
   const base = normalizePdfOutputSettings(settings);
-  const { profiles: ownProfiles = {}, ...flat } = overrides;
+  const { profiles: ownProfiles = {}, ...rawFlat } = overrides;
+  const flat = expandLegacyPdfMargin(rawFlat);
   const paper = (flat.paper ?? base.paper) as PdfPaper;
 
   // Overrides of older versions kept page and scale values at the top level: they belong to their paper.
@@ -191,7 +193,11 @@ export function applyPdfOverrides(settings: PdfOutputSettings, overrides: PdfSet
   const profiles = Object.fromEntries(
     PDF_PAPERS.map((p) => [
       p,
-      { ...base.profiles[p], ...ownProfiles[p], ...(p === paper ? legacy : {}) } satisfies PdfPaperProfile,
+      {
+        ...base.profiles[p],
+        ...expandLegacyPdfMargin(ownProfiles[p] ?? {}),
+        ...(p === paper ? legacy : {}),
+      } satisfies PdfPaperProfile,
     ]),
   ) as Record<PdfPaper, PdfPaperProfile>;
   // Design values are overridden one by one, so that the pattern keeps getting the preset's other values.

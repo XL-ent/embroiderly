@@ -5,7 +5,13 @@ import type { TabsItem } from "@embroiderly/ui";
 import { computed, ref } from "vue";
 
 import { useI18n } from "~/composables/";
-import { AIDA_COUNTS, DEFAULT_FLOSS_ESTIMATE_SETTINGS, calculateFlossUsage, estimateFloss } from "~/lib/pattern/";
+import {
+  AIDA_COUNTS,
+  DEFAULT_FLOSS_ESTIMATE_SETTINGS,
+  calculateFlossUsage,
+  estimateFloss,
+  roundThreadLength,
+} from "~/lib/pattern/";
 import type { FlossEstimateSettings, Pattern } from "~/lib/pattern/";
 import { useSettingsStore } from "~/settings/";
 
@@ -98,7 +104,7 @@ const showBeads = computed(() => totals.value.beads > 0);
 
 const formatLength = (cm: number) => (cm ? cm.toFixed(1) : "");
 const formatCount = (count: number) => (count ? count.toString() : "");
-const formatThread = (value: number) => (value ? value.toFixed(1) : "");
+const formatThread = (value: number) => (value ? roundThreadLength(value).toFixed(1) : "");
 const formatSkeins = (value: number) => (value ? value.toString() : "");
 </script>
 
