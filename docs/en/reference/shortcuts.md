@@ -136,6 +136,7 @@ If you wait longer, the sequence resets and you'll need to start over.
 - `E` - Eraser.
 - `C` - Cursor (selection tool).
 - `I` - Eyedropper.
+- `G` - Bucket (`Ctrl` + Left-Click recolors the whole color).
 - `Shift` + Left-Click - Select the palette color of the stitch under the cursor.
 
 ## Editing & History

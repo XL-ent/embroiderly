@@ -14,7 +14,7 @@ import { StitchGraphics } from "~/lib/pixi/";
 import type { FloatingPreview } from "~/lib/pixi/";
 import { getMouseButtons } from "~/lib/pixi/utils/";
 import { shiftMask } from "~/lib/selection/";
-import { EyedropperTool, MoveTool, SelectionTool, StitchTool, tools } from "~/lib/tools/";
+import { BucketTool, EyedropperTool, MoveTool, SelectionTool, StitchTool, tools } from "~/lib/tools/";
 import type { PatternEditorTool, PatternEditorToolContext } from "~/lib/tools/";
 import type { ToolEventDetail, TransformEventDetail } from "~/lib/types/";
 import { LoggerService } from "~/services/";
@@ -61,6 +61,7 @@ const canvasContextMenuOptions = computed<ContextMenuItem[][]>(() => {
     eraser,
     cursor,
     eyedropper,
+    bucket,
   } = useToolItems();
 
   function toContextMenuItem(item: ToolSelectItem): ContextMenuItem {
@@ -107,6 +108,7 @@ const canvasContextMenuOptions = computed<ContextMenuItem[][]>(() => {
           toContextMenuItem(eraser.value[0]!),
           toContextMenuItem(cursor.value[0]!),
           toContextMenuItem(eyedropper.value[0]!),
+          toContextMenuItem(bucket.value[0]!),
         ],
       },
       {
@@ -211,6 +213,7 @@ const isShiftPressed = useKeyModifier("Shift", { initial: false });
 const isEyedropperCursor = computed(
   () => (isShiftPressed.value && !isSelectionTool()) || editorStateStore.selectedTool === tools.Eyedropper,
 );
+const isBucketCursor = computed(() => !isEyedropperCursor.value && editorStateStore.selectedTool === tools.Bucket);
 
 /** Whether a selection tool is selected (with it, `Shift` adds to the selection instead of picking a color). */
 function isSelectionTool() {
@@ -237,9 +240,16 @@ function pickPaletteItem({ event, end }: ToolEventDetail) {
   if (stitch === undefined) return;
 
   editorStateStore.selectedPaletteItemIndex = stitch.palindex;
-  // Keep the selected stitch tool, so the user can continue drawing with the picked color.
-  // Otherwise (the eraser, cursor or eyedropper), switch to the full stitch tool.
-  if (!(editorStateStore.selectedTool instanceof StitchTool)) editorStateStore.selectedTool = tools.FullStitch;
+  selectPaintingTool();
+}
+
+/**
+ * Keeps the selected stitch or bucket tool, so the user can continue with the picked color.
+ * Otherwise (the eraser, cursor or eyedropper), switches to the full stitch tool.
+ */
+function selectPaintingTool() {
+  const tool = editorStateStore.selectedTool;
+  if (!(tool instanceof StitchTool || tool instanceof BucketTool)) editorStateStore.selectedTool = tools.FullStitch;
 }
 
 /**
@@ -258,7 +268,7 @@ async function pickPaletteItemIntoActivePattern({ event, end }: ToolEventDetail)
   if (palindex === undefined) return;
 
   editorStateStore.selectedPaletteItemIndex = palindex;
-  if (!(editorStateStore.selectedTool instanceof StitchTool)) editorStateStore.selectedTool = tools.FullStitch;
+  selectPaintingTool();
 }
 
 async function handleToolMainAction(detail: ToolEventDetail) {
@@ -392,6 +402,7 @@ function createPatternEditorToolContext(detail: ToolEventDetail): PatternEditorT
       async removeStitchAt(x, y) {
         await patternStore.removeStitchAt(editorStateStore.selectedLayerIndex, x, y);
       },
+      recolorAt: selectionStore.recolorAt,
 
       async updateReferenceImageSettings(settings) {
         await patternStore.updateReferenceImageSettings(settings);
@@ -479,7 +490,7 @@ async function loadSymbolFonts(fonts: string[]) {
       :show-gaps="editorStateStore.showGaps"
       :selection="canvasSelection"
       :floating="canvasFloating"
-      :class="[$style.canvas, { [$style.eyedropper]: isEyedropperCursor }]"
+      :class="[$style.canvas, { [$style.eyedropper]: isEyedropperCursor, [$style.bucket]: isBucketCursor }]"
       @tool-main-action="handleToolMainAction"
       @tool-anti-action="handleToolAntiAction"
       @tool-release="handleToolRelease"
@@ -494,6 +505,14 @@ async function loadSymbolFonts(fonts: string[]) {
   cursor:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='black' stroke='white' stroke-width='1' paint-order='stroke' d='M19.35 11.72L17.22 13.85L15.81 12.43L8.1 20.14L3.5 22L2 20.5L3.86 15.9L11.57 8.19L10.15 6.78L12.28 4.65zM16.76 3c1.17-1.17 3.07-1.17 4.24 0s1.17 3.07 0 4.24l-1.92 1.92l-4.24-4.24z'/%3E%3C/svg%3E")
       2 22,
+    crosshair !important;
+}
+
+/* The bucket icon with the same outline; the hotspot is the falling drop. */
+.bucket {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='black' stroke='white' stroke-width='1' paint-order='stroke' d='M19,11.5C19,11.5 17,13.67 17,15A2,2 0 0,0 19,17A2,2 0 0,0 21,15C21,13.67 19,11.5 19,11.5M5.21,10L10,5.21L14.79,10M16.56,8.94L7.62,0L6.21,1.41L8.59,3.79L3.44,8.94C2.85,9.5 2.85,10.47 3.44,11.06L8.94,16.56C9.23,16.85 9.62,17 10,17C10.38,17 10.77,16.85 11.06,16.56L16.56,11.06C17.15,10.47 17.15,9.5 16.56,8.94Z'/%3E%3C/svg%3E")
+      19 16,
     crosshair !important;
 }
 

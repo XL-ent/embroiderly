@@ -542,6 +542,7 @@ palette-panel-menu = Меню палітри
 palette-toolbar-eraser = Гумка
 palette-toolbar-cursor = Курсор
 palette-toolbar-eyedropper = Піпетка
+palette-toolbar-bucket = Відро: перефарбувати хрестики (Ctrl — увесь колір)
 
 ## Palette display options.
 

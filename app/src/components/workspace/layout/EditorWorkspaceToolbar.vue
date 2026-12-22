@@ -49,6 +49,7 @@ const {
   eraser,
   cursor,
   eyedropper,
+  bucket,
   selection,
   move,
 } = useToolItems();
@@ -92,6 +93,7 @@ useShortcuts({
       :items="eyedropper"
       :selection-color="undefined"
     />
+    <ToolSelect v-model="editorStateStore.selectedTool" v-bind="toolSelectProps" :items="bucket" />
     <ToolSelect
       v-model="editorStateStore.selectedTool"
       v-bind="toolSelectProps"

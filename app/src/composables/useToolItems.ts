@@ -163,6 +163,15 @@ export function useToolItems() {
     },
   ]);
 
+  const bucket = computed<ToolSelectItem[]>(() => [
+    {
+      value: tools.Bucket,
+      label: fluent.$t("palette-toolbar-bucket"),
+      icon: "fill",
+      shortcut: "G",
+    },
+  ]);
+
   const selection = computed<ToolSelectItem[]>(() => [
     {
       value: tools.SelectRectangle,
@@ -203,6 +212,7 @@ export function useToolItems() {
     eraser,
     cursor,
     eyedropper,
+    bucket,
     selection,
     move,
   };

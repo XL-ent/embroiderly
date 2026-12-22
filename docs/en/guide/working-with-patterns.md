@@ -166,12 +166,27 @@ To select the color of a stitch on the canvas in the palette panel, do one of th
   The cursor turns into an eyedropper while `Shift` is held.
 - Select the **Eyedropper** from the toolbar (or press `I`) and click the stitch.
 
-If a stitch tool is selected, it stays selected, so you can continue drawing with the picked color.
+If a stitch tool or the bucket is selected, it stays selected, so you can continue with the picked color.
 Otherwise (for example, the eraser, the cursor or the eyedropper), the full stitch tool is selected after picking.
 
 Only colors already in the palette can be picked this way.
 Clicking an empty spot does nothing.
 On overlapping layers, the stitch from the topmost visible layer is picked.
+
+### Recoloring Crosses
+
+To change the color of crosses without selecting them:
+
+1. Select the new color in the palette panel.
+2. Select the **Bucket** from the toolbar (or press `G`).
+3. Click a cross.
+   All crosses of the same color connected to it by sides are recolored.
+   Hold `Ctrl` to recolor all crosses of that color.
+
+If something is selected, clicking inside the selection recolors all selected crosses, whatever their color.
+
+The bucket changes only full crosses on the active layer and never fills empty cells.
+Each click is undone in one step.
 
 ### Removing Stitches
 

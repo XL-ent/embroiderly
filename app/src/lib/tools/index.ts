@@ -13,6 +13,7 @@ import type { Stitch } from "~/lib/pattern/";
 import type { SelectionMask } from "~/lib/selection/";
 import type { ToolEventDetail } from "~/lib/types/";
 
+import { BucketTool } from "./bucket.tool.ts";
 import { CursorTool } from "./cursor.tool.ts";
 import { EraserTool } from "./eraser.tool.ts";
 import { EyedropperTool } from "./eyedropper.tool.ts";
@@ -48,6 +49,7 @@ export const tools = Object.freeze({
   Eraser: new EraserTool(),
   Cursor: new CursorTool(),
   Eyedropper: new EyedropperTool(),
+  Bucket: new BucketTool(),
 
   SelectRectangle: new SelectionTool(SelectionShape.Rectangle),
   SelectLasso: new SelectionTool(SelectionShape.Lasso),
@@ -97,6 +99,14 @@ export interface PatternEditorToolContext extends ToolEventDetail {
      * @param y Raw y coordinate within pattern bounds.
      */
     removeStitchAt(x: number, y: number): Promise<void>;
+
+    /**
+     * Changes the color of the crosses at the given cell to the selected palette color.
+     * @param x The cell's column.
+     * @param y The cell's row.
+     * @param wholeColor Whether to recolor all crosses of the clicked color, not only the connected ones.
+     */
+    recolorAt(x: number, y: number, wholeColor: boolean): Promise<void>;
 
     updateReferenceImageSettings(settings: ReferenceImageSettings): Promise<void>;
 
@@ -152,4 +162,4 @@ export interface PatternEditorToolContext extends ToolEventDetail {
   };
 }
 
-export { StitchTool, EraserTool, CursorTool, EyedropperTool, SelectionTool, SelectionShape, MoveTool };
+export { StitchTool, EraserTool, CursorTool, EyedropperTool, BucketTool, SelectionTool, SelectionShape, MoveTool };
