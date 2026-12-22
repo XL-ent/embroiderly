@@ -541,6 +541,7 @@ palette-panel-menu = Palette menu
 palette-toolbar-eraser = Eraser
 palette-toolbar-cursor = Cursor
 palette-toolbar-eyedropper = Eyedropper
+palette-toolbar-bucket = Bucket: recolor crosses (Ctrl: the whole color)
 
 ## Palette display options.
 

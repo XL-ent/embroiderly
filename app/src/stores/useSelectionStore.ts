@@ -11,6 +11,8 @@ import {
   rotateFragment,
   deleteSelection,
   fillSelection,
+  magicWandMask,
+  recolorSelection,
   flipSelection,
   placeFragment,
   rotateMask,
@@ -340,6 +342,25 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     await apply(changesOfTargetLayers((layer) => fillSelection(layer, mask, palindex)));
   }
 
+  /**
+   * Changes the color of the crosses at the given cell to the selected palette color (the bucket tool).
+   * Inside the selection it recolors all selected crosses, otherwise the crosses of the clicked color.
+   * @param wholeColor Whether to recolor all crosses of the clicked color, not only the connected ones.
+   */
+  async function recolorAt(x: number, y: number, wholeColor: boolean) {
+    const { width, height } = patternStore.pattern.fabric;
+    const palindex = editorStateStore.selectedPaletteItemIndex;
+    if (palindex === undefined || x < 0 || y < 0 || x >= width || y >= height) return;
+
+    const selected = active.value?.has(x, y) ? active.value : undefined;
+    await placeFloating();
+    await apply(
+      changesOfTargetLayers((layer) =>
+        recolorSelection(layer, selected ?? magicWandMask([layer], width, height, x, y, !wholeColor), palindex),
+      ),
+    );
+  }
+
   /** Copies the selection of the active layer into the app's clipboard (not the system one). */
   function copy() {
     const pattern = patternStore.pattern;
@@ -417,6 +438,7 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     selectAll,
     clear,
     invert,
+    recolorAt,
     deleteSelected,
     flip,
     rotate,

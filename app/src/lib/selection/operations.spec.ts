@@ -13,6 +13,7 @@ import {
   fitFragment,
   flipFragment,
   placeFragment,
+  recolorSelection,
   rotateFragment,
   rotateSelection,
 } from "./operations.ts";
@@ -53,6 +54,13 @@ describe("selection operations", () => {
     const { remove, add } = fillSelection(layer, firstTwoColumns, 1);
     expect(remove).toEqual([]);
     expect(describeStitches(add)).toEqual(["1,0:1", "1,1:1"]);
+  });
+
+  test("recolor changes only the existing full crosses of other colors", () => {
+    // The selected cell (1,1) is empty and stays empty; the petite stitch keeps its color.
+    const { remove, add } = recolorSelection(layer, firstTwoColumns, 2);
+    expect(remove).toEqual([]);
+    expect(describeStitches(add)).toEqual(["0,0:2", "0,1:2"]);
   });
 
   test("magic wand selects the connected cells of the clicked color", () => {

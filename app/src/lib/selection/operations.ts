@@ -184,6 +184,16 @@ export function fillSelection(layer: Layer, mask: SelectionMask, palindex: numbe
   return { layerIndex: layer.index, remove: [], add };
 }
 
+/** Changes the color of the full crosses in the mask (empty cells stay empty, crosses of the same color are skipped). */
+export function recolorSelection(layer: Layer, mask: SelectionMask, palindex: number): LayerChanges {
+  const add: FullStitch[] = [];
+  for (const { kind, x, y, palindex: current } of layer.fullstitches) {
+    if (kind !== FullStitchKind.Full || current === palindex || !mask.has(x, y)) continue;
+    add.push(new FullStitch({ x, y, palindex, kind }));
+  }
+  return { layerIndex: layer.index, remove: [], add };
+}
+
 /**
  * Selects cells by the color of the full cross at the given cell, like a magic wand.
  * An empty cell selects empty cells.
