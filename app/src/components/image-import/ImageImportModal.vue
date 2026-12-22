@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ImageImportService } from "@embroiderly/image-import";
-import type { BackgroundOptions, CropOptions, ImageImportOptions } from "@embroiderly/image-import";
+import type { AdjustmentOptions, BackgroundOptions, CropOptions, ImageImportOptions } from "@embroiderly/image-import";
 import {
   BlockUI,
   Button,
@@ -81,6 +81,20 @@ const background = reactive({
 });
 const pickingBackground = ref(false);
 
+const ADJUSTMENTS = ["brightness", "contrast", "saturation"] as const;
+/** The color adjustments of the source image. */
+const adjustments = reactive<AdjustmentOptions>({ brightness: 0, contrast: 0, saturation: 0 });
+const isAdjusted = computed(() => ADJUSTMENTS.some((key) => adjustments[key] !== 0));
+/** Shows the adjustments on the source image. The order and formulas are the same as in the import session. */
+const adjustmentsFilter = computed(() => {
+  if (!isAdjusted.value) return undefined;
+  const { brightness, contrast, saturation } = adjustments;
+  return `brightness(${1 + brightness}) contrast(${1 + contrast}) saturate(${1 + saturation})`;
+});
+function resetAdjustments() {
+  for (const key of ADJUSTMENTS) adjustments[key] = 0;
+}
+
 function showView(view: "image" | "pattern") {
   previewView.value = view;
   if (view === "pattern") pickingBackground.value = false;
@@ -119,6 +133,7 @@ async function loadImageFile(file: File) {
     imageFile.value = file;
     imageDimensions.value = [width, height];
     crop.value = { x: 0, y: 0, width, height };
+    resetAdjustments();
 
     if (imageUrl.value) URL.revokeObjectURL(imageUrl.value);
     imageUrl.value = URL.createObjectURL(file);
@@ -170,7 +185,7 @@ const selectedPaletteBytes = ref<Uint8Array | null>(null);
 const selectedPaletteSize = ref(1);
 
 const applyDithering = ref(true);
-const imageImportOptions = reactive<Omit<Required<ImageImportOptions>, "crop" | "background">>({
+const imageImportOptions = reactive<Omit<Required<ImageImportOptions>, "crop" | "background" | "adjustments">>({
   patternSize: [0, 0],
   paletteSize: 32,
   quantization: {
@@ -223,6 +238,7 @@ interface ImportSettingsSnapshot {
   crop: CropOptions;
   removeBackground: boolean;
   background: { color: string; tolerance: number; contiguous: boolean };
+  adjustments: AdjustmentOptions;
   options: typeof imageImportOptions;
   applyDithering: boolean;
 }
@@ -233,6 +249,7 @@ const settingsSnapshot = computed<ImportSettingsSnapshot>({
     crop: { ...crop.value },
     removeBackground: removeBackground.value,
     background: { ...background },
+    adjustments: { ...adjustments },
     options: JSON.parse(JSON.stringify(imageImportOptions)) as typeof imageImportOptions,
     applyDithering: applyDithering.value,
   }),
@@ -241,6 +258,7 @@ const settingsSnapshot = computed<ImportSettingsSnapshot>({
     crop.value = { ...snapshot.crop };
     removeBackground.value = snapshot.removeBackground;
     Object.assign(background, snapshot.background);
+    Object.assign(adjustments, snapshot.adjustments);
     Object.assign(imageImportOptions, JSON.parse(JSON.stringify(snapshot.options)));
     applyDithering.value = snapshot.applyDithering;
     // Let the watchers see the restored values before reacting to changes again.
@@ -303,6 +321,7 @@ const updatePreview = useDebounceFn(
         applyDithering.value && imageImportOptions.dithering!.errorDiffusion > 0 ? imageImportOptions.dithering : null,
       crop: isCropped.value ? { ...crop.value } : null,
       background: backgroundOptions,
+      adjustments: isAdjusted.value ? { ...adjustments } : null,
     };
 
     importing.value = true;
@@ -331,7 +350,16 @@ const updatePreview = useDebounceFn(
 );
 
 watch(
-  [imageFile, selectedPaletteBytes, imageImportOptions, applyDithering, crop, removeBackground, background],
+  [
+    imageFile,
+    selectedPaletteBytes,
+    imageImportOptions,
+    applyDithering,
+    crop,
+    removeBackground,
+    background,
+    adjustments,
+  ],
   () => updatePreview(),
   { flush: "post", deep: true },
 );
@@ -382,6 +410,27 @@ onUnmounted(() => service.destroy());
                 @click="resetCrop"
               />
             </div>
+          </FormFieldSet>
+
+          <FormFieldSet :legend="$t('image-import-adjustments')" :class="$style.fieldset">
+            <FormField v-for="key in ADJUSTMENTS" :key="key" :label="$t(`image-import-adjustments-${key}`)">
+              <InputNumberSlider
+                v-model="adjustments[key]"
+                :min="-1"
+                :max="1"
+                :step="0.01"
+                :disabled="!imageFile"
+                :format-options="{ style: 'percent', maximumFractionDigits: 0 }"
+              />
+            </FormField>
+            <Button
+              :label="$t('image-import-adjustments-reset')"
+              size="sm"
+              variant="ghost"
+              color="neutral"
+              :disabled="!isAdjusted"
+              @click="resetAdjustments"
+            />
           </FormFieldSet>
 
           <FormFieldSet :legend="$t('image-import-background')" :class="$style.fieldset">
@@ -498,6 +547,7 @@ onUnmounted(() => service.destroy());
             :src="imageUrl"
             :image-size="imageDimensions"
             :picking="pickingBackground"
+            :filter="adjustmentsFilter"
             :class="$style.cropper"
             @pick="onImagePick"
           />

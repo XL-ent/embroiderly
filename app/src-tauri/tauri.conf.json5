@@ -60,7 +60,7 @@
         "default-src": "'self' customprotocol: asset:",
         "connect-src": "'self' ipc: http://ipc.localhost http://tauri.localhost https://embroiderly.niusia.me",
         "style-src": "'self' 'unsafe-inline'",
-        "img-src": "'self' data:",
+        "img-src": "'self' data: blob:",
         "script-src": "'self' 'unsafe-eval'",
       },
     },

@@ -1,12 +1,19 @@
-import { Symbol } from "~/lib/pattern/";
+import { Pattern, Symbol, assignFreeSymbols } from "~/lib/pattern/";
 import type { PaletteItem } from "~/lib/pattern/";
 import { LoggerService } from "~/services/";
 import { addSymbolFonts } from "~/utils/font-face.ts";
 
 import { useEditor } from "./useEditor.ts";
 
-/** The symbol font used for new colors when the palette has no symbols yet. */
-export const DEFAULT_SYMBOL_FONT = "Ursasoftware";
+/** The bundled symbol font. It is the default one unless the preferred font is imported. */
+export const BUNDLED_SYMBOL_FONT = "Ursasoftware";
+/** The preferred symbol font. It isn't bundled with the application, so the user has to import it. */
+export const PREFERRED_SYMBOL_FONT = "CrossStitch3";
+
+/** Font families are named after the font metadata, so spaces and letter case may differ. */
+function normalizeFontName(name: string) {
+  return name.replaceAll(/[\s_-]/gu, "").toLowerCase();
+}
 
 /** Helpers to give palette items symbols. */
 export function usePaletteSymbols() {
@@ -22,6 +29,40 @@ export function usePaletteSymbols() {
     addSymbolFonts(await fontFace.load());
   }
 
+  /** Returns the symbol font used when the palette has no symbols yet. */
+  async function getDefaultSymbolFont(): Promise<{ group: "system" | "custom"; font: string }> {
+    try {
+      const { custom } = await files.getFontsList();
+      const preferred = custom.find((font) => normalizeFontName(font) === normalizeFontName(PREFERRED_SYMBOL_FONT));
+      if (preferred) return { group: "custom", font: preferred };
+    } catch (err) {
+      LoggerService.error(`Failed to get the list of symbol fonts: ${err}`);
+    }
+    return { group: "system", font: BUNDLED_SYMBOL_FONT };
+  }
+
+  /** Returns the font's symbols, skipping the space and control characters. */
+  async function loadSymbolCodes(font: string): Promise<number[]> {
+    return Array.from(await files.loadFontCodePoints(font)).filter((cp) => cp > 0x20);
+  }
+
+  /**
+   * Gives every palette item without a symbol a unique one from the default font.
+   * @param patternBytes The serialized pattern.
+   * @returns The serialized pattern with symbols, or the original one if the symbols could not be loaded.
+   */
+  async function assignSymbols(patternBytes: Uint8Array): Promise<Uint8Array> {
+    const { font } = await getDefaultSymbolFont();
+    try {
+      const data = Pattern.schema.deserialize(patternBytes);
+      assignFreeSymbols(data.palette, font, await loadSymbolCodes(font));
+      return Pattern.schema.serialize(data);
+    } catch (err) {
+      LoggerService.error(`Failed to assign symbols from the font "${font}": ${err}`);
+      return patternBytes;
+    }
+  }
+
   /**
    * Picks the first symbol that no palette item uses yet.
    * It is taken from the font most palette symbols use, so new symbols look like the existing ones.
@@ -29,12 +70,11 @@ export function usePaletteSymbols() {
   async function pickFreeSymbol(items: readonly PaletteItem[]): Promise<Symbol | undefined> {
     const fontUsage = new Map<string, number>();
     for (const pi of items) if (pi.symbol) fontUsage.set(pi.symbol.font, (fontUsage.get(pi.symbol.font) ?? 0) + 1);
-    const font = [...fontUsage.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? DEFAULT_SYMBOL_FONT;
+    const font = [...fontUsage.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? (await getDefaultSymbolFont()).font;
 
     try {
       const usedCodes = new Set(items.filter((pi) => pi.symbol?.font === font).map((pi) => pi.symbol!.code));
-      // Skip the space and control characters.
-      const code = Array.from(await files.loadFontCodePoints(font)).find((cp) => cp > 0x20 && !usedCodes.has(cp));
+      const code = (await loadSymbolCodes(font)).find((cp) => !usedCodes.has(cp));
       if (code === undefined) return undefined;
 
       await ensureSymbolFontLoaded(font);
@@ -45,5 +85,5 @@ export function usePaletteSymbols() {
     }
   }
 
-  return { ensureSymbolFontLoaded, pickFreeSymbol };
+  return { ensureSymbolFontLoaded, getDefaultSymbolFont, assignSymbols, pickFreeSymbol };
 }

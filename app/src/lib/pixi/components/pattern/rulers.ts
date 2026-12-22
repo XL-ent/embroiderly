@@ -1,12 +1,13 @@
 import { Bounds, Container, Graphics, Text, TextStyle } from "pixi.js";
+import type { TextStyleOptions } from "pixi.js";
 
 import { MAX_SCALE, STITCH_SCALE_FACTOR, DEFAULT_CONTAINER_OPTIONS } from "../../constants.ts";
 
-const RULER_LABEL_TEXT_STYLE_OPTIONS = new TextStyle({
+const RULER_LABEL_TEXT_STYLE_OPTIONS: TextStyleOptions = {
   fontSize: 64,
   letterSpacing: 2,
   fill: "white",
-});
+};
 
 /** Rulers always sit on an opaque black strip, so the labels look the same at any zoom. */
 const RULER_BACKGROUND_COLOR = 0x000000;
@@ -17,6 +18,13 @@ export class Rulers extends Container {
   #interval: number;
 
   #previousZoom?: number;
+
+  /**
+   * The style shared by the labels of these rulers only.
+   * Destroying an application destroys the styles of its texts, so a style shared between canvases
+   * would lose its fill on all of them (e.g., after closing the image import dialog).
+   */
+  #labelStyle = new TextStyle(RULER_LABEL_TEXT_STYLE_OPTIONS);
 
   #stages = {
     horizontal: new Container({ ...DEFAULT_CONTAINER_OPTIONS, y: -0.25, label: "Horizontal Rulers" }),
@@ -71,7 +79,7 @@ export class Rulers extends Container {
         scale,
         anchor: { x: 0.5, y: 0 },
         text: value,
-        style: RULER_LABEL_TEXT_STYLE_OPTIONS,
+        style: this.#labelStyle,
       });
       label.position.set(value, -label.height);
 
@@ -91,7 +99,7 @@ export class Rulers extends Container {
         scale,
         anchor: { x: 0, y: 0.5 },
         text: value,
-        style: RULER_LABEL_TEXT_STYLE_OPTIONS,
+        style: this.#labelStyle,
       });
       label.position.set(-label.width, value);
 

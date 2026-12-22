@@ -8,6 +8,7 @@ import {
   PaletteSettings,
   SetThreadData,
   UpdatedPaletteItemData,
+  assignFreeSymbols,
 } from "./palette.ts";
 
 describe("Palette", () => {
@@ -370,5 +371,45 @@ describe("UpdatedPaletteItemData", () => {
     expect(palitem.index).toBe(2);
     expect(palitem.number).toBe("3825");
     expect(palitem.hex).toBe("#F5BA82");
+  });
+});
+
+describe("assignFreeSymbols", () => {
+  const FONT = "CrossStitch3";
+  const item = (number: string, symbol: { code: number; font: string } | null = null) => ({
+    brand: "DMC",
+    number,
+    name: "",
+    color: "000000",
+    blends: null,
+    symbol,
+  });
+  const palette = (items: ReturnType<typeof item>[], positions = items.map((_, i) => i)) => ({
+    items,
+    positions,
+    settings: new PaletteSettings(),
+  });
+
+  test("gives unique symbols in the visual order", () => {
+    const data = palette([item("1"), item("2"), item("3")], [2, 0, 1]);
+    assignFreeSymbols(data, FONT, [65, 66, 67, 68]);
+    expect(data.items.map((pi) => pi.symbol)).toEqual([
+      { code: 66, font: FONT },
+      { code: 67, font: FONT },
+      { code: 65, font: FONT },
+    ]);
+  });
+
+  test("keeps existing symbols and doesn't repeat them", () => {
+    const existing = { code: 65, font: FONT };
+    const data = palette([item("1"), item("2", existing)]);
+    assignFreeSymbols(data, FONT, [65, 66]);
+    expect(data.items.map((pi) => pi.symbol?.code)).toEqual([66, 65]);
+  });
+
+  test("leaves items without symbols when the font runs out of them", () => {
+    const data = palette([item("1"), item("2")]);
+    assignFreeSymbols(data, FONT, [65]);
+    expect(data.items[1]!.symbol).toBeNull();
   });
 });

@@ -4,7 +4,7 @@ import type { ContextMenuItem, DropdownMenuItem, SelectItem } from "@embroiderly
 
 import { computed, onMounted, ref, shallowRef } from "vue";
 
-import { useEditor, useFilePicker, useI18n } from "~/composables/";
+import { BUNDLED_SYMBOL_FONT, useEditor, useFilePicker, useI18n, usePaletteSymbols } from "~/composables/";
 import { LoggerService, MetricsService } from "~/services/";
 import { addSymbolFonts } from "~/utils/font-face.ts";
 
@@ -23,6 +23,7 @@ const emit = defineEmits<{
 const confirm = useConfirm();
 const filePicker = useFilePicker();
 const { files } = useEditor();
+const { getDefaultSymbolFont } = usePaletteSymbols();
 const { fluent } = useI18n();
 const toast = useToast();
 
@@ -61,7 +62,7 @@ const importingFonts = ref(false);
 const loadedFonts = new Map<string, number[]>();
 const symbolFontOptions = shallowRef<SelectItem[][]>([]);
 
-const selectedFontKey = ref("system/Ursasoftware");
+const selectedFontKey = ref(`system/${BUNDLED_SYMBOL_FONT}`);
 const selectedCodePoints = shallowRef<number[]>([]);
 
 const symbolFontMenuOptions = computed<DropdownMenuItem[]>(() => [
@@ -167,7 +168,9 @@ function handleUnsetSymbol(codePoint: number) {
 
 onMounted(async () => {
   await refreshFontsList();
-  await loadFont("system", "Ursasoftware");
+  const { group, font } = await getDefaultSymbolFont();
+  selectedFontKey.value = `${group}/${font}`;
+  await loadFont(group, font);
 });
 </script>
 

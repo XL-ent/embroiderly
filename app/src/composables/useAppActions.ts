@@ -16,6 +16,7 @@ import { useEditor } from "./useEditor.ts";
 import { useEditorModals } from "./useEditorModals.ts";
 import { useFilePicker } from "./useFilePicker.ts";
 import { useI18n } from "./useI18n.ts";
+import { usePaletteSymbols } from "./usePaletteSymbols.ts";
 
 export interface AppAction {
   /** The label in the menu. */
@@ -43,6 +44,7 @@ export function useAppActions() {
   const { files } = useEditor();
   const modals = useEditorModals();
   const filePicker = useFilePicker();
+  const { assignSymbols } = usePaletteSymbols();
 
   const patternStore = usePatternStore();
   const patternFileStore = usePatternFileStore();
@@ -104,7 +106,7 @@ export function useAppActions() {
         async onSelect() {
           const patternBytes = await modals.imageImportModal.open().result;
           if (patternBytes) {
-            const patternId = await patternFileStore.addPattern(patternBytes);
+            const patternId = await patternFileStore.addPattern(await assignSymbols(patternBytes));
             patternFileStore.switchPattern(patternId);
           }
         },

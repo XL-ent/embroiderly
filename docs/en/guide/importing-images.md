@@ -53,6 +53,11 @@ Click the lock icon to disable this feature if you need to stretch or compress t
 > The maximum pattern size matches your original image dimensions.
 > You can't create a pattern larger than the source image.
 
+## Image Colors
+
+The **Brightness**, **Contrast**, and **Saturation** sliders change the colors of the source image before the threads are matched.
+Zero leaves the image as is, and the **Reset** button returns all sliders to zero.
+
 ## Palette Selection
 
 The palette selector determines which thread colors are available for the conversion.
@@ -132,4 +137,5 @@ This creates better gradients and blending.
 Once you're satisfied with the preview, click the **Import Image** button at the bottom of the Image Import window.
 
 Embroiderly creates a new pattern from your image and opens it in the pattern editor.
+Every palette color gets a symbol automatically: from the CrossStitch3 font if you have imported it, or from the bundled Ursasoftware font otherwise.
 You can now edit it like any other pattern---add or remove stitches, edit the palette, adjust the fabric properties, and more.
