@@ -685,9 +685,10 @@ button.save[data-slot="base"] {
   flex-shrink: 0;
   justify-content: center;
 
-  width: calc(var(--spacing) * 4);
-  height: calc(var(--spacing) * 4);
+  width: calc(var(--spacing) * 5);
+  height: calc(var(--spacing) * 5);
 
+  font-size: var(--text-xl);
   line-height: 100%;
 
   &.contrast {
