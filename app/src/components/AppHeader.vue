@@ -105,7 +105,7 @@ const appMenu = computed(() => {
       {
         label: fluent.$t("app-menu-file-export"),
         disabled: patternStore.pattern.isNil,
-        children: [[a["file-export-oxs"], a["file-export-pdf"]]],
+        children: [[a["file-export-oxs"], a["file-export-pdf"], a["file-export-image"]]],
       },
     ],
     [

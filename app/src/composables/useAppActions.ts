@@ -140,6 +140,17 @@ export function useAppActions() {
           if (!patternStore.pattern.isNil) modals.pdfExportModal.open();
         },
       },
+      "file-export-image": {
+        label: fluent.$t("app-menu-file-export-image"),
+        toolbarIcon: "export-image",
+        toolbarLabel: fluent.$t("toolbar-export-image"),
+        disabled: noPattern,
+        async onSelect() {
+          // The floating selection isn't a part of the pattern until it's placed.
+          await selectionStore.placeFloating();
+          modals.patternImageModal.open();
+        },
+      },
 
       "pattern-info": {
         label: fluent.$t("pattern-info"),

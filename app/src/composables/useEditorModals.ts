@@ -7,6 +7,8 @@ const ImageImportModal = defineAsyncComponent(() => import("~/components/image-i
 
 const PdfExportModal = defineAsyncComponent(() => import("~/pdf-export/components/PdfExportModal.vue"));
 
+const PatternImageModal = defineAsyncComponent(() => import("~/components/pattern-image/PatternImageModal.vue"));
+
 const PatternInfoModal = defineAsyncComponent(() => import("~/components/pattern-info/PatternInfoModal.vue"));
 const FabricModal = defineAsyncComponent(() => import("~/fabric/components/FabricModal.vue"));
 const FabricColorsModal = defineAsyncComponent(() => import("~/fabric/components/FabricColorsModal.vue"));
@@ -19,6 +21,7 @@ export const useEditorModals = createSharedComposable(() => {
     imageImportModal: overlay.create(ImageImportModal),
 
     pdfExportModal: overlay.create(PdfExportModal),
+    patternImageModal: overlay.create(PatternImageModal),
 
     patternInfoModal: overlay.create(PatternInfoModal),
     fabricModal: overlay.create(FabricModal),

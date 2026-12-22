@@ -19,6 +19,7 @@ app-menu-file-save-as = Зберегти як
 app-menu-file-import = Імпортувати
 app-menu-file-import-image = Зображення
 app-menu-file-export = Експортувати
+app-menu-file-export-image = Зображення схеми
 app-menu-file-close = Закрити схему
 app-menu-file-new-window = Нове вікно
 app-menu-file-move-to-new-window = Відкрити в новому вікні
@@ -60,6 +61,7 @@ toolbar-stitches = Стібки
 toolbar-selection-tools = Інструменти виділення
 toolbar-export-oxs = Експортувати в OXS
 toolbar-export-pdf = Експортувати в PDF
+toolbar-export-image = Зберегти схему як зображення
 toolbar-import-image = Імпортувати зображення
 toolbar-layout-single = Розташування: одна схема
 toolbar-layout-columns = Розташування: поруч
@@ -961,3 +963,15 @@ pdf-export-preset-delete-confirmation =
 pdf-export-preset-restore-confirmation =
   .title = Відновити версію
   .description = Версія v{ $version } стане поточною (як нова версія). Новіші версії лишаться в списку. Продовжити?
+
+## Chart image export.
+
+pattern-image = Зберегти схему як зображення
+pattern-image-format = Формат
+pattern-image-png = PNG без фону
+pattern-image-jpeg = JPEG з кольором тканини
+pattern-image-hint = Зберігає всю схему такою, як її показує редактор: режим показу, символи, сітка, лінійки, проміжки, приховані шари.
+pattern-image-size = { $width } × { $height } px
+pattern-image-save = Зберегти зображення
+pattern-image-saved = Зображення збережено: { $width } × { $height } px
+pattern-image-failure = Не вдалося створити зображення.

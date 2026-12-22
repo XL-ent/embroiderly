@@ -37,6 +37,10 @@ To save all pages into a folder, enable **All pages**.
 
 > Very large pages are saved at a lower resolution.
 
+To save the chart itself rather than a PDF page, use **File > Export > Chart Image**.
+The whole chart is saved the way the editor shows it, with the same display mode, symbols, grid, rulers and visible layers.
+PNG has no fabric behind the stitches, and JPEG has the fabric color.
+
 ## Real Size of the Sheet
 
 At 100%, the preview shows the sheet at its real size. Type the zoom you need into the zoom field, or change it by 1% with `Ctrl` + mouse wheel.
