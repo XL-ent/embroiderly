@@ -24,6 +24,7 @@ import { isEqual } from "es-toolkit";
 import { ref, reactive, onUnmounted, computed, nextTick, shallowRef, useTemplateRef, watch } from "vue";
 
 import { PatternCanvas } from "~/components/canvas/";
+import DialogWindowControls from "~/components/DialogWindowControls.vue";
 import { useEditor, useI18n } from "~/composables/";
 import { DisplayMode, DisplaySettings, Pattern } from "~/lib/pattern/";
 import { LoggerService } from "~/services/";
@@ -341,6 +342,11 @@ onUnmounted(() => service.destroy());
 
 <template>
   <Dialog ref="dialog" fullscreen :dismissible="false" :title="$t('image-import')" :class="$style.dialog">
+    <template #close>
+      <Button icon="close" color="neutral" variant="outline" :label="$t('image-import-close')" />
+    </template>
+    <template #headerTrailing><DialogWindowControls /></template>
+
     <template #body>
       <div :class="[$style.layout, { [$style.portrait]: isMobilePortrait }]">
         <div :class="$style.options">

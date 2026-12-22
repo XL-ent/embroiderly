@@ -38,3 +38,7 @@ anyhow = { workspace = true }
 # Logging & Tracing
 log = { workspace = true }
 tracing = { workspace = true }
+
+[target."cfg(windows)".dependencies]
+# The physical size of the monitor; the same version as Tauri uses.
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_HiDpi"] }

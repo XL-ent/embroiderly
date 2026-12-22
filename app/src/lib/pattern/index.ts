@@ -8,3 +8,4 @@ export * from "./stitches.ts";
 export * from "./display.ts";
 export * from "./floss-usage.ts";
 export * from "./floss-estimate.ts";
+export * from "./title.ts";

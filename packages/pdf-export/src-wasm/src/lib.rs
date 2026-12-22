@@ -90,11 +90,19 @@ impl PdfExporter {
     Ok(serde_wasm_bindgen::to_value(&self.export_impl())?)
   }
 
+  /// Returns the width and the height of a page of the last compiled document, in typographic points.
+  #[wasm_bindgen(js_name = "pageSize")]
+  pub fn page_size(&self, page: usize) -> Option<Vec<f64>> {
+    let size = self.doc.as_ref()?.pages().get(page)?.frame.size();
+    Some(vec![size.x.to_pt(), size.y.to_pt()])
+  }
+
   /// Renders a page of the last compiled document.
   /// `pixel_per_pt` is the resolution of the image (pixels per typographic point); 2 by default.
+  /// `transparent` leaves out the background of the page; `false` by default.
   #[wasm_bindgen]
-  pub fn preview(&self, page: usize, pixel_per_pt: Option<f32>) -> Option<RenderedPage> {
-    self.preview_impl(page, pixel_per_pt.unwrap_or(2.0))
+  pub fn preview(&self, page: usize, pixel_per_pt: Option<f32>, transparent: Option<bool>) -> Option<RenderedPage> {
+    self.preview_impl(page, pixel_per_pt.unwrap_or(2.0), transparent.unwrap_or(false))
   }
 }
 
@@ -255,14 +263,22 @@ impl PdfExporter {
     }
   }
 
-  fn preview_impl(&self, page: usize, pixel_per_pt: f32) -> Option<RenderedPage> {
+  fn preview_impl(&self, page: usize, pixel_per_pt: f32, transparent: bool) -> Option<RenderedPage> {
     let page = self.doc.as_ref()?.pages().get(page)?;
+    let page = if transparent {
+      // Raster images get a white background unless the page explicitly has none.
+      let mut page = page.clone();
+      page.fill = typst::foundations::Smart::Custom(None);
+      std::borrow::Cow::Owned(page)
+    } else {
+      std::borrow::Cow::Borrowed(page)
+    };
 
     let options = typst_render::RenderOptions {
       pixel_per_pt: typst::utils::Scalar::new(f64::from(pixel_per_pt.clamp(0.25, 16.0))),
       ..Default::default()
     };
-    let pixmap = typst_render::render(page, &options);
+    let pixmap = typst_render::render(&page, &options);
 
     Some(RenderedPage {
       width: pixmap.width(),
@@ -274,7 +290,7 @@ impl PdfExporter {
 
       // In production, return raw buffer to display it on the canvas.
       #[cfg(not(test))]
-      buffer: pixmap.take(),
+      buffer: pixmap.take_demultiplied(), // `ImageData` expects straight alpha.
     })
   }
 }

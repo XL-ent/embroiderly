@@ -2,7 +2,7 @@ import * as Comlink from "comlink";
 
 import init, { PdfExporter } from "../src-wasm/pkg/";
 
-import type { CompilationOutput } from "./types.ts";
+import type { CompilationOutput, PageImageOptions } from "./types.ts";
 
 const wasm = await init();
 
@@ -40,9 +40,36 @@ export class PdfExporterWrapper {
     return { output: output === null ? null : new Uint8Array(output), diagnostics };
   }
 
+  /** Returns the size of a page in typographic points. */
+  pageSize(page: number) {
+    const size = this.#exporter.pageSize(page);
+    return size && { width: size[0]!, height: size[1]! };
+  }
+
   /** Renders a page on the canvas; returns its size in pixels. `pixelPerPt` is the resolution, 2 by default. */
   preview(page: number, pixelPerPt?: number) {
-    const renderedPage = this.#exporter.preview(page, pixelPerPt);
+    return this.#render(this.#offscreenCanvasContext, page, pixelPerPt, false);
+  }
+
+  /** Renders a page as an encoded image, without touching the preview. Only PNG images can be transparent. */
+  async exportImage(page: number, { format, pixelPerPt, transparent = false }: PageImageOptions) {
+    const canvas = new OffscreenCanvas(1, 1);
+    const context = canvas.getContext("2d")!;
+    if (!this.#render(context, page, pixelPerPt, transparent && format === "png")) return undefined;
+
+    if (format === "jpeg") {
+      // JPEG has no transparency: a page without a background would get a black one.
+      context.globalCompositeOperation = "destination-over";
+      context.fillStyle = "white";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    const blob = await canvas.convertToBlob({ type: `image/${format}`, quality: 0.95 });
+    return new Uint8Array(await blob.arrayBuffer());
+  }
+
+  #render(context: OffscreenCanvasRenderingContext2D, page: number, pixelPerPt?: number, transparent?: boolean) {
+    const renderedPage = this.#exporter.preview(page, pixelPerPt, transparent);
     if (!renderedPage) return undefined;
 
     const { width, height, ptr: bufferPointer, len: bufferLength } = renderedPage;
@@ -50,10 +77,10 @@ export class PdfExporterWrapper {
     const wasmMemoryView = new Uint8ClampedArray(wasm.memory.buffer, bufferPointer, bufferLength);
     const imageData = new ImageData(wasmMemoryView, width, height);
 
-    this.#offscreenCanvasContext.canvas.width = width;
-    this.#offscreenCanvasContext.canvas.height = height;
+    context.canvas.width = width;
+    context.canvas.height = height;
 
-    this.#offscreenCanvasContext.putImageData(imageData, 0, 0);
+    context.putImageData(imageData, 0, 0);
 
     renderedPage.free();
     return { width, height };

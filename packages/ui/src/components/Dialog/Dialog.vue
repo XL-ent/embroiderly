@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Dialog } from "reka-ui/namespaced";
-import { toRef, useTemplateRef } from "vue";
+import { computed, ref, toRef, useTemplateRef, watch } from "vue";
 
 import { useLocale } from "../../composables/useLocale.ts";
 import { usePortal } from "../../composables/usePortal.ts";
@@ -22,6 +22,11 @@ export interface DialogProps {
    * @default false
    */
   fullscreen?: boolean;
+  /**
+   * Whether the dialog can be moved by its header. What is behind such a dialog is not dimmed.
+   * @default false
+   */
+  draggable?: boolean;
 
   /**
    * Render the dialog in a portal.
@@ -41,6 +46,8 @@ export interface DialogSlots {
   body(props: { close: (value?: unknown) => void }): any;
   footer(props: { close: (value?: unknown) => void }): any;
   close?(props: { close: (value?: unknown) => void }): any;
+  /** The end of the header, after the close button (e.g., the window controls in a fullscreen dialog). */
+  headerTrailing?(): any;
 }
 
 defineOptions({ inheritAttrs: false });
@@ -49,6 +56,7 @@ const open = defineModel<boolean>("open", { default: false });
 const props = withDefaults(defineProps<DialogProps>(), {
   dismissible: true,
   fullscreen: false,
+  draggable: false,
 
   portal: true,
 });
@@ -66,6 +74,40 @@ function close(value?: unknown) {
 
 const contentRef = useTemplateRef("content");
 defineExpose({ contentRef });
+
+// Moving the dialog by its header.
+const isDraggable = computed(() => props.draggable && !props.fullscreen);
+const offset = ref({ x: 0, y: 0 });
+watch(open, (value) => {
+  if (value) offset.value = { x: 0, y: 0 };
+});
+
+/** How much of the header always stays inside the window, so that the dialog can be moved back. */
+const VISIBLE_HEADER_SIZE = 48;
+
+function startDragging(event: PointerEvent) {
+  if (!isDraggable.value || event.button !== 0) return;
+  if ((event.target as HTMLElement).closest("button, a, input")) return;
+
+  const header = event.currentTarget as HTMLElement;
+  const { left, right, top } = header.getBoundingClientRect();
+  const origin = { ...offset.value };
+  const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
+
+  const onMove = (e: PointerEvent) => {
+    const dx = clamp(e.clientX - event.clientX, VISIBLE_HEADER_SIZE - right, innerWidth - VISIBLE_HEADER_SIZE - left);
+    const dy = clamp(e.clientY - event.clientY, -top, innerHeight - VISIBLE_HEADER_SIZE - top);
+    offset.value = { x: origin.x + dx, y: origin.y + dy };
+  };
+  const onEnd = () => {
+    header.removeEventListener("pointermove", onMove);
+    header.removeEventListener("lostpointercapture", onEnd);
+  };
+
+  header.setPointerCapture(event.pointerId);
+  header.addEventListener("pointermove", onMove);
+  header.addEventListener("lostpointercapture", onEnd);
+}
 </script>
 
 <template>
@@ -75,21 +117,28 @@ defineExpose({ contentRef });
     </Dialog.Trigger>
 
     <Dialog.Portal v-bind="portalProps">
-      <Dialog.Overlay data-slot="overlay" :class="$style.overlay" />
+      <Dialog.Overlay data-slot="overlay" :class="[$style.overlay, { [$style.clear]: isDraggable }]" />
 
       <Dialog.Content
         ref="content"
         v-bind="$attrs"
         :aria-describedby="description ? undefined : ''"
         data-slot="content"
-        :class="[$style.content, { [$style.fullscreen]: fullscreen }]"
+        :class="[$style.content, { [$style.fullscreen]: fullscreen, [$style.draggable]: isDraggable }]"
+        :style="isDraggable ? { '--dialog-x': `${offset.x}px`, '--dialog-y': `${offset.y}px` } : undefined"
         @pointer-down-outside="!dismissible && $event.preventDefault()"
         @interact-outside="!dismissible && $event.preventDefault()"
         @escape-key-down="!dismissible && $event.preventDefault()"
         @after-enter="emit('after:enter')"
         @after-leave="emit('after:leave')"
       >
-        <header data-slot="header" :class="$style.header">
+        <!-- A fullscreen dialog covers the title bar of the desktop app, so its header moves the window instead. -->
+        <header
+          data-slot="header"
+          :data-tauri-drag-region="fullscreen ? 'deep' : undefined"
+          :class="$style.header"
+          @pointerdown="startDragging"
+        >
           <div :class="$style.heading">
             <Dialog.Title data-slot="title" :class="$style.title">
               {{ title }}
@@ -114,6 +163,8 @@ defineExpose({ contentRef });
               />
             </slot>
           </Dialog.Close>
+
+          <slot name="headerTrailing" />
         </header>
 
         <div data-slot="body" :class="$style.body">
@@ -134,6 +185,10 @@ defineExpose({ contentRef });
   inset: 0;
 
   background-color: color-mix(in oklab, var(--background-color-elevated) 75%, transparent);
+
+  &.clear {
+    background-color: transparent;
+  }
 
   &[data-state="closed"] {
     animation: global(fade-out) 200ms ease-in;
@@ -162,6 +217,16 @@ defineExpose({ contentRef });
   box-shadow:
     0 0 0 1px var(--border-color-default),
     var(--shadow-lg);
+
+  &.draggable {
+    translate: calc(-50% + var(--dialog-x)) calc(-50% + var(--dialog-y));
+
+    > [data-slot="header"] {
+      touch-action: none;
+      cursor: move;
+      user-select: none;
+    }
+  }
 
   &.fullscreen {
     inset: 0;

@@ -23,7 +23,7 @@ export const useTypstEditorStateStore = defineStore(
       activeAsideBlock.value = activeAsideBlock.value === block ? null : block;
     }
 
-    const viewMode = ref(TypstEditorViewMode.SplitView);
+    const viewMode = ref(TypstEditorViewMode.Preview);
     const settings = ref<Required<TypstEditorSettings>>({
       fontSize: 14,
       fontLigatures: true,
@@ -38,5 +38,5 @@ export const useTypstEditorStateStore = defineStore(
       settings,
     };
   },
-  { persist: { pick: ["viewMode", "wrapLines"] } },
+  { persist: { pick: ["settings.wrapLines"] } },
 );

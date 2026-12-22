@@ -2,11 +2,12 @@ import { describe, expect, test } from "vitest";
 
 import {
   clampPdfPreviewZoom,
+  cssPixelsPerInch,
   nextPdfPreviewZoom,
   PDF_PREVIEW_MAX_PIXELS,
-  PDF_PREVIEW_PX_PER_PT,
   pdfPreviewPixelPerPt,
   pdfPreviewScale,
+  wheelPdfPreviewZoom,
 } from "./index.ts";
 
 const a4 = { width: 595, height: 842 };
@@ -28,13 +29,30 @@ describe("nextPdfPreviewZoom", () => {
 
 describe("pdfPreviewScale", () => {
   test("fits the page into the viewport", () => {
-    expect(pdfPreviewScale("fit", a4, { width: 1190, height: 842 })).toBe(1);
-    expect(pdfPreviewScale("fit-width", a4, { width: 1190, height: 842 })).toBe(2);
+    expect(pdfPreviewScale("fit", a4, { width: 1190, height: 842 }, 96)).toBe(1);
+    expect(pdfPreviewScale("fit-width", a4, { width: 1190, height: 842 }, 96)).toBe(2);
   });
 
   test("100% is the real size of the page", () => {
-    expect(pdfPreviewScale(100, a4, { width: 100, height: 100 })).toBeCloseTo(PDF_PREVIEW_PX_PER_PT);
-    expect(pdfPreviewScale(200, a4, { width: 100, height: 100 })).toBeCloseTo(2 * PDF_PREVIEW_PX_PER_PT);
+    // A 14" Full HD laptop has 157 pixels per inch: A4 is 8.27 inches wide.
+    const scale = pdfPreviewScale(100, a4, { width: 100, height: 100 }, cssPixelsPerInch(157, 1));
+    expect((a4.width * scale) / 157).toBeCloseTo(8.264, 2);
+    expect(pdfPreviewScale(200, a4, { width: 100, height: 100 }, 157)).toBeCloseTo(2 * scale);
+  });
+});
+
+describe("cssPixelsPerInch", () => {
+  test("takes the scaling of the system into account", () => {
+    expect(cssPixelsPerInch(157, 1.25)).toBeCloseTo(125.6);
+    expect(cssPixelsPerInch(undefined, 1.25)).toBe(96);
+  });
+});
+
+describe("wheelPdfPreviewZoom", () => {
+  test("changes the zoom by 1%", () => {
+    expect(wheelPdfPreviewZoom(100, -100)).toBe(101);
+    expect(wheelPdfPreviewZoom(100, 100)).toBe(99);
+    expect(wheelPdfPreviewZoom(10, 100)).toBe(10);
   });
 });
 

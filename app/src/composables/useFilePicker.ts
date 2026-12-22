@@ -54,6 +54,12 @@ export const useFilePicker = createSharedComposable(() => ({
       },
     ] satisfies FilePickerAcceptType[],
 
+    /** Matches PNG images. */
+    png: [{ description: "PNG", accept: { "image/png": [".png"] } }] satisfies FilePickerAcceptType[],
+
+    /** Matches JPEG images. */
+    jpeg: [{ description: "JPEG", accept: { "image/jpeg": [".jpg", ".jpeg"] } }] satisfies FilePickerAcceptType[],
+
     /** Matches `.pdf` documents. */
     pdf: [
       {

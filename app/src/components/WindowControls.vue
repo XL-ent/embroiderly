@@ -6,17 +6,21 @@ import { ref } from "vue";
 
 import { useTauriListener } from "~/composables/tauri/";
 
+const { closable = true } = defineProps<{
+  /** Whether to show the button that closes the window. */
+  closable?: boolean;
+}>();
+
 const appWindow = getCurrentWebviewWindow();
 
 // New window is maximized by default.
 const isMaximized = ref(true);
+async function updateMaximized() {
+  isMaximized.value = await appWindow.isMaximized();
+}
 useTauriListener(async () => {
-  const maxWindowSize = await appWindow.innerSize();
-  return await appWindow.onResized(({ payload }) => {
-    // For some reason, the event is fired twice on Linux.
-    // This is a workaround to prevent the icon from flickering.
-    isMaximized.value = maxWindowSize.width === payload.width && maxWindowSize.height === payload.height;
-  });
+  await updateMaximized();
+  return await appWindow.onResized(updateMaximized);
 });
 </script>
 
@@ -35,7 +39,12 @@ useTauriListener(async () => {
       <Icon v-else name="window-maximize" :class="$style.icon" />
     </button>
 
-    <button :title="$t('window-close')" :class="[$style.button, $style.close]" @click="appWindow.close()">
+    <button
+      v-if="closable"
+      :title="$t('window-close')"
+      :class="[$style.button, $style.close]"
+      @click="appWindow.close()"
+    >
       <Icon name="window-close" :class="$style.icon" />
     </button>
   </div>

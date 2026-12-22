@@ -1,7 +1,7 @@
 import { isEqual } from "es-toolkit";
 import { computed } from "vue";
 
-import { Fabric, deserializeFabricColors } from "~/lib/pattern/";
+import { Fabric, deserializeFabricColors, ownPatternTitle, stripPatternExtension } from "~/lib/pattern/";
 import { PATTERN_IMAGE_KINDS, readPatternMeta, suggestPatternMeta } from "~/pdf-export/lib/meta/";
 import {
   WorkspaceLayout,
@@ -115,8 +115,10 @@ export function useAppActions() {
         toolbarLabel: fluent.$t("toolbar-export-oxs"),
         disabled: noPattern,
         async onSelect() {
+          const { id, info } = patternStore.pattern;
+          const tabTitle = patternFileStore.openedPatterns.find((p) => p.id === id)?.title ?? "pattern";
           const handle = await filePicker.save({
-            suggestedName: `${patternStore.pattern.info.title}.oxs`,
+            suggestedName: `${ownPatternTitle(info.title) || stripPatternExtension(tabTitle)}.oxs`,
             types: filePicker.filters.oxs,
             id: filePicker.ids.pattern,
           });

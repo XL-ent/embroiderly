@@ -1,8 +1,21 @@
 /** The zoom of the PDF preview: fitted to the panel, or a percentage of the real size of the page. */
 export type PdfPreviewZoom = "fit" | "fit-width" | number;
 
-/** CSS pixels per typographic point at 100%: the real size of the page on the screen. */
-export const PDF_PREVIEW_PX_PER_PT = 96 / 72;
+const CSS_PIXELS_PER_INCH = 96;
+export const POINTS_PER_INCH = 72;
+
+/** Whether a monitor may really have this resolution: some of them report nonsense. */
+export function isPlausibleDpi(dpi: number): boolean {
+  return dpi >= 50 && dpi <= 600;
+}
+
+/**
+ * CSS pixels per real inch of a screen with the `dpi` resolution (physical pixels per inch).
+ * If it is unknown, the nominal value of CSS is used, which is rarely the real one.
+ */
+export function cssPixelsPerInch(dpi: number | undefined, devicePixelRatio: number): number {
+  return dpi === undefined ? CSS_PIXELS_PER_INCH : dpi / devicePixelRatio;
+}
 
 /** The zoom levels that the zoom in/out buttons step through, in percent. */
 export const PDF_PREVIEW_ZOOM_STEPS: readonly number[] = [10, 25, 50, 75, 100, 125, 150, 200, 300, 400, 600, 800];
@@ -16,6 +29,11 @@ export function clampPdfPreviewZoom(percent: number): number {
   return Math.min(Math.max(percent, PDF_PREVIEW_MIN_ZOOM), PDF_PREVIEW_MAX_ZOOM);
 }
 
+/** The zoom after turning the mouse wheel by one notch: changes by 1%. */
+export function wheelPdfPreviewZoom(percent: number, deltaY: number): number {
+  return clampPdfPreviewZoom(Math.round(percent) - Math.sign(deltaY));
+}
+
 /** The next zoom step above (`direction` 1) or below (-1) the current zoom in percent. */
 export function nextPdfPreviewZoom(percent: number, direction: 1 | -1): number {
   if (direction > 0) return PDF_PREVIEW_ZOOM_STEPS.find((step) => step > percent + 0.5) ?? PDF_PREVIEW_MAX_ZOOM;
@@ -25,17 +43,19 @@ export function nextPdfPreviewZoom(percent: number, direction: 1 | -1): number {
 /**
  * The scale of the preview, in CSS pixels per point, for a page of `page` size (points)
  * shown in a viewport of `viewport` size (CSS pixels, without the padding).
+ * `pxPerInch` is the resolution of the screen: at 100%, the page has its real size.
  */
 export function pdfPreviewScale(
   zoom: PdfPreviewZoom,
   page: { width: number; height: number },
   viewport: { width: number; height: number },
+  pxPerInch: number,
 ): number {
   const width = Math.max(1, viewport.width);
   const height = Math.max(1, viewport.height);
   if (zoom === "fit") return Math.min(width / page.width, height / page.height);
   if (zoom === "fit-width") return width / page.width;
-  return (clampPdfPreviewZoom(zoom) / 100) * PDF_PREVIEW_PX_PER_PT;
+  return (clampPdfPreviewZoom(zoom) / 100) * (pxPerInch / POINTS_PER_INCH);
 }
 
 /**

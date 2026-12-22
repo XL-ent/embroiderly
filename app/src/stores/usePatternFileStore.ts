@@ -6,7 +6,7 @@ import { markRaw, ref, shallowReactive } from "vue";
 
 import { useEditor, useFilePicker, useI18n } from "~/composables/";
 import { NoFileHandleError, UnsavedChangesError, UnsupportedPatternTypeError } from "~/lib/errors.ts";
-import { Fabric, Pattern } from "~/lib/pattern/";
+import { Fabric, Pattern, isStandInTitle, ownPatternTitle, stripPatternExtension } from "~/lib/pattern/";
 import { MetricsService } from "~/services/";
 import { PATTERN_FILES_STORE_ID, openWindow, patternFilesStorageKey } from "~/utils/windows.ts";
 
@@ -153,7 +153,7 @@ export const usePatternFileStore = defineStore(
           result = await editor.openPatternFromData(data, fileName);
         }
 
-        addOpenedPattern(result.id, result.title || fileName);
+        addOpenedPattern(result.id, ownPatternTitle(result.title) || fileName);
         MetricsService.capturePatternOpened(Pattern.deserialize(result.snapshot), fileName.split(".").pop());
 
         return result.id;
@@ -204,6 +204,7 @@ export const usePatternFileStore = defineStore(
       try {
         loading.value = true;
         await editor.savePattern(id, handle);
+        if (handle) nameTabAfterFile(id, handle);
         MetricsService.capturePatternSaved(handle?.name.split(".").pop());
         return true;
       } catch (err) {
@@ -217,6 +218,7 @@ export const usePatternFileStore = defineStore(
 
           try {
             await editor.savePattern(id, picked);
+            nameTabAfterFile(id, picked);
             MetricsService.capturePatternSaved(picked.name.split(".").pop());
             return true;
           } catch {
@@ -246,9 +248,15 @@ export const usePatternFileStore = defineStore(
       }
     }
 
+    /** A pattern without its own title is shown under the name of its file, the same as when it is opened. */
+    function nameTabAfterFile(id: string, handle: FileSystemFileHandle) {
+      const pattern = openedPatterns.value.find((p) => p.id === id);
+      if (pattern && isStandInTitle(pattern.title)) pattern.title = handle.name;
+    }
+
     function pickSaveHandle(id: string) {
       const pattern = openedPatterns.value.find((p) => p.id === id);
-      const suggestedName = `${pattern?.title ?? "pattern"}.embproj`;
+      const suggestedName = `${stripPatternExtension(pattern?.title ?? "pattern")}.embproj`;
       return filePicker.save({
         suggestedName,
         types: filePicker.filters.embproj,

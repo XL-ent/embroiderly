@@ -10,10 +10,15 @@ export class PdfExporter {
     export(): any;
     constructor(embproj: Uint8Array, files: Uint8Array, fonts: Uint8Array);
     /**
+     * Returns the width and the height of a page of the last compiled document, in typographic points.
+     */
+    pageSize(page: number): Float64Array | undefined;
+    /**
      * Renders a page of the last compiled document.
      * `pixel_per_pt` is the resolution of the image (pixels per typographic point); 2 by default.
+     * `transparent` leaves out the background of the page; `false` by default.
      */
-    preview(page: number, pixel_per_pt?: number | null): RenderedPage | undefined;
+    preview(page: number, pixel_per_pt?: number | null, transparent?: boolean | null): RenderedPage | undefined;
     removeFile(file_name: string): void;
     removeFont(file_name: string): void;
 }
@@ -43,15 +48,19 @@ export interface InitOutput {
     readonly pdfexporter_compileDocument: (a: number, b: number, c: number) => [number, number, number];
     readonly pdfexporter_export: (a: number) => [number, number, number];
     readonly pdfexporter_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
-    readonly pdfexporter_preview: (a: number, b: number, c: number) => number;
+    readonly pdfexporter_pageSize: (a: number, b: number) => [number, number];
+    readonly pdfexporter_preview: (a: number, b: number, c: number, d: number) => number;
     readonly pdfexporter_removeFile: (a: number, b: number, c: number) => void;
     readonly pdfexporter_removeFont: (a: number, b: number, c: number) => void;
     readonly renderedpage_len: (a: number) => number;
     readonly renderedpage_ptr: (a: number) => number;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_exn_store: (a: number) => void;
+    readonly __externref_table_alloc: () => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __externref_table_dealloc: (a: number) => void;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_start: () => void;
 }
 

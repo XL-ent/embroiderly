@@ -29,6 +29,19 @@ You can generate the PDF document in two variants:
   > [Line](./working-with-patterns#line-stitches) and [node](./working-with-patterns#node-stitches) stitches remain in color for better visibility.
 - A **full-color variant** showing stitches in their actual thread colors along with symbols.
 
+## Exporting as Images
+
+The **PDF Export** window has the **Save as Image** button.
+It saves the page shown in the preview at 300 dpi: PNG without background or JPEG on white.
+To save all pages into a folder, enable **All pages**.
+
+> Very large pages are saved at a lower resolution.
+
+## Real Size of the Sheet
+
+At 100%, the preview shows the sheet at its real size. Type the zoom you need into the zoom field, or change it by 1% with `Ctrl` + mouse wheel.
+If the size on the screen doesn't match a real sheet, click the ruler button next to the zoom field and fit the frame to a bank card.
+
 ## PDF Content
 
 Each exported PDF document includes:

@@ -9,6 +9,7 @@ import { computed, onMounted, useTemplateRef, watch } from "vue";
 import { useI18n, useEditor } from "~/composables/";
 import { useAppStartup, useCloseGuard } from "~/composables/core/";
 import { usePercentOfContainer } from "~/composables/utils/";
+import { ownPatternTitle } from "~/lib/pattern/";
 import { useSettingsStore } from "~/settings/";
 import { PaletteMode, WorkspaceLayout, useEditorStateStore, usePatternFileStore, usePatternStore } from "~/stores/";
 
@@ -70,8 +71,14 @@ watch(
     editorStateStore.$reset();
     // Select the first color, so the full stitch tool (selected by default) draws on the first left click.
     if (pattern?.palette.items.length) editorStateStore.selectedPaletteItemIndex = 0;
+  },
+  { immediate: true },
+);
 
-    document.title = pattern ? `${pattern.info.title} | Embroiderly` : "Embroiderly";
+watch(
+  () => patternFileStore.openedPatterns.find((p) => p.id === patternFileStore.currentPatternId)?.title,
+  async (title) => {
+    document.title = title === undefined ? "Embroiderly" : `${title} | Embroiderly`;
     if (__TAURI__) await getCurrentWebviewWindow().setTitle(document.title);
   },
   { immediate: true },
@@ -84,7 +91,9 @@ watch(
 );
 
 events.on("pattern-info:update", (patternInfo) => {
-  patternFileStore.updateOpenedPattern(patternStore.pattern.id, patternInfo.title);
+  // Without a title of its own, the pattern keeps the name of its file in the tab.
+  const title = ownPatternTitle(patternInfo.title);
+  if (title) patternFileStore.updateOpenedPattern(patternStore.pattern.id, title);
 });
 
 /** The patterns shown side by side, or nothing if only the active pattern is shown. */

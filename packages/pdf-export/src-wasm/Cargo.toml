@@ -46,6 +46,7 @@ indexmap = { workspace = true }
 embroiderly_parsers = { workspace = true }
 
 # Testing utilities
+image = { workspace = true }
 insta = { workspace = true }
 
 [package.metadata.wasm-pack.profile.dev]

@@ -180,8 +180,6 @@ async function attachPatternOxs() {
 .root {
   display: flex;
   gap: calc(var(--spacing) * 1);
-
-  height: 100%;
-  min-height: 0;
+  align-self: stretch;
 }
 </style>
