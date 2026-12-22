@@ -31,6 +31,9 @@ You can hide the buttons you don't need in the **Window** → **Toolbar** menu.
 Shortcuts of the hidden tools and actions keep working.
 To bring all buttons back, choose **Show all**.
 
+Drag a group of buttons by the handle at its start to change the order of groups or move the group to any edge of the canvas: left, right, top, or bottom.
+To restore the original layout, choose **Window** → **Toolbar** → **Reset layout**.
+
 ### Tool Selection
 
 There are three ways to select a stitch tool:

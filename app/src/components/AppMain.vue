@@ -100,14 +100,19 @@ events.on("app:pattern-saved", (patternId) => {
   }
 });
 
+const mainElement = useTemplateRef("main");
+
 onMounted(async () => {
+  // Shortcuts are handled inside the application element, so without it they don't work until the first click.
+  if (document.activeElement === document.body) mainElement.value?.focus({ preventScroll: true });
+
   // In production, the app window is hidden by default to prevent the blank screen appearance.
   if (__TAURI__) await getCurrentWebviewWindow().show();
 });
 </script>
 
 <template>
-  <main :class="$style.main">
+  <main ref="main" tabindex="-1" :class="$style.main">
     <Splitter ref="splitter" direction="horizontal" :class="$style.splitter">
       <WorkspacePalettePanel
         :aria-label="$t('palette-panel')"
@@ -121,34 +126,34 @@ onMounted(async () => {
       />
 
       <SplitterPanel :class="$style.workspace">
-        <EditorWorkspaceToolbar :disabled="patternStore.pattern.isNil" data-tour="toolbar" :class="$style.toolbar" />
-
-        <BlockUI
-          ref="drop-zone"
-          :blocked="editorStateStore.paletteMode === PaletteMode.Editing || isOverDropZone"
-          tabindex="-1"
-        >
-          <Splitter
-            v-if="tiledPatternIds.length"
-            :key="`${editorStateStore.workspaceLayout}:${tiledPatternIds.join()}`"
-            :direction="editorStateStore.workspaceLayout === WorkspaceLayout.Rows ? 'vertical' : 'horizontal'"
-            :class="$style.content"
+        <EditorWorkspaceToolbar :disabled="patternStore.pattern.isNil">
+          <BlockUI
+            ref="drop-zone"
+            :blocked="editorStateStore.paletteMode === PaletteMode.Editing || isOverDropZone"
+            tabindex="-1"
           >
-            <SplitterPanel v-for="id in tiledPatternIds" :key="id" :min-size="10">
-              <PatternPane :pattern-id="id" v-bind="settingsStore.canvas" />
-            </SplitterPanel>
-          </Splitter>
-          <WelcomeScreen v-else-if="patternStore.pattern.isNil" :class="$style.content" />
-          <PatternWorkspace
-            v-else
-            v-bind="settingsStore.canvas"
-            :pattern="patternStore.pattern"
-            data-tour="canvas"
-            :class="$style.content"
-          />
-        </BlockUI>
+            <Splitter
+              v-if="tiledPatternIds.length"
+              :key="`${editorStateStore.workspaceLayout}:${tiledPatternIds.join()}`"
+              :direction="editorStateStore.workspaceLayout === WorkspaceLayout.Rows ? 'vertical' : 'horizontal'"
+              :class="$style.content"
+            >
+              <SplitterPanel v-for="id in tiledPatternIds" :key="id" :min-size="10">
+                <PatternPane :pattern-id="id" v-bind="settingsStore.canvas" />
+              </SplitterPanel>
+            </Splitter>
+            <WelcomeScreen v-else-if="patternStore.pattern.isNil" :class="$style.content" />
+            <PatternWorkspace
+              v-else
+              v-bind="settingsStore.canvas"
+              :pattern="patternStore.pattern"
+              data-tour="canvas"
+              :class="$style.content"
+            />
+          </BlockUI>
+        </EditorWorkspaceToolbar>
 
-        <EditorWorkspaceFooter :disabled="patternStore.pattern.isNil" :class="$style.footer" />
+        <EditorWorkspaceFooter :disabled="patternStore.pattern.isNil" />
       </SplitterPanel>
 
       <WorkspaceCanvasPanel
@@ -169,6 +174,8 @@ onMounted(async () => {
 <style module>
 .main {
   overflow: hidden;
+
+  outline: none;
 }
 
 .splitter {
@@ -178,24 +185,14 @@ onMounted(async () => {
 
 .workspace {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
 
   min-width: 0;
   min-height: 0;
 }
 
-.toolbar {
-  padding: calc(var(--spacing) * 1);
-  border-right: 1px solid var(--border-color-default);
-}
-
 .content {
   width: 100%;
   height: 100%;
-}
-
-.footer {
-  grid-column: span 2 / span 2;
 }
 </style>

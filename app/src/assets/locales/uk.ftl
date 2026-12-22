@@ -54,6 +54,8 @@ app-menu-window-layout-rows = Одна під одною
 
 toolbar = Панель інструментів
 toolbar-show-all = Показати всі
+toolbar-reset-layout = Скинути розташування
+toolbar-move-group = Перетягни, щоб перемістити групу: { $group }
 toolbar-stitches = Стібки
 toolbar-selection-tools = Інструменти виділення
 toolbar-export-oxs = Експортувати в OXS

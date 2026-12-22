@@ -54,6 +54,8 @@ app-menu-window-layout-rows = One under another
 
 toolbar = Toolbar
 toolbar-show-all = Show all
+toolbar-reset-layout = Reset layout
+toolbar-move-group = Drag to move the group: { $group }
 toolbar-stitches = Stitches
 toolbar-selection-tools = Selection tools
 toolbar-export-oxs = Export to OXS

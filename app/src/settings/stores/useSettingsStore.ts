@@ -7,6 +7,8 @@ import { useI18n } from "~/composables/";
 import { useCloseAllPatterns } from "~/composables/core/";
 import { DEFAULT_FLOSS_ESTIMATE_SETTINGS } from "~/lib/pattern/floss-estimate.ts";
 import type { FlossEstimateSettings } from "~/lib/pattern/floss-estimate.ts";
+import { normalizeToolbarLayout } from "~/lib/toolbar-layout.ts";
+import type { ToolbarLayout } from "~/lib/toolbar-layout.ts";
 import { LayerLayout, WheelAction } from "~/lib/types/";
 import type { PatternOptions, RenderOptions, ViewportOptions } from "~/lib/types/";
 
@@ -74,6 +76,9 @@ export interface ToolbarOptions {
    * @default []
    */
   hiddenItems: string[];
+
+  /** Where the groups of buttons are placed around the canvas. */
+  layout: ToolbarLayout;
 }
 
 export interface OtherOptions {
@@ -161,7 +166,7 @@ export const useSettingsStore = defineStore(
       usePaletteItemColorForStitchTools: true,
     });
 
-    const toolbar = ref<ToolbarOptions>({ hiddenItems: [] });
+    const toolbar = ref<ToolbarOptions>({ hiddenItems: [], layout: normalizeToolbarLayout() });
 
     /** Settings of the skein estimate in the floss usage window. */
     const flossEstimate = ref<FlossEstimateSettings>({ ...DEFAULT_FLOSS_ESTIMATE_SETTINGS });
@@ -283,7 +288,7 @@ export const useSettingsStore = defineStore(
         showOpenDemoPatternOption: true,
         usePaletteItemColorForStitchTools: true,
       };
-      toolbar.value = { hiddenItems: [] };
+      toolbar.value = { hiddenItems: [], layout: normalizeToolbarLayout() };
       flossEstimate.value = { ...DEFAULT_FLOSS_ESTIMATE_SETTINGS };
     }
 

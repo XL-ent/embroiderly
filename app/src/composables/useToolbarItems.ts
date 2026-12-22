@@ -1,7 +1,15 @@
 import type { ToolSelectItem } from "@embroiderly/ui";
 
+import { isEqual } from "es-toolkit";
 import { computed } from "vue";
 
+import {
+  DEFAULT_TOOLBAR_LAYOUT,
+  TOOLBAR_DOCKS,
+  moveToolbarGroup,
+  normalizeToolbarLayout,
+} from "~/lib/toolbar-layout.ts";
+import type { ToolbarDock, ToolbarPosition } from "~/lib/toolbar-layout.ts";
 import { useSettingsStore } from "~/settings/";
 
 import { useAppActions } from "./useAppActions.ts";
@@ -33,10 +41,9 @@ export interface ToolbarActionItem extends ToolbarItemBase {
 export type ToolbarItem = ToolbarToolItem | ToolbarActionItem;
 
 export interface ToolbarGroup {
+  /** The ID under which the group's position is stored. Every group must be in the default layout. */
   id: string;
   label: string;
-  /** The toolbar column. Groups are split so that both columns are about the same height. */
-  column: 0 | 1;
   items: ToolbarItem[];
 }
 
@@ -78,7 +85,6 @@ export function useToolbarItems() {
       {
         id: "stitches",
         label: fluent.$t("toolbar-stitches"),
-        column: 0,
         items: [
           toolItem("tool-full", t.fullstitches.value, { colored }),
           toolItem("tool-petite", t.petitestitches.value, { colored }),
@@ -91,7 +97,6 @@ export function useToolbarItems() {
       {
         id: "tools",
         label: fluent.$t("app-menu-tools"),
-        column: 0,
         items: [
           toolItem("tool-eraser", t.eraser.value),
           toolItem("tool-cursor", t.cursor.value),
@@ -104,7 +109,6 @@ export function useToolbarItems() {
       {
         id: "file",
         label: fluent.$t("app-menu-file"),
-        column: 0,
         items: actionItems(
           "file-create",
           "file-open",
@@ -118,7 +122,6 @@ export function useToolbarItems() {
       {
         id: "pattern",
         label: fluent.$t("app-menu-pattern"),
-        column: 1,
         items: actionItems(
           "pattern-info",
           "pattern-fabric",
@@ -130,7 +133,6 @@ export function useToolbarItems() {
       {
         id: "selection",
         label: fluent.$t("app-menu-selection"),
-        column: 1,
         items: actionItems(
           "selection-select-all",
           "selection-deselect",
@@ -148,7 +150,6 @@ export function useToolbarItems() {
       {
         id: "window",
         label: fluent.$t("app-menu-window"),
-        column: 1,
         items: actionItems(...windowActions),
       },
     ];
@@ -166,5 +167,25 @@ export function useToolbarItems() {
     settingsStore.toolbar.hiddenItems = [];
   }
 
-  return { groups, hasHiddenItems, toggleItem, showAllItems };
+  const layout = computed(() => normalizeToolbarLayout(settingsStore.toolbar.layout));
+
+  /** Groups in every lane of every dock. */
+  const docks = computed(() => {
+    const byId = new Map(groups.value.map((group) => [group.id, group]));
+    return Object.fromEntries(
+      TOOLBAR_DOCKS.map((dock) => [dock, layout.value[dock].map((lane) => lane.map((id) => byId.get(id)!))]),
+    ) as Record<ToolbarDock, ToolbarGroup[][]>;
+  });
+
+  const isDefaultLayout = computed(() => isEqual(layout.value, DEFAULT_TOOLBAR_LAYOUT));
+
+  function moveGroup(id: string, to: ToolbarPosition) {
+    settingsStore.toolbar.layout = moveToolbarGroup(layout.value, id, to);
+  }
+
+  function resetLayout() {
+    settingsStore.toolbar.layout = normalizeToolbarLayout();
+  }
+
+  return { groups, docks, isDefaultLayout, moveGroup, resetLayout, hasHiddenItems, toggleItem, showAllItems };
 }
