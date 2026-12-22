@@ -3,6 +3,25 @@
 Changes in the fork XL-ent/embroiderly, made from the pull requests merged into `dev`.
 Do not edit by hand: run `pnpm fork:changelog`.
 
+## 0.11.0 (2026-12-22)
+
+### Нове (0.11.0)
+
+- feat(editor): bucket tool to recolor crosses ([#56](https://github.com/XL-ent/embroiderly/pull/56))
+- feat(palette): gray background for used symbols, bigger symbols ([#58](https://github.com/XL-ent/embroiderly/pull/58))
+- feat(editor): menu actions on the toolbar, tool cursors, import/export shortcuts ([#59](https://github.com/XL-ent/embroiderly/pull/59))
+- feat(pdf-export): зручніше вікно експорту, реальний масштаб, PNG/JPEG ([#60](https://github.com/XL-ent/embroiderly/pull/60))
+- feat(image-import): color adjustments, automatic symbols, broken image and ruler fixes ([#61](https://github.com/XL-ent/embroiderly/pull/61))
+- feat(editor): drag toolbar groups to any edge of the canvas ([#63](https://github.com/XL-ent/embroiderly/pull/63))
+- feat(editor): save the chart as an image, move any dialog by its header ([#64](https://github.com/XL-ent/embroiderly/pull/64))
+- feat(palette): stacked colors and symbols, resizable editing area, sorting ([#65](https://github.com/XL-ent/embroiderly/pull/65))
+- feat(editor): move the PDF export and the image import to a separate window ([#66](https://github.com/XL-ent/embroiderly/pull/66))
+
+### Виправлення (0.11.0)
+
+- fix(pdf-export): center marks, inches, per-side margins, 150% scale, minimum thread use ([#57](https://github.com/XL-ent/embroiderly/pull/57))
+- fix(palette): outline used symbols on a darker gray, restore symbol size ([#62](https://github.com/XL-ent/embroiderly/pull/62))
+
 ## 0.10.0 (2026-12-20)
 
 ### Нове (0.10.0)
@@ -30,6 +49,7 @@ Do not edit by hand: run `pnpm fork:changelog`.
 
 - ci: run checks on PRs into dev in the fork ([#37](https://github.com/XL-ent/embroiderly/pull/37))
 - build: fork scripts for releases, changelog and Wasm rebuilds ([#38](https://github.com/XL-ent/embroiderly/pull/38))
+- chore: bump version to 0.10.0 ([#55](https://github.com/XL-ent/embroiderly/pull/55))
 
 ## 0.9.0 (2026-12-16)
 
