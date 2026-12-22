@@ -46,7 +46,14 @@ const selectionStore = useSelectionStore();
 const isTauri = __TAURI__;
 
 const { actions } = useAppActions();
-const { groups: toolbarGroups, hasHiddenItems, toggleItem, showAllItems } = useToolbarItems();
+const {
+  groups: toolbarGroups,
+  hasHiddenItems,
+  toggleItem,
+  showAllItems,
+  isDefaultLayout,
+  resetLayout,
+} = useToolbarItems();
 
 /** The submenu which chooses the buttons of the toolbar. It stays open, so several buttons can be toggled at once. */
 const toolbarMenuItem = computed<MenubarItem>(() => ({
@@ -59,6 +66,14 @@ const toolbarMenuItem = computed<MenubarItem>(() => ({
         onSelect(event) {
           event.preventDefault();
           showAllItems();
+        },
+      },
+      {
+        label: fluent.$t("toolbar-reset-layout"),
+        disabled: isDefaultLayout.value,
+        onSelect(event) {
+          event.preventDefault();
+          resetLayout();
         },
       },
     ],

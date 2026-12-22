@@ -1,0 +1,180 @@
+<script lang="ts" setup>
+import { Button, ToolSelect, Tooltip, useRemToPx } from "@embroiderly/ui";
+import type { ToolSelectProps } from "@embroiderly/ui";
+
+import { computed } from "vue";
+
+import type { ToolbarGroup } from "~/composables/useToolbarItems.ts";
+import type { ToolbarDock } from "~/lib/toolbar-layout.ts";
+import { useSettingsStore } from "~/settings/";
+import { useEditorStateStore, usePatternStore } from "~/stores/";
+
+export interface ToolbarGroupProps {
+  group: ToolbarGroup;
+  /** The dock where the group is placed. */
+  dock: ToolbarDock;
+  /** Whether the drawing tools are disabled. */
+  disabled?: boolean;
+}
+
+const { group, dock, disabled } = defineProps<ToolbarGroupProps>();
+
+const editorStateStore = useEditorStateStore();
+const patternStore = usePatternStore();
+const settingsStore = useSettingsStore();
+
+const { remToPx } = useRemToPx();
+
+const visible = computed(() => group.items.some((item) => !item.hidden));
+
+/** The side of tooltips and dropdowns: towards the canvas. */
+const side = computed(() => ({ top: "bottom", left: "right", right: "left", bottom: "top" } as const)[dock]);
+
+const selectionColor = computed(() => {
+  if (!settingsStore.other.usePaletteItemColorForStitchTools) return undefined;
+
+  const palindex = editorStateStore.selectedPaletteItemIndex;
+  if (patternStore.pattern.isNil || palindex === undefined) return undefined;
+
+  return patternStore.pattern.palette.items[palindex]?.hex;
+});
+
+const toolSelectProps = computed<Partial<ToolSelectProps>>(() => ({
+  disabled,
+  delayDuration: 200,
+  tooltipOptions: { side: side.value },
+  dropdownOptions: { side: side.value, align: "start", alignOffset: remToPx(-0.25) },
+}));
+</script>
+
+<template>
+  <div
+    v-show="visible"
+    role="group"
+    :aria-label="group.label"
+    :class="[$style.root, dock === 'top' || dock === 'bottom' ? $style.horizontal : $style.vertical]"
+  >
+    <div data-toolbar-handle :title="$t('toolbar-move-group', { group: group.label })" :class="$style.handle"></div>
+
+    <template v-for="item in group.items" :key="item.id">
+      <!-- Tool selects register shortcuts of their tools, so the hidden ones must stay mounted. -->
+      <ToolSelect
+        v-if="'tools' in item"
+        v-show="!item.hidden"
+        v-model="editorStateStore.selectedTool"
+        v-bind="toolSelectProps"
+        :items="item.tools"
+        :selection-color="item.colored ? selectionColor : undefined"
+        :data-toolbar-item="item.id"
+      />
+
+      <Tooltip
+        v-else-if="!item.hidden"
+        :text="item.label"
+        :shortcut="item.action.shortcut ?? item.action.toolbarShortcut"
+        :delay-duration="200"
+        :side="side"
+      >
+        <!-- Disabled buttons don't receive pointer events, so the tooltip is attached to the wrapper. -->
+        <span :class="$style.action">
+          <!-- A click doesn't move the focus, so the keyboard (arrows, `Space`) keeps controlling the canvas. -->
+          <Button
+            square
+            color="neutral"
+            variant="ghost"
+            :icon="item.icon"
+            :disabled="item.action.disabled"
+            :aria-label="item.label"
+            :aria-pressed="item.action.checked"
+            :data-toolbar-item="item.id"
+            @mousedown.prevent
+            @click="() => void item.action.onSelect()"
+          />
+        </span>
+      </Tooltip>
+    </template>
+  </div>
+</template>
+
+<style module>
+.root {
+  display: flex;
+  flex-shrink: 0;
+  gap: calc(var(--spacing) * 1);
+
+  background-color: var(--background-color-default);
+
+  &.vertical {
+    flex-direction: column;
+  }
+
+  &.horizontal {
+    align-items: center;
+  }
+}
+
+/* It also separates the group from the previous one. */
+.handle {
+  cursor: grab;
+
+  position: relative;
+
+  flex-shrink: 0;
+
+  border-radius: var(--radius-sm);
+
+  &::before {
+    content: "";
+
+    position: absolute;
+    inset: 0;
+
+    margin: auto;
+    border-radius: var(--radius-sm);
+
+    background-color: var(--border-color-default);
+  }
+
+  &:hover::before {
+    background-color: var(--color-primary);
+  }
+
+  .vertical > & {
+    height: calc(var(--spacing) * 2);
+
+    &::before {
+      width: 60%;
+      height: 3px;
+    }
+  }
+
+  .horizontal > & {
+    align-self: stretch;
+
+    width: calc(var(--spacing) * 2);
+
+    &::before {
+      width: 3px;
+      height: 60%;
+    }
+  }
+}
+
+.action {
+  display: inline-flex;
+
+  button {
+    color: var(--text-color-dimmed);
+
+    &:disabled {
+      pointer-events: none;
+
+      opacity: 40%;
+    }
+
+    &[aria-pressed="true"] {
+      background-color: var(--background-color-elevated);
+    }
+  }
+}
+</style>
