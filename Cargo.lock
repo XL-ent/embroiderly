@@ -1781,6 +1781,7 @@ dependencies = [
  "tauri-runtime-cef",
  "tauri-runtime-wry",
  "tracing",
+ "windows",
 ]
 
 [[package]]
@@ -1852,6 +1853,7 @@ dependencies = [
  "borsh",
  "embroiderly_parsers",
  "embroiderly_pattern",
+ "image",
  "indexmap 2.14.2",
  "insta",
  "js-sys",

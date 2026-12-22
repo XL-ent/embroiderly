@@ -23,7 +23,11 @@ async function handleSave() {
 </script>
 
 <template>
-  <Dialog :title="mode === 'create' ? $t('pattern-creation') : $t('fabric-properties')" :class="$style.dialog">
+  <Dialog
+    draggable
+    :title="mode === 'create' ? $t('pattern-creation') : $t('fabric-properties')"
+    :class="$style.dialog"
+  >
     <template #body>
       <FabricForm v-model="fabric as Fabric" />
     </template>

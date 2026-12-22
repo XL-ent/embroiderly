@@ -685,6 +685,7 @@ stitch-bead = Bead
 image-import = Image Import
 
 image-import-import-image = Import Image
+image-import-close = Close Import
 
 image-import-palette = Palette
 image-import-palette-size = Max. Palette Size
@@ -723,6 +724,7 @@ image-import-pattern-properties = Palette size: { $paletteSize }. Total stitches
 
 pdf-export = PDF Export
 
+pdf-export-close = Close Without Exporting
 pdf-export-view-mode-code = Code
 pdf-export-view-mode-split-view = Split view
 pdf-export-view-mode-preview = Preview
@@ -785,6 +787,22 @@ pdf-export-export-all-failed =
 pdf-export-export-document-failed =
   .title = Error
   .description = Failed to export the PDF document.
+
+pdf-export-zoom = Zoom, %
+pdf-export-zoom-hint = 100% is the real size of the sheet. Ctrl + mouse wheel changes the zoom by 1%.
+pdf-export-calibration = Real size on this screen
+pdf-export-calibration-hint = If the sheet at 100% is not as large as a real one, put a bank card against the screen and make the frame the same size.
+pdf-export-calibration-card = Bank card
+pdf-export-calibration-reset = Reset
+
+pdf-export-image = Save as Image
+pdf-export-image-format = Format
+pdf-export-image-hint = Saves the page shown in the preview, 300 dpi.
+pdf-export-image-png = PNG without background
+pdf-export-image-jpeg = JPEG on white
+pdf-export-image-all-pages = All pages ({ $count }), into a folder
+pdf-export-image-save = Save Image
+pdf-export-image-saved = Image saved, { $dpi } dpi
 
 pdf-export-assets = Assets
 pdf-export-assets-fonts = Fonts

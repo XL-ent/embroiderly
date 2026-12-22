@@ -20,16 +20,26 @@ import { refAutoReset, useDebounceFn, useDevicePixelRatio, useElementSize, useTh
 import { isEqual } from "es-toolkit";
 import { ref, computed, onMounted, onUnmounted, shallowRef, toRaw, watch, useTemplateRef } from "vue";
 
+import DialogWindowControls from "~/components/DialogWindowControls.vue";
 import { useEditor, useFilePicker, useI18n } from "~/composables/";
-import { DEFAULT_FLOSS_ESTIMATE_SETTINGS, PatternPdf, PdfAsset } from "~/lib/pattern/";
+import {
+  DEFAULT_FLOSS_ESTIMATE_SETTINGS,
+  PatternPdf,
+  PdfAsset,
+  ownPatternTitle,
+  stripPatternExtension,
+} from "~/lib/pattern/";
 import { LoggerService, MetricsService } from "~/services/";
 import { useSettingsStore } from "~/settings/";
 import { usePatternFileStore, usePatternStore } from "~/stores/";
 
+import { useScreenResolution } from "../composables/useScreenResolution.ts";
 import { pdfDesignImageNames, readPdfDesignFields } from "../lib/design/";
 import type { PdfDesignValues } from "../lib/design/";
 import { pdfFileBaseName, pdfFileName, pdfFolderName } from "../lib/file-names/";
 import { createPdfFlossUsageAsset } from "../lib/floss-usage/";
+import { dpiToPixelPerPt, pageImageDpi, pageImageFileName, withImageDpi } from "../lib/image-export/";
+import type { PageImageFormat } from "../lib/image-export/";
 import {
   DEFAULT_PATTERN_META,
   PATTERN_META_FILE_NAME,
@@ -59,12 +69,7 @@ import {
 import type { PdfPreset, PdfPresetRef, PdfPresetRule } from "../lib/presets/";
 import { OpfsPdfPresetStorage, PdfPresetLibrary } from "../lib/presets/library.ts";
 import type { PdfPresetVersionInfo } from "../lib/presets/library.ts";
-import {
-  clampPdfPreviewZoom,
-  PDF_PREVIEW_PX_PER_PT,
-  pdfPreviewPixelPerPt,
-  pdfPreviewScale,
-} from "../lib/preview-zoom/";
+import { POINTS_PER_INCH, pdfPreviewPixelPerPt, pdfPreviewScale, wheelPdfPreviewZoom } from "../lib/preview-zoom/";
 import type { PdfPreviewZoom } from "../lib/preview-zoom/";
 import {
   PDF_OUTPUT_SETTINGS_FILE_NAME,
@@ -84,9 +89,11 @@ import {
 } from "../stores/useTypstEditorStateStore.ts";
 
 import PdfDesignSettings from "./PdfDesignSettings.vue";
+import PdfImageExport from "./PdfImageExport.vue";
 import PdfOutputSettingsBlock from "./PdfOutputSettings.vue";
 import PdfPresetPanel from "./PdfPresetPanel.vue";
 import PdfPreviewZoomControls from "./PdfPreviewZoom.vue";
+import PdfScreenCalibration from "./PdfScreenCalibration.vue";
 import TypstAssets from "./TypstAssets.vue";
 import type { TypstAssetType } from "./TypstAssets.vue";
 import TypstEditor from "./TypstEditor.vue";
@@ -100,6 +107,9 @@ const patternFileStore = usePatternFileStore();
 const settingsStore = useSettingsStore();
 
 const typstEditorStateStore = useTypstEditorStateStore();
+// The dialog always opens with the preview and the output settings: the template code is one click away.
+typstEditorStateStore.viewMode = TypstEditorViewMode.Preview;
+typstEditorStateStore.activeAsideBlock = TypstEditorAsideBlock.Output;
 
 const { editor: patternEditor, files: patternFiles } = useEditor();
 const filePicker = useFilePicker();
@@ -171,19 +181,26 @@ const previewViewport = useTemplateRef("preview-viewport");
 const PREVIEW_VIEWPORT_PADDING = 32;
 const { width: previewViewportWidth, height: previewViewportHeight } = useElementSize(previewViewport);
 const { pixelRatio } = useDevicePixelRatio();
+const { pxPerInch, isCalibrated, resetCalibration } = useScreenResolution();
 const previewZoom = ref<PdfPreviewZoom>("fit");
 /** The size of the previewed page, in points. */
 const previewPageSize = ref<{ width: number; height: number }>();
 /** CSS pixels per point. */
 const previewScale = computed(() =>
   previewPageSize.value
-    ? pdfPreviewScale(previewZoom.value, previewPageSize.value, {
-        width: previewViewportWidth.value - PREVIEW_VIEWPORT_PADDING,
-        height: previewViewportHeight.value - PREVIEW_VIEWPORT_PADDING,
-      })
-    : PDF_PREVIEW_PX_PER_PT,
+    ? pdfPreviewScale(
+        previewZoom.value,
+        previewPageSize.value,
+        {
+          width: previewViewportWidth.value - PREVIEW_VIEWPORT_PADDING,
+          height: previewViewportHeight.value - PREVIEW_VIEWPORT_PADDING,
+        },
+        pxPerInch.value,
+      )
+    : pxPerInch.value / POINTS_PER_INCH,
 );
-const previewZoomPercent = computed(() => Math.round((previewScale.value / PDF_PREVIEW_PX_PER_PT) * 100));
+/** 100% is the real size of the page on the screen. */
+const previewZoomPercent = computed(() => Math.round((previewScale.value / pxPerInch.value) * POINTS_PER_INCH * 100));
 const previewPixelPerPt = computed(() =>
   pdfPreviewPixelPerPt(previewScale.value, previewPageSize.value, pixelRatio.value),
 );
@@ -199,15 +216,16 @@ let renderedPixelPerPt: number | undefined;
 watch(
   previewPixelPerPt,
   useDebounceFn((pixelPerPt: number) => {
-    if (pixelPerPt !== renderedPixelPerPt && !previewInProgress.value) void updatePreview({ page: currentPage.value });
+    // Nothing to render again until the first page is shown.
+    if (renderedPixelPerPt === undefined || previewInProgress.value) return;
+    if (pixelPerPt !== renderedPixelPerPt) void updatePreview({ page: currentPage.value });
   }, 300),
 );
 
 function onPreviewWheel(event: WheelEvent) {
   if (!event.ctrlKey) return;
   event.preventDefault();
-  const factor = event.deltaY < 0 ? 1.1 : 1 / 1.1;
-  previewZoom.value = clampPdfPreviewZoom(Math.round(previewZoomPercent.value * factor));
+  previewZoom.value = wheelPdfPreviewZoom(previewZoomPercent.value, event.deltaY);
 }
 
 const previewInProgress = ref(false);
@@ -246,7 +264,7 @@ const allExported = refAutoReset(false, 1000);
 function exportNames() {
   const { id, info } = patternStore.pattern;
   const tabTitle = patternFileStore.openedPatterns.find((p) => p.id === id)?.title ?? "";
-  const title = info.title?.trim() || tabTitle.replace(/\.(?:embproj|oxs|xsd)$/iu, "");
+  const title = ownPatternTitle(info.title) || stripPatternExtension(tabTitle);
   const { meta } = suggestPatternMeta(readPatternMeta(pdf.value.files), tabTitle, info.title);
   return { sku: meta.sku, title };
 }
@@ -315,24 +333,33 @@ async function fileExists(dir: FileSystemDirectoryHandle, name: string) {
   }
 }
 
-/** Exports the document for every paper size (A4, US Letter, one page) into a folder, named by the SKU. */
-async function exportAll() {
+/**
+ * Asks for a folder and creates the one of the pattern, `<SKU> <title>`, inside it.
+ * Returns `null` if the user cancelled, or didn't let the existing files be overwritten.
+ */
+async function openExportFolder(fileNames: string[]) {
   const parent = await filePicker.directory({ id: filePicker.ids.pdf });
-  if (!parent) return;
+  if (!parent) return null;
 
-  // The files of the pattern go into their own folder, `<SKU> <title>`, inside the chosen one.
   const { sku, title } = exportNames();
   const dir = await parent.getDirectoryHandle(pdfFolderName(sku, title), { create: true });
-  const base = pdfFileBaseName(sku, title);
-  const files = PDF_PAPERS.map((paper) => ({ paper, name: pdfFileName(base, paper) }));
   const existing: string[] = [];
-  for (const file of files) if (await fileExists(dir, file.name)) existing.push(file.name);
+  for (const name of fileNames) if (await fileExists(dir, name)) existing.push(name);
   if (existing.length) {
     const accepted = await confirm.open(
       fluent.$ta("pdf-export-export-all-overwrite", { files: existing.join(", "), folder: dir.name }),
     ).result;
-    if (!accepted) return;
+    if (!accepted) return null;
   }
+  return dir;
+}
+
+/** Exports the document for every paper size (A4, US Letter, one page) into a folder, named by the SKU. */
+async function exportAll() {
+  const base = fileBaseName();
+  const files = PDF_PAPERS.map((paper) => ({ paper, name: pdfFileName(base, paper) }));
+  const dir = await openExportFolder(files.map((file) => file.name));
+  if (!dir) return;
 
   const current = outputSettings.value;
   const failed: string[] = [];
@@ -375,6 +402,71 @@ async function exportAll() {
       duration: 4000,
       title: fluent.$t("pdf-export-export-all-done", { count: files.length, folder: dir.name }),
     });
+  }
+}
+
+/** Renders a page of the last compiled document as an image: 300 dpi, or less if the page is huge. */
+async function renderPageImage(page: number, format: PageImageFormat) {
+  const size = await service.pageSize(page - 1);
+  if (!size) throw new Error(`No page ${page}`);
+  const dpi = pageImageDpi(size);
+  const image = await service.exportImage(page - 1, {
+    format,
+    pixelPerPt: dpiToPixelPerPt(dpi),
+    transparent: format === "png",
+  });
+  if (!image) throw new Error(`No page ${page}`);
+  return { data: withImageDpi(image, format, dpi), dpi };
+}
+
+/** Saves the previewed page as an image, or all pages into a folder. */
+async function exportImages({ format, allPages }: { format: PageImageFormat; allPages: boolean }) {
+  const total = totalPages.value ?? 1;
+  const pages = allPages ? Array.from({ length: total }, (_, index) => index + 1) : [currentPage.value];
+  const base = fileBaseName();
+  const files = pages.map((page) => ({
+    page,
+    name: pageImageFileName(base, outputSettings.value.paper, page, total, format),
+  }));
+
+  try {
+    let folder = "";
+    let getHandle: (name: string) => Promise<FileSystemFileHandle>;
+    if (allPages) {
+      const dir = await openExportFolder(files.map((file) => file.name));
+      if (!dir) return;
+      folder = dir.name;
+      getHandle = (name) => dir.getFileHandle(name, { create: true });
+    } else {
+      const handle = await filePicker.save({
+        suggestedName: files[0]!.name,
+        types: filePicker.filters[format],
+        id: filePicker.ids.pdf,
+      });
+      if (!handle) return;
+      getHandle = () => Promise.resolve(handle);
+    }
+
+    exportInProgress.value = true;
+    let lowestDpi = Infinity;
+    for (const { page, name } of files) {
+      const { data, dpi } = await renderPageImage(page, format);
+      await writeFile(await getHandle(name), data);
+      lowestDpi = Math.min(lowestDpi, dpi);
+    }
+
+    toast.add({
+      color: "success",
+      duration: 4000,
+      title: allPages
+        ? fluent.$t("pdf-export-export-all-done", { count: files.length, folder })
+        : fluent.$t("pdf-export-image-saved", { dpi: lowestDpi }),
+    });
+  } catch (err) {
+    LoggerService.error(`Failed to export pages as images: ${err}`);
+    toast.add({ color: "error", title: fluent.$t("pattern-export-failure"), duration: 3000 });
+  } finally {
+    exportInProgress.value = false;
   }
 }
 
@@ -986,6 +1078,17 @@ onUnmounted(() => service.destroy());
 
 <template>
   <Dialog v-model:open="open" fullscreen :dismissible="false" :title="$t('pdf-export')" :class="$style.dialog">
+    <template #close>
+      <Button
+        icon="close"
+        color="neutral"
+        variant="outline"
+        :label="$t('pdf-export-close')"
+        data-testid="pdf-export-close"
+      />
+    </template>
+    <template #headerTrailing><DialogWindowControls /></template>
+
     <template #body>
       <div :class="$style.aside">
         <ToolToggle
@@ -1090,6 +1193,7 @@ onUnmounted(() => service.destroy());
 
       <div :class="$style.toolbar">
         <TypstToolbar
+          v-if="typstEditorStateStore.viewMode !== TypstEditorViewMode.Preview"
           :current-selection="currentSelection"
           :images="pdf.images.map((asset) => asset.fileName)"
           @toggle-heading="typstEditor?.toggleHeading"
@@ -1130,6 +1234,13 @@ onUnmounted(() => service.destroy());
           data-testid="pdf-export-all"
           @click="exportAll"
         />
+
+        <PdfImageExport
+          :total-pages="totalPages"
+          :loading="exportInProgress"
+          :can-export-all="filePicker.canPickDirectory"
+          @export="exportImages"
+        />
       </div>
 
       <Splitter direction="horizontal" :class="$style.splitter">
@@ -1157,6 +1268,7 @@ onUnmounted(() => service.destroy());
 
           <div :class="$style.previewFooter">
             <PdfPreviewZoomControls v-model="previewZoom" :percent="previewZoomPercent" :class="$style.previewZoom" />
+            <PdfScreenCalibration v-model="pxPerInch" :calibrated="isCalibrated" @reset="resetCalibration" />
             <Pagination
               v-model:page="currentPage"
               show-edges
@@ -1183,8 +1295,10 @@ onUnmounted(() => service.destroy());
 .toolbar {
   display: flex;
   grid-area: toolbar;
+  flex-wrap: wrap;
   gap: calc(var(--spacing) * 2);
   align-items: center;
+  justify-content: flex-end;
 
   padding: calc(var(--spacing) * 2) calc(var(--spacing) * 4);
   border-bottom: 1px solid var(--border-color-default);

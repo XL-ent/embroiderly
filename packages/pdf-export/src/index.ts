@@ -1,5 +1,6 @@
 import * as Comlink from "comlink";
 
+import type { PageImageOptions } from "./types.ts";
 import type { PdfExporterWrapper } from "./worker.ts";
 
 export class PdfExportService {
@@ -70,6 +71,18 @@ export class PdfExportService {
   async preview(page: number, pixelPerPt?: number) {
     if (!this.#exporter) throw new Error("PDF Export service has been destroyed");
     return await this.#exporter.preview(page, pixelPerPt);
+  }
+
+  /** Returns the size of a page in typographic points. */
+  async pageSize(page: number) {
+    if (!this.#exporter) throw new Error("PDF Export service has been destroyed");
+    return await this.#exporter.pageSize(page);
+  }
+
+  /** Renders a page as an encoded image. */
+  async exportImage(page: number, options: PageImageOptions) {
+    if (!this.#exporter) throw new Error("PDF Export service has been destroyed");
+    return await this.#exporter.exportImage(page, options);
   }
 
   destroy() {

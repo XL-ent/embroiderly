@@ -57,7 +57,19 @@ fn setup_app<R: tauri::Runtime>(mut builder: tauri::Builder<R>) -> tauri::App<R>
     .plugin(tauri_plugin_process::init())
     .plugin(tauri_plugin_updater::Builder::new().build());
 
-  builder = builder.invoke_handler(tauri::generate_handler![open_window, window_labels, open_log_dir]);
+  // The user picks the files to write in the system dialog, so don't ask again whether "the site" may edit them.
+  // The webview only ever shows the app itself.
+  builder = builder.on_permission_request(|_, kind| match kind {
+    tauri::webview::PermissionKind::FileSystemAccess => tauri::webview::PermissionResponse::Allow,
+    _ => tauri::webview::PermissionResponse::Default,
+  });
+
+  builder = builder.invoke_handler(tauri::generate_handler![
+    open_window,
+    window_labels,
+    open_log_dir,
+    monitor_dpi
+  ]);
 
   builder
     .build(tauri::generate_context!())
@@ -137,6 +149,33 @@ fn open_log_dir<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<(), Strin
 #[tauri::command]
 fn window_labels<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Vec<String> {
   app.webview_windows().into_keys().collect()
+}
+
+/// Returns the physical resolution (pixels per inch) of the monitor the window is on, as the monitor reports it.
+/// It is used to show PDF pages at their real size. `None` if the system doesn't know it.
+#[tauri::command]
+#[cfg_attr(not(windows), allow(clippy::missing_const_for_fn))]
+fn monitor_dpi<R: tauri::Runtime>(window: tauri::WebviewWindow<R>) -> Option<f64> {
+  #[cfg(windows)]
+  {
+    use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
+    use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_RAW_DPI};
+
+    let hwnd = window.hwnd().ok()?;
+    let (mut x, mut y) = (0, 0);
+    // SAFETY: the window handle is valid while `window` is alive, and the pointers are valid for the call.
+    unsafe {
+      let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+      GetDpiForMonitor(monitor, MDT_RAW_DPI, &raw mut x, &raw mut y).ok()?;
+    }
+    (x > 0).then(|| f64::from(x))
+  }
+
+  #[cfg(not(windows))]
+  {
+    let _ = window;
+    None
+  }
 }
 
 /// Creates a webview window for the application.

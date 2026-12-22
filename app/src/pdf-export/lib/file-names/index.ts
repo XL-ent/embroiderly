@@ -13,7 +13,7 @@ export const PDF_PAPER_FILE_SUFFIXES: Readonly<Record<PdfPaper, string>> = Objec
 const FORBIDDEN_CHARACTERS = /[<>:"/\\|?*\u0000-\u001F]+/gu;
 
 /** Makes a text safe for a Windows file or folder name. */
-function sanitize(text: string) {
+export function sanitizeFileName(text: string) {
   return text
     .replaceAll(FORBIDDEN_CHARACTERS, " ")
     .replaceAll(/\s+/gu, " ")
@@ -23,7 +23,7 @@ function sanitize(text: string) {
 
 /** Makes a file name base from the SKU, falling back to the pattern title. */
 export function pdfFileBaseName(sku: string, title: string) {
-  return sanitize(sku) || sanitize(title) || "pattern";
+  return sanitizeFileName(sku) || sanitizeFileName(title) || "pattern";
 }
 
 /**
@@ -31,8 +31,8 @@ export function pdfFileBaseName(sku: string, title: string) {
  * The title alone when it already starts with the SKU; whichever is there when the other is empty.
  */
 export function pdfFolderName(sku: string, title: string) {
-  const cleanSku = sanitize(sku);
-  const cleanTitle = sanitize(title);
+  const cleanSku = sanitizeFileName(sku);
+  const cleanTitle = sanitizeFileName(title);
   if (!cleanSku) return cleanTitle || "pattern";
   if (!cleanTitle || cleanTitle.toLowerCase() === cleanSku.toLowerCase()) return cleanSku;
   if (cleanTitle.toLowerCase().startsWith(cleanSku.toLowerCase())) return cleanTitle;

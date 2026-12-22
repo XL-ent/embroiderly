@@ -223,7 +223,7 @@ fn previews_pattern() {
 
   let mut page = 0;
   loop {
-    if let Some(preview) = exporter.preview_impl(page, 2.0) {
+    if let Some(preview) = exporter.preview_impl(page, 2.0, false) {
       insta::with_settings!(
         {
           snapshot_path => "../testdata/preview/",
@@ -240,4 +240,24 @@ fn previews_pattern() {
 
     page += 1;
   }
+}
+
+#[test]
+fn previews_page_without_background() {
+  let pattern = load_pattern();
+  let mut exporter = PdfExporter::init(pattern, vec![], vec![]);
+  exporter.doc = exporter
+    .compile_document_impl(String::from(
+      "#set page(width: 20pt, height: 10pt, margin: 0pt)\n#rect(width: 10pt, height: 10pt, fill: white)",
+    ))
+    .output;
+
+  // The alpha of the pixels inside the white rectangle and outside it.
+  let alpha = |transparent| {
+    let preview = exporter.preview_impl(0, 1.0, transparent).unwrap();
+    let image = image::load_from_memory(&preview.buffer).unwrap().to_rgba8();
+    (image.get_pixel(5, 5)[3], image.get_pixel(15, 5)[3])
+  };
+  assert_eq!(alpha(false), (255, 255));
+  assert_eq!(alpha(true), (255, 0));
 }

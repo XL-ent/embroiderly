@@ -11,3 +11,11 @@ export interface Diagnostic {
 }
 
 export type DiagnosticSeverity = "error" | "warning";
+
+export interface PageImageOptions {
+  format: "png" | "jpeg";
+  /** The resolution, in pixels per typographic point. */
+  pixelPerPt: number;
+  /** Leaves out the background of the page (PNG only). */
+  transparent?: boolean;
+}

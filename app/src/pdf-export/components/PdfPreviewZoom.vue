@@ -1,10 +1,10 @@
 <script lang="ts" setup>
-import { ButtonIcon } from "@embroiderly/ui";
+import { ButtonIcon, InputNumber } from "@embroiderly/ui";
 
 import type { PdfPreviewZoom } from "../lib/preview-zoom/";
-import { nextPdfPreviewZoom } from "../lib/preview-zoom/";
+import { PDF_PREVIEW_MAX_ZOOM, PDF_PREVIEW_MIN_ZOOM, nextPdfPreviewZoom } from "../lib/preview-zoom/";
 
-/** Zoom controls of the PDF preview: fit modes, zoom out/in and the current zoom in percent. */
+/** Zoom controls of the PDF preview: fit modes, zoom out/in and an input with the zoom in percent. */
 const { modelValue, percent } = defineProps<{
   modelValue: PdfPreviewZoom;
   /** The zoom in effect, in percent of the real size: for the fit modes, it depends on the panel size. */
@@ -45,7 +45,19 @@ const emit = defineEmits<{ "update:model-value": [PdfPreviewZoom] }>();
       data-testid="pdf-preview-zoom-out"
       @click="emit('update:model-value', nextPdfPreviewZoom(percent, -1))"
     />
-    <span :class="$style.percent" data-testid="pdf-preview-zoom-percent">{{ percent }}%</span>
+    <InputNumber
+      :model-value="percent"
+      :min="PDF_PREVIEW_MIN_ZOOM"
+      :max="PDF_PREVIEW_MAX_ZOOM"
+      :increment="false"
+      :decrement="false"
+      :format-options="{ style: 'unit', unit: 'percent', maximumFractionDigits: 0 }"
+      :title="$t('pdf-export-zoom-hint')"
+      :aria-label="$t('pdf-export-zoom')"
+      :class="$style.percent"
+      data-testid="pdf-preview-zoom-percent"
+      @update:model-value="$event && emit('update:model-value', $event)"
+    />
     <ButtonIcon
       color="neutral"
       variant="ghost"
@@ -66,8 +78,9 @@ const emit = defineEmits<{ "update:model-value": [PdfPreviewZoom] }>();
   align-items: center;
 }
 
-.percent {
-  min-width: calc(var(--spacing) * 11);
+.percent[data-slot="base"] {
+  width: calc(var(--spacing) * 16);
+  padding-block: calc(var(--spacing) * 1);
 
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;

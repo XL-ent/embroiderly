@@ -690,6 +690,7 @@ stitch-bead = Бісер
 image-import = Імпорт зображення
 
 image-import-import-image = Імпортувати зображення
+image-import-close = Закрити імпорт
 
 image-import-palette = Палітра
 image-import-palette-size = Макс. розмір палітри
@@ -728,6 +729,7 @@ image-import-pattern-properties = Розмір палітри: { $paletteSize }.
 
 pdf-export = Експорт PDF
 
+pdf-export-close = Закрити без експорту
 pdf-export-view-mode-code = Код
 pdf-export-view-mode-split-view = Розділений вигляд
 pdf-export-view-mode-preview = Превʼю
@@ -790,6 +792,22 @@ pdf-export-export-all-failed =
 pdf-export-export-document-failed =
   .title = Помилка
   .description = Не вдалося експортувати документ PDF.
+
+pdf-export-zoom = Масштаб, %
+pdf-export-zoom-hint = 100% — реальний розмір аркуша. Ctrl + коліщатко миші змінює масштаб на 1%.
+pdf-export-calibration = Реальний розмір на цьому екрані
+pdf-export-calibration-hint = Якщо аркуш при 100% не збігається зі справжнім, прикладіть до екрана банківську картку й підженіть рамку під її розмір.
+pdf-export-calibration-card = Банківська картка
+pdf-export-calibration-reset = Скинути
+
+pdf-export-image = Зберегти як зображення
+pdf-export-image-format = Формат
+pdf-export-image-hint = Зберігає сторінку, яка зараз у превʼю, 300 dpi.
+pdf-export-image-png = PNG без фону
+pdf-export-image-jpeg = JPEG на білому фоні
+pdf-export-image-all-pages = Усі сторінки ({ $count }), у папку
+pdf-export-image-save = Зберегти зображення
+pdf-export-image-saved = Зображення збережено, { $dpi } dpi
 
 pdf-export-assets = Ресурси
 pdf-export-assets-fonts = Шрифти
