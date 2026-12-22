@@ -11,25 +11,20 @@ const { symbol, fontFamily, assigned, selected } = defineProps<SymbolsListItemPr
 
 <template>
   <div :class="[$style.root, { [$style.used]: assigned, [$style.selected]: selected }]">
-    <span v-if="assigned" :class="$style.assigned" style="clip-path: polygon(0 0, 100% 0, 100% 100%)"></span>
     <span :style="{ fontFamily }">{{ symbol }}</span>
   </div>
 </template>
 
 <style module>
 .root {
-  position: relative;
-
   display: flex;
   align-items: center;
   justify-content: center;
 
-  width: calc(var(--spacing) * 9);
-  height: calc(var(--spacing) * 9);
+  width: calc(var(--spacing) * 8);
+  height: calc(var(--spacing) * 8);
   border-radius: var(--radius-sm);
 
-  font-size: var(--text-2xl);
-  line-height: 1;
   color: var(--color-black);
   text-align: center;
 
@@ -39,23 +34,13 @@ const { symbol, fontFamily, assigned, selected } = defineProps<SymbolsListItemPr
 
   /* The cells are white in both themes, so the gray is the same in both too. */
   &.used {
-    background-color: #d4d7de;
-  }
-
-  &.selected {
+    background-color: #b4b9c4;
     outline-color: var(--color-black);
   }
-}
 
-.assigned {
-  position: absolute;
-  top: calc(var(--spacing) * 0.5);
-  right: calc(var(--spacing) * 0.5);
-
-  width: calc(var(--spacing) * 2);
-  height: calc(var(--spacing) * 2);
-  border-radius: var(--radius-xs);
-
-  background-color: var(--color-black);
+  /* The outline marks used symbols (as in the color catalog), so the selection is a ring around the cell. */
+  &.selected {
+    box-shadow: 0 0 0 2px var(--color-primary);
+  }
 }
 </style>
