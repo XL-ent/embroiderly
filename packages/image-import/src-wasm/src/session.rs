@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::str::FromStr as _;
 
@@ -24,6 +25,8 @@ pub struct ImageImportOptions {
   pub crop: Option<CropOptions>,
   /// The background removal options.
   pub background: Option<BackgroundOptions>,
+  /// The color adjustments of the source image.
+  pub adjustments: Option<AdjustmentOptions>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, borsh::BorshSerialize, borsh::BorshDeserialize)]
@@ -42,6 +45,16 @@ pub struct BackgroundOptions {
   pub tolerance: f32,
   /// Whether to remove only the background area connected to the image edges.
   pub contiguous: bool,
+}
+
+/// Color adjustments in the range `-1.0..=1.0`, where `0.0` means no change.
+/// They match the CSS `brightness`, `contrast` and `saturate` filters (with the factor `1.0 + value`),
+/// since the frontend previews the source image with them.
+#[derive(Debug, Clone, Copy, PartialEq, borsh::BorshSerialize, borsh::BorshDeserialize)]
+pub struct AdjustmentOptions {
+  pub brightness: f32,
+  pub contrast: f32,
+  pub saturation: f32,
 }
 
 /// The Oklab distance that corresponds to the 100% background tolerance.
@@ -120,8 +133,13 @@ impl ImageImportSession {
     let options: ImageImportOptions = borsh::from_slice(options_bytes).map_err(to_js_error)?;
 
     let image = self.ensure_image(options);
+    // The resized image is small, so adjusting it on every request is cheaper than caching one more copy.
+    let image = match options.adjustments {
+      Some(adjustments) => Cow::Owned(adjust_image(image, adjustments)),
+      None => Cow::Borrowed(image),
+    };
     let palette = convert_palette_to_oklab(palette).ok_or_else(|| JsError::new("Failed to process target palette"))?;
-    let pattern = convert_image_into_pattern(image, &palette, options).map_err(to_js_error)?;
+    let pattern = convert_image_into_pattern(&image, &palette, options).map_err(to_js_error)?;
 
     borsh::to_vec(&EmbroiderlyProject::new(pattern)).map_err(to_js_error)
   }
@@ -264,6 +282,27 @@ fn resize_image(image: &RgbaImage, (width, height): (u16, u16)) -> RgbaImage {
     }
   }
   resized
+}
+
+/// Applies the brightness, contrast and saturation adjustments. The alpha channel is kept as is.
+fn adjust_image(image: &RgbaImage, adjustments: AdjustmentOptions) -> RgbaImage {
+  let factor = |value: f32| 1.0 + value.clamp(-1.0, 1.0);
+  let brightness = factor(adjustments.brightness);
+  let contrast = factor(adjustments.contrast);
+  let saturation = factor(adjustments.saturation);
+
+  let mut image = image.clone();
+  for p in image.pixels_mut() {
+    let [r, g, b] = [p[0], p[1], p[2]].map(|c| {
+      let c = (f32::from(c) / 255.0 * brightness).min(1.0);
+      (c - 0.5).mul_add(contrast, 0.5).clamp(0.0, 1.0)
+    });
+    let luma = 0.072f32.mul_add(b, 0.715f32.mul_add(g, 0.213 * r));
+    for (channel, c) in [r, g, b].into_iter().enumerate() {
+      p[channel] = ((c - luma).mul_add(saturation, luma).clamp(0.0, 1.0) * 255.0).round() as u8;
+    }
+  }
+  image
 }
 
 /// Converts a vector of `BrandPaletteItem` to a vector of `(Oklab, BrandPaletteItem)` tuples.

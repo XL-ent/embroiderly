@@ -390,6 +390,28 @@ export class Palette {
   }
 }
 
+/**
+ * Gives every palette item without a symbol a unique one from the font.
+ * If the font has fewer symbols than needed, the rest of the items stay without symbols.
+ *
+ * @param palette The palette data to modify.
+ * @param font The symbol font name.
+ * @param codes The code points of the font's symbols.
+ */
+export function assignFreeSymbols(palette: b.infer<typeof Palette.schema>, font: string, codes: number[]) {
+  const usedCodes = new Set(palette.items.filter((pi) => pi.symbol?.font === font).map((pi) => pi.symbol!.code));
+  const freeCodes = codes.filter((code) => !usedCodes.has(code)).values();
+
+  // Go in the visual order, so the symbols follow the palette list.
+  for (const index of palette.positions) {
+    const item = palette.items[index]!;
+    if (item.symbol) continue;
+    const { value: code } = freeCodes.next();
+    if (code === undefined) break;
+    item.symbol = { code, font };
+  }
+}
+
 export class AddedPaletteItemData {
   palitem: PaletteItem;
   palindex: number;

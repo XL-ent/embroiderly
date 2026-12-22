@@ -29,6 +29,17 @@ export const BackgroundOptionsSchema = b.struct({
 });
 export type BackgroundOptions = b.infer<typeof BackgroundOptionsSchema>;
 
+/**
+ * Color adjustments of the source image in the range `-1..1`, where `0` means no change.
+ * They match the CSS `brightness`, `contrast` and `saturate` filters with the factor `1 + value`.
+ */
+export const AdjustmentOptionsSchema = b.struct({
+  brightness: b.f32(),
+  contrast: b.f32(),
+  saturation: b.f32(),
+});
+export type AdjustmentOptions = b.infer<typeof AdjustmentOptionsSchema>;
+
 export const ImageImportOptionsSchema = b.struct({
   patternSize: b.tuple(b.u16(), b.u16()),
   paletteSize: b.u32(),
@@ -36,5 +47,6 @@ export const ImageImportOptionsSchema = b.struct({
   dithering: b.option(DitheringOptionsSchema),
   crop: b.option(CropOptionsSchema),
   background: b.option(BackgroundOptionsSchema),
+  adjustments: b.option(AdjustmentOptionsSchema),
 });
 export type ImageImportOptions = b.infer<typeof ImageImportOptionsSchema>;

@@ -15,6 +15,8 @@ const props = defineProps<{
   imageSize: [number, number];
   /** Whether a click picks a color instead of editing the crop area. */
   picking?: boolean;
+  /** The CSS filter to preview the color adjustments. */
+  filter?: string;
 }>();
 const emit = defineEmits<{ pick: [x: number, y: number] }>();
 
@@ -139,7 +141,7 @@ function onPointerUp(e: PointerEvent) {
       @pointerup="onPointerUp"
       @pointercancel="onPointerUp"
     >
-      <img :src="src" alt="" draggable="false" :class="$style.image" />
+      <img :src="src" alt="" draggable="false" :class="$style.image" :style="{ filter }" />
       <div :class="$style.crop" :style="cropStyle" @pointerdown.stop="onPointerDown($event, 'move')">
         <template v-if="!picking">
           <span
