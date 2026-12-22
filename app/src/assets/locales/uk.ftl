@@ -51,6 +51,18 @@ app-menu-window = Вікно
 app-menu-window-layout-single = Одна схема
 app-menu-window-layout-columns = Поруч
 app-menu-window-layout-rows = Одна під одною
+
+toolbar = Панель інструментів
+toolbar-show-all = Показати всі
+toolbar-stitches = Стібки
+toolbar-selection-tools = Інструменти виділення
+toolbar-export-oxs = Експортувати в OXS
+toolbar-export-pdf = Експортувати в PDF
+toolbar-import-image = Імпортувати зображення
+toolbar-layout-single = Розташування: одна схема
+toolbar-layout-columns = Розташування: поруч
+toolbar-layout-rows = Розташування: одна під одною
+
 app-menu-help = Допомога
 app-menu-help-about = Про застосунок
 app-menu-help-guide = Посібник

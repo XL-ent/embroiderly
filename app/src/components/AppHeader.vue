@@ -11,28 +11,22 @@ import {
   useConfirm,
   useShortcuts,
 } from "@embroiderly/ui";
-import type { ContextMenuItem, DropdownMenuItem, MenubarMenu } from "@embroiderly/ui";
+import type { ContextMenuItem, DropdownMenuItem, MenubarItem, MenubarMenu } from "@embroiderly/ui";
 import { invoke } from "@tauri-apps/api/core";
 import { resolveResource } from "@tauri-apps/api/path";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { openPath } from "@tauri-apps/plugin-opener";
 
 import { useEventListener, useMediaQuery } from "@vueuse/core";
-import { isEqual } from "es-toolkit";
 import { computed, ref, shallowRef } from "vue";
 
-import { useEditor, useEditorModals, useFilePicker, useI18n } from "~/composables/";
+import { useI18n } from "~/composables/";
 import { useTour } from "~/composables/core/";
-import { Fabric, deserializeFabricColors } from "~/lib/pattern/";
-import { PATTERN_IMAGE_KINDS, readPatternMeta, suggestPatternMeta } from "~/pdf-export/lib/meta/";
+import { useAppActions } from "~/composables/useAppActions.ts";
+import { useToolbarItems } from "~/composables/useToolbarItems.ts";
+import { Fabric } from "~/lib/pattern/";
 import { useSettingsStore } from "~/settings/";
-import {
-  WorkspaceLayout,
-  useEditorStateStore,
-  usePatternFileStore,
-  usePatternStore,
-  useSelectionStore,
-} from "~/stores/";
+import { usePatternFileStore, usePatternStore, useSelectionStore } from "~/stores/";
 import { getSystemInfo } from "~/utils/system.ts";
 import { isMainWindow, openWindow } from "~/utils/windows.ts";
 
@@ -42,104 +36,61 @@ const confirm = useConfirm();
 const tour = useTour();
 const { fluent } = useI18n();
 
-const modals = useEditorModals();
-const { files } = useEditor();
-const filePicker = useFilePicker();
-
 const patternStore = usePatternStore();
 const patternFileStore = usePatternFileStore();
 const settingsStore = useSettingsStore();
-const editorStateStore = useEditorStateStore();
 const selectionStore = useSelectionStore();
 
 // This variable is needed for the conditional component rendering.
 // We must declare it in the setup function, since template doesn't have access to global variables.
 const isTauri = __TAURI__;
 
+const { actions } = useAppActions();
+const { groups: toolbarGroups, hasHiddenItems, toggleItem, showAllItems } = useToolbarItems();
+
+/** The submenu which chooses the buttons of the toolbar. It stays open, so several buttons can be toggled at once. */
+const toolbarMenuItem = computed<MenubarItem>(() => ({
+  label: fluent.$t("toolbar"),
+  children: [
+    [
+      {
+        label: fluent.$t("toolbar-show-all"),
+        disabled: !hasHiddenItems.value,
+        onSelect(event) {
+          event.preventDefault();
+          showAllItems();
+        },
+      },
+    ],
+    toolbarGroups.value.map((group) => ({
+      label: group.label,
+      children: group.items.map((item) => ({
+        type: "checkbox",
+        icon: item.icon,
+        label: item.label,
+        checked: !item.hidden,
+        onSelect(event) {
+          event.preventDefault();
+          toggleItem(item.id);
+        },
+      })),
+    })),
+  ],
+}));
+
 const appMenu = computed(() => {
+  const a = actions.value;
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const fileItems: any[][] = [
+    [a["file-create"], a["file-open"]],
+    [a["file-save"], a["file-save-as"]],
     [
-      {
-        label: fluent.$t("app-menu-file-create"),
-        shortcut: "Control+N",
-        onSelect() {
-          modals.fabricModal.open({
-            fabric: new Fabric(),
-            mode: "create",
-            async onSave(fabric) {
-              patternFileStore.switchPattern(await patternFileStore.createPattern(fabric));
-            },
-          });
-        },
-      },
-      {
-        label: fluent.$t("app-menu-file-open"),
-        shortcut: "Control+O",
-        async onSelect() {
-          const patternId = await patternFileStore.openPattern();
-          if (patternId) patternFileStore.switchPattern(patternId);
-        },
-      },
-    ],
-    [
-      {
-        label: fluent.$t("app-menu-file-save"),
-        shortcut: "Control+S",
-        disabled: patternStore.pattern.isNil,
-        onSelect: () => patternFileStore.savePattern(patternStore.pattern.id),
-      },
-      {
-        label: fluent.$t("app-menu-file-save-as"),
-        shortcut: "Control+Shift+S",
-        disabled: patternStore.pattern.isNil,
-        onSelect: () => patternFileStore.savePattern(patternStore.pattern.id, true),
-      },
-    ],
-    [
-      {
-        label: fluent.$t("app-menu-file-import"),
-        children: [
-          [
-            {
-              label: fluent.$t("app-menu-file-import-image"),
-              async onSelect() {
-                const patternBytes = await modals.imageImportModal.open().result;
-                if (patternBytes) {
-                  const patternId = await patternFileStore.addPattern(patternBytes);
-                  patternFileStore.switchPattern(patternId);
-                }
-              },
-            },
-          ],
-        ],
-      },
+      { label: fluent.$t("app-menu-file-import"), children: [[a["file-import-image"]]] },
       {
         label: fluent.$t("app-menu-file-export"),
         disabled: patternStore.pattern.isNil,
-        children: [
-          [
-            {
-              label: "OXS",
-              async onSelect() {
-                const handle = await filePicker.save({
-                  suggestedName: `${patternStore.pattern.info.title}.oxs`,
-                  types: filePicker.filters.oxs,
-                  id: filePicker.ids.pattern,
-                });
-                if (!handle) return;
-
-                await patternFileStore.exportPattern(patternStore.pattern.id, "oxs", handle);
-              },
-            },
-            {
-              label: "PDF",
-              onSelect() {
-                modals.pdfExportModal.open();
-              },
-            },
-          ],
-        ],
+        children: [[a["file-export-oxs"], a["file-export-pdf"]]],
       },
     ],
     [
@@ -153,18 +104,7 @@ const appMenu = computed(() => {
   ];
 
   if (__TAURI__) {
-    fileItems.splice(fileItems.length - 1, 0, [
-      {
-        label: fluent.$t("app-menu-file-new-window"),
-        shortcut: "Control+Shift+N",
-        onSelect: () => openWindow(),
-      },
-      {
-        label: fluent.$t("app-menu-file-move-to-new-window"),
-        disabled: patternStore.pattern.isNil,
-        onSelect: () => patternFileStore.moveToNewWindow(patternStore.pattern.id),
-      },
-    ]);
+    fileItems.splice(fileItems.length - 1, 0, [a["window-new"], a["window-move-pattern"]]);
   }
 
   if (settingsStore.other.showOpenDemoPatternOption) {
@@ -216,75 +156,9 @@ const appMenu = computed(() => {
     ]);
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const patternItems: any[][] = [
-    [
-      {
-        label: fluent.$t("pattern-info"),
-        onSelect() {
-          const { info, pdf, id } = patternStore.pattern;
-          const tabTitle = patternFileStore.openedPatterns.find((p) => p.id === id)?.title;
-          const { meta, suggested } = suggestPatternMeta(readPatternMeta(pdf.files), tabTitle, info.title);
-          const patternImages = Object.fromEntries(
-            PATTERN_IMAGE_KINDS.map((kind) => {
-              const asset = meta[kind] ? pdf.files.find((file) => file.fileName === meta[kind]) : undefined;
-              return [kind, asset ? { name: asset.fileName, content: asset.content } : null];
-            }),
-          );
-          modals.patternInfoModal.open({
-            patternInfo: info,
-            patternMeta: meta,
-            patternImages,
-            suggested,
-            async onSave(patternInfo, patternMeta, images) {
-              if (!isEqual(patternInfo, patternStore.pattern.info)) await patternStore.updatePatternInfo(patternInfo);
-              if (patternMeta) await patternStore.updatePatternMeta(patternMeta, images);
-            },
-          });
-        },
-      },
-      {
-        label: fluent.$t("fabric-properties"),
-        onSelect() {
-          modals.fabricModal.open({
-            fabric: patternStore.pattern.fabric,
-            mode: "edit",
-            onSave: patternStore.updateFabric,
-          });
-        },
-      },
-      {
-        label: fluent.$t("grid-properties"),
-        onSelect() {
-          modals.gridModal.open({
-            grid: patternStore.pattern.grid,
-            onSave: patternStore.updateGrid,
-          });
-        },
-      },
-    ],
-    [
-      {
-        label: fluent.$t("floss-usage"),
-        onSelect() {
-          modals.flossUsageModal.open({ pattern: patternStore.pattern });
-        },
-      },
-    ],
-  ];
+  const patternItems = [[a["pattern-info"], a["pattern-fabric"], a["pattern-grid"]], [a["pattern-floss-usage"]]];
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const toolsItems: any[][] = [
-    [
-      {
-        label: fluent.$t("fabric-colors"),
-        onSelect: async () => {
-          const colors = deserializeFabricColors(await files.loadFabricColors());
-          modals.fabricColorsModal.open({ colors });
-        },
-      },
-    ],
-  ];
+  const toolsItems = [[a["pattern-fabric-colors"]]];
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const helpItems: any[][] = [
@@ -332,99 +206,27 @@ const appMenu = computed(() => {
     ],
   ];
 
-  const layoutItem = (layout: WorkspaceLayout, label: string) => ({
-    type: "checkbox",
-    label,
-    checked: editorStateStore.workspaceLayout === layout,
-    onSelect: () => (editorStateStore.workspaceLayout = layout),
-  });
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const windowItems: any[][] = [
+  const windowItems: MenubarItem[][] = [
     [
-      layoutItem(WorkspaceLayout.Single, fluent.$t("app-menu-window-layout-single")),
-      layoutItem(WorkspaceLayout.Columns, fluent.$t("app-menu-window-layout-columns")),
-      layoutItem(WorkspaceLayout.Rows, fluent.$t("app-menu-window-layout-rows")),
+      { type: "checkbox", ...a["window-layout-single"] },
+      { type: "checkbox", ...a["window-layout-columns"] },
+      { type: "checkbox", ...a["window-layout-rows"] },
     ],
+    [toolbarMenuItem.value],
   ];
 
   // The menu is always shown, so its shortcuts are registered even if no pattern is open on start.
   // Its actions do nothing without a pattern or a selection.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const selectionItems: any[][] = [
+  const selectionItems = [
+    [a["selection-select-all"], a["selection-deselect"], a["selection-invert"]],
     [
-      // `Control+A` and `Escape` are handled separately (see `handleSelectionKeys`), so they keep working in inputs and dialogs.
-      { label: fluent.$t("selection-select-all"), onSelect: () => selectionStore.selectAll() },
-      {
-        label: fluent.$t("selection-deselect"),
-        icon: "select-off",
-        disabled: !selectionStore.hasSelection,
-        onSelect: () => selectionStore.clear(),
-      },
-      {
-        label: fluent.$t("selection-invert"),
-        icon: "select-inverse",
-        shortcut: "Alt+I",
-        onSelect: () => selectionStore.invert(),
-      },
+      a["selection-delete"],
+      a["selection-flip-horizontal"],
+      a["selection-flip-vertical"],
+      a["selection-rotate"],
+      a["selection-fill"],
     ],
-    [
-      {
-        label: fluent.$t("selection-delete"),
-        icon: "trash",
-        shortcut: "Delete",
-        disabled: !selectionStore.hasSelection,
-        onSelect: () => selectionStore.deleteSelected(),
-      },
-      {
-        label: fluent.$t("selection-flip-horizontal"),
-        icon: "flip-horizontal",
-        shortcut: "Alt+H",
-        disabled: !selectionStore.hasSelection,
-        onSelect: () => selectionStore.flip("horizontal"),
-      },
-      {
-        label: fluent.$t("selection-flip-vertical"),
-        icon: "flip-vertical",
-        shortcut: "Alt+V",
-        disabled: !selectionStore.hasSelection,
-        onSelect: () => selectionStore.flip("vertical"),
-      },
-      {
-        label: fluent.$t("selection-rotate"),
-        icon: "rotate-right",
-        shortcut: "Alt+R",
-        disabled: !selectionStore.hasSelection,
-        onSelect: () => selectionStore.rotate(),
-      },
-      {
-        label: fluent.$t("selection-fill"),
-        icon: "fill",
-        shortcut: "Alt+F",
-        disabled: !selectionStore.hasSelection || editorStateStore.selectedPaletteItemIndex === undefined,
-        onSelect: () => selectionStore.fill(),
-      },
-    ],
-    [
-      // `Control+C/X/V` are handled separately (see `handleSelectionKeys`), so they keep working in text fields.
-      {
-        label: fluent.$t("selection-copy"),
-        icon: "content-copy",
-        disabled: !selectionStore.hasSelection,
-        onSelect: () => selectionStore.copy(),
-      },
-      {
-        label: fluent.$t("selection-cut"),
-        icon: "content-cut",
-        disabled: !selectionStore.hasSelection,
-        onSelect: () => selectionStore.cut(),
-      },
-      {
-        label: fluent.$t("selection-paste"),
-        icon: "content-paste",
-        disabled: !selectionStore.hasClipboard,
-        onSelect: () => selectionStore.paste(),
-      },
-    ],
+    [a["selection-copy"], a["selection-cut"], a["selection-paste"]],
   ];
 
   const desktopMenubarMenus: MenubarMenu[] = [

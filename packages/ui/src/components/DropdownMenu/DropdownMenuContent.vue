@@ -70,6 +70,7 @@ function normalizeChildren(children: DropdownMenuItem[] | DropdownMenuItem[][]):
           @update:model-value="item.onUpdateChecked"
           @select="item.onSelect"
         >
+          <Icon v-if="item.icon" :name="item.icon" data-slot="item-leading-icon" :class="$style.itemLeadingIcon" />
           <span data-slot="item-label" :class="$style.itemLabel">{{ item.label }}</span>
           <DropdownMenu.ItemIndicator as-child>
             <Icon name="check" data-slot="item-trailing-icon" :class="[$style.itemTrailing, $style.itemTrailingIcon]" />

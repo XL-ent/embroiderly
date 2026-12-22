@@ -2,8 +2,8 @@
 import { ContextMenu, useToast } from "@embroiderly/ui";
 import type { ContextMenuItem, ToolSelectItem } from "@embroiderly/ui";
 
-import { useKeyModifier } from "@vueuse/core";
-import { computed, shallowRef, useTemplateRef, watch } from "vue";
+import { computedAsync, useKeyModifier } from "@vueuse/core";
+import { computed, shallowRef, toRaw, useTemplateRef, watch } from "vue";
 
 import { PatternCanvas } from "~/components/canvas/";
 import type { PatternCanvasProps } from "~/components/canvas/";
@@ -16,6 +16,7 @@ import { getMouseButtons } from "~/lib/pixi/utils/";
 import { shiftMask } from "~/lib/selection/";
 import { BucketTool, EyedropperTool, MoveTool, SelectionTool, StitchTool, tools } from "~/lib/tools/";
 import type { PatternEditorTool, PatternEditorToolContext } from "~/lib/tools/";
+import { loadToolCursor } from "~/lib/tools/cursors.ts";
 import type { ToolEventDetail, TransformEventDetail } from "~/lib/types/";
 import { LoggerService } from "~/services/";
 import { PaletteMode, useEditorStateStore, usePatternStore, useSelectionStore } from "~/stores/";
@@ -48,6 +49,9 @@ const editorStateStore = useEditorStateStore();
 const patternStore = usePatternStore();
 const selectionStore = useSelectionStore();
 
+const toolItemGroups = useToolItems();
+const toolItems = computed(() => Object.values(toolItemGroups).flatMap((group) => group.value));
+
 const patternCanvas = useTemplateRef<InstanceType<typeof PatternCanvas>>("patternCanvas");
 
 const canvasContextMenuOptions = computed<ContextMenuItem[][]>(() => {
@@ -62,7 +66,7 @@ const canvasContextMenuOptions = computed<ContextMenuItem[][]>(() => {
     cursor,
     eyedropper,
     bucket,
-  } = useToolItems();
+  } = toolItemGroups;
 
   function toContextMenuItem(item: ToolSelectItem): ContextMenuItem {
     return {
@@ -209,11 +213,25 @@ let isPickingPaletteItem = false;
 let isErasingWithRightButton = false;
 
 const isShiftPressed = useKeyModifier("Shift", { initial: false });
-/** Whether to show the eyedropper cursor over the canvas. */
-const isEyedropperCursor = computed(
-  () => (isShiftPressed.value && !isSelectionTool()) || editorStateStore.selectedTool === tools.Eyedropper,
+/** The icon of the tool which will be used by a press on the canvas. */
+const cursorIcon = computed(() => {
+  const tool = toRaw(editorStateStore.selectedTool);
+  if ((isShiftPressed.value && !isSelectionTool()) || tool === tools.Eyedropper) return "eyedropper";
+  // An inactive workspace is only activated by a press. The cursor tool has the regular arrow,
+  // and the reference image sets its own cursors while it's being transformed.
+  if (!active || tool === tools.Cursor) return undefined;
+  return toolItems.value.find((item) => item.value === tool)?.icon;
+});
+
+/** The CSS cursor with the icon of the selected tool. */
+const toolCursor = computedAsync(
+  async () => {
+    const icon = cursorIcon.value;
+    return icon ? await loadToolCursor(icon) : undefined;
+  },
+  undefined,
+  { onError: (error) => LoggerService.error(`Failed to load the tool cursor: ${error}`) },
 );
-const isBucketCursor = computed(() => !isEyedropperCursor.value && editorStateStore.selectedTool === tools.Bucket);
 
 /** Whether a selection tool is selected (with it, `Shift` adds to the selection instead of picking a color). */
 function isSelectionTool() {
@@ -490,7 +508,8 @@ async function loadSymbolFonts(fonts: string[]) {
       :show-gaps="editorStateStore.showGaps"
       :selection="canvasSelection"
       :floating="canvasFloating"
-      :class="[$style.canvas, { [$style.eyedropper]: isEyedropperCursor, [$style.bucket]: isBucketCursor }]"
+      :class="[$style.canvas, toolCursor && $style.toolCursor]"
+      :style="{ '--tool-cursor': toolCursor }"
       @tool-main-action="handleToolMainAction"
       @tool-anti-action="handleToolAntiAction"
       @tool-release="handleToolRelease"
@@ -500,20 +519,8 @@ async function loadSymbolFonts(fonts: string[]) {
 </template>
 
 <style module>
-/* The eyedropper icon from the icons sprite, with a white outline to be visible on dark stitches. */
-.eyedropper {
-  cursor:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='black' stroke='white' stroke-width='1' paint-order='stroke' d='M19.35 11.72L17.22 13.85L15.81 12.43L8.1 20.14L3.5 22L2 20.5L3.86 15.9L11.57 8.19L10.15 6.78L12.28 4.65zM16.76 3c1.17-1.17 3.07-1.17 4.24 0s1.17 3.07 0 4.24l-1.92 1.92l-4.24-4.24z'/%3E%3C/svg%3E")
-      2 22,
-    crosshair !important;
-}
-
-/* The bucket icon with the same outline; the hotspot is the falling drop. */
-.bucket {
-  cursor:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='black' stroke='white' stroke-width='1' paint-order='stroke' d='M19,11.5C19,11.5 17,13.67 17,15A2,2 0 0,0 19,17A2,2 0 0,0 21,15C21,13.67 19,11.5 19,11.5M5.21,10L10,5.21L14.79,10M16.56,8.94L7.62,0L6.21,1.41L8.59,3.79L3.44,8.94C2.85,9.5 2.85,10.47 3.44,11.06L8.94,16.56C9.23,16.85 9.62,17 10,17C10.38,17 10.77,16.85 11.06,16.56L16.56,11.06C17.15,10.47 17.15,9.5 16.56,8.94Z'/%3E%3C/svg%3E")
-      19 16,
-    crosshair !important;
+.tool-cursor {
+  cursor: var(--tool-cursor) !important;
 }
 
 /* Panning the canvas: `Space` is held (ready) or the canvas is being dragged (active). The viewport sets `data-pan`. */

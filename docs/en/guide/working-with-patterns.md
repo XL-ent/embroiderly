@@ -23,6 +23,14 @@ Each group contains related stitch variants that you can quickly switch between.
 
 > There are also other tools available, but they're covered in other chapters.
 
+### Toolbar
+
+Besides the tools, the toolbar on the left of the canvas has buttons for the actions of the application menu: file operations, pattern properties, selection actions, and window layouts.
+
+You can hide the buttons you don't need in the **Window** → **Toolbar** menu.
+Shortcuts of the hidden tools and actions keep working.
+To bring all buttons back, choose **Show all**.
+
 ### Tool Selection
 
 There are three ways to select a stitch tool:
