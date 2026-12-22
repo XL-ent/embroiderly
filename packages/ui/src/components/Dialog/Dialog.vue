@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Dialog } from "reka-ui/namespaced";
-import { computed, ref, toRef, useTemplateRef, watch } from "vue";
+import { computed, toRef, useTemplateRef } from "vue";
 
+import { useDialogDragging } from "../../composables/useDialogDragging.ts";
 import { useLocale } from "../../composables/useLocale.ts";
 import { usePortal } from "../../composables/usePortal.ts";
 import Button from "../Button/Button.vue";
@@ -24,7 +25,8 @@ export interface DialogProps {
   fullscreen?: boolean;
   /**
    * Whether the dialog can be moved by its header. What is behind such a dialog is not dimmed.
-   * @default false
+   * A fullscreen dialog can't be moved.
+   * @default true
    */
   draggable?: boolean;
 
@@ -56,7 +58,7 @@ const open = defineModel<boolean>("open", { default: false });
 const props = withDefaults(defineProps<DialogProps>(), {
   dismissible: true,
   fullscreen: false,
-  draggable: false,
+  draggable: true,
 
   portal: true,
 });
@@ -75,39 +77,8 @@ function close(value?: unknown) {
 const contentRef = useTemplateRef("content");
 defineExpose({ contentRef });
 
-// Moving the dialog by its header.
 const isDraggable = computed(() => props.draggable && !props.fullscreen);
-const offset = ref({ x: 0, y: 0 });
-watch(open, (value) => {
-  if (value) offset.value = { x: 0, y: 0 };
-});
-
-/** How much of the header always stays inside the window, so that the dialog can be moved back. */
-const VISIBLE_HEADER_SIZE = 48;
-
-function startDragging(event: PointerEvent) {
-  if (!isDraggable.value || event.button !== 0) return;
-  if ((event.target as HTMLElement).closest("button, a, input")) return;
-
-  const header = event.currentTarget as HTMLElement;
-  const { left, right, top } = header.getBoundingClientRect();
-  const origin = { ...offset.value };
-  const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
-
-  const onMove = (e: PointerEvent) => {
-    const dx = clamp(e.clientX - event.clientX, VISIBLE_HEADER_SIZE - right, innerWidth - VISIBLE_HEADER_SIZE - left);
-    const dy = clamp(e.clientY - event.clientY, -top, innerHeight - VISIBLE_HEADER_SIZE - top);
-    offset.value = { x: origin.x + dx, y: origin.y + dy };
-  };
-  const onEnd = () => {
-    header.removeEventListener("pointermove", onMove);
-    header.removeEventListener("lostpointercapture", onEnd);
-  };
-
-  header.setPointerCapture(event.pointerId);
-  header.addEventListener("pointermove", onMove);
-  header.addEventListener("lostpointercapture", onEnd);
-}
+const { dragStyle, startDragging } = useDialogDragging({ open, enabled: isDraggable });
 </script>
 
 <template>
@@ -125,7 +96,7 @@ function startDragging(event: PointerEvent) {
         :aria-describedby="description ? undefined : ''"
         data-slot="content"
         :class="[$style.content, { [$style.fullscreen]: fullscreen, [$style.draggable]: isDraggable }]"
-        :style="isDraggable ? { '--dialog-x': `${offset.x}px`, '--dialog-y': `${offset.y}px` } : undefined"
+        :style="isDraggable ? dragStyle : undefined"
         @pointer-down-outside="!dismissible && $event.preventDefault()"
         @interact-outside="!dismissible && $event.preventDefault()"
         @escape-key-down="!dismissible && $event.preventDefault()"

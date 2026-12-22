@@ -610,6 +610,23 @@ export class PatternView extends Container {
     this.#referenceImage.settings = settings;
   }
 
+  /**
+   * Hides what lies under the stitches: the fabric and the reference image.
+   * The gaps between the stitches become see-through instead of being painted in the fabric color.
+   */
+  hideBackground() {
+    this.#fabric.visible = false;
+    this.#referenceImage.visible = false;
+    this.#gaps.blendMode = "erase";
+  }
+
+  /** The area taken by the pattern (in stitches) along with the rulers around it, if they are shown. */
+  getContentArea() {
+    const area = new Bounds(0, 0, this.#fabric.original.width, this.#fabric.original.height);
+    if (this.#rulers.visible) area.addBounds(this.#rulers.getLocalBounds());
+    return area;
+  }
+
   drawLineHint(stitch: LineStitch) {
     const palitem = this.#palette[stitch.palindex]!;
     this.#stitchesHint.drawLine(stitch, palitem.color);

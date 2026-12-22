@@ -19,6 +19,7 @@ app-menu-file-save-as = Save As
 app-menu-file-import = Import
 app-menu-file-import-image = Image
 app-menu-file-export = Export
+app-menu-file-export-image = Chart Image
 app-menu-file-close = Close pattern
 app-menu-file-new-window = New window
 app-menu-file-move-to-new-window = Open in new window
@@ -60,6 +61,7 @@ toolbar-stitches = Stitches
 toolbar-selection-tools = Selection tools
 toolbar-export-oxs = Export to OXS
 toolbar-export-pdf = Export to PDF
+toolbar-export-image = Export chart as image
 toolbar-import-image = Import image
 toolbar-layout-single = Layout: one pattern
 toolbar-layout-columns = Layout: side by side
@@ -957,3 +959,15 @@ pdf-export-preset-delete-confirmation =
 pdf-export-preset-restore-confirmation =
   .title = Restore version
   .description = Version v{ $version } becomes the current one (as a new version). Newer versions stay in the list. Continue?
+
+## Chart image export.
+
+pattern-image = Save Chart as Image
+pattern-image-format = Format
+pattern-image-png = PNG without background
+pattern-image-jpeg = JPEG with the fabric color
+pattern-image-hint = Saves the whole chart the way the editor shows it: the display mode, symbols, grid, rulers, gaps and hidden layers.
+pattern-image-size = { $width } × { $height } px
+pattern-image-save = Save Image
+pattern-image-saved = Image saved: { $width } × { $height } px
+pattern-image-failure = Failed to create the image.

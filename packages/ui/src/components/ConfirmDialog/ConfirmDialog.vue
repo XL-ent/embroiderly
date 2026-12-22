@@ -2,6 +2,7 @@
 import { AlertDialog } from "reka-ui/namespaced";
 import { toRef } from "vue";
 
+import { useDialogDragging } from "../../composables/useDialogDragging.ts";
 import { useLocale } from "../../composables/useLocale.ts";
 import { usePortal } from "../../composables/usePortal.ts";
 import Button from "../Button/Button.vue";
@@ -46,6 +47,8 @@ const portalProps = usePortal(toRef(() => props.portal));
 
 const locale = useLocale();
 
+const { dragStyle, startDragging } = useDialogDragging({ open });
+
 function close(value?: boolean) {
   emit("close", value);
   open.value = false;
@@ -64,11 +67,12 @@ function close(value?: boolean) {
       <AlertDialog.Content
         data-slot="content"
         :class="$style.content"
+        :style="dragStyle"
         @escape-key-down="close()"
         @after-enter="emit('after:enter')"
         @after-leave="emit('after:leave')"
       >
-        <header data-slot="header" :class="$style.header">
+        <header data-slot="header" :class="$style.header" @pointerdown="startDragging">
           <AlertDialog.Title data-slot="title" :class="$style.title">
             {{ title }}
           </AlertDialog.Title>
@@ -128,7 +132,7 @@ function close(value?: boolean) {
   position: fixed;
   top: 50%;
   left: 50%;
-  translate: -50% -50%;
+  translate: calc(-50% + var(--dialog-x, 0px)) calc(-50% + var(--dialog-y, 0px));
 
   display: flex;
   flex-direction: column;
@@ -159,6 +163,10 @@ function close(value?: boolean) {
 }
 
 .header {
+  touch-action: none;
+  cursor: move;
+  user-select: none;
+
   min-height: calc(var(--spacing) * 12);
   padding: calc(var(--spacing) * 4);
   padding-bottom: 0;

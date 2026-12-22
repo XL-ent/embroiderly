@@ -117,6 +117,7 @@ export function useToolbarItems() {
           "file-import-image",
           "file-export-oxs",
           "file-export-pdf",
+          "file-export-image",
         ),
       },
       {
