@@ -185,7 +185,9 @@ This menu provides quick access to all palette editing features without using th
 To add new colors to your working palette, you can use the **Palette Catalog**.
 
 1. Enter the editing mode.
-2. Click the menu button in the header and select **Colors**, or right-click and select it from the context menu.
+2. The **Colors** and **Symbols** panels open next to the palette, one under the other.
+   If you closed a panel, open it again from the menu in the header or from the context menu.
+   Drag the right edge of the area to make the panels wider: the palette list keeps its width.
 
 <figure>
   <img src="/images/en/guide/palette-and-symbols/palette-catalog.png">
@@ -242,12 +244,21 @@ Both deletion methods remove any stitches in those colors from your pattern.
 
 ### Sorting Palette Items
 
-You can automatically sort your working palette by the thread brand and number.
+The buttons under the palette list in the editing mode change the order in which colors are shown:
+
+- **My order** (default): the order you set by dragging colors;
+- **Number**: by the thread brand and number;
+- **Saturation**: from muted to vivid colors.
+
+They affect only the list: your order, the file, and the PDF legend stay the same.
+Colors can be dragged only in **My order**.
+
+You can also replace the order in the file and the PDF, sorting it by the thread brand and number.
 This is helpful for organizing colors logically, especially in patterns using threads from multiple brands.
 
 1. Enter the editing mode.
 2. Right-click the palette list.
-3. Select **Sort By** -> **Brand & Number**.
+3. Select **Reorder in File and PDF** -> **By Brand & Number**.
 
 The palette is reordered alphanumerically: first by the thread brand, then by the thread number within each brand.
 

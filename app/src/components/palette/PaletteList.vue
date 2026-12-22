@@ -4,7 +4,7 @@ import type { ListboxItemObject, ListboxProps } from "@embroiderly/ui";
 
 import { insertNodeAt, removeNode, useSortable } from "@vueuse/integrations/useSortable";
 import { isEqual } from "es-toolkit";
-import { computed, nextTick, ref, watch, watchEffect, useTemplateRef } from "vue";
+import { computed, nextTick, ref, watch, useTemplateRef } from "vue";
 
 import { BasePaletteItem, PaletteSettings } from "~/lib/pattern/";
 
@@ -90,9 +90,16 @@ const { option: setSortableOption } = useSortable(listboxGroupEl, [], {
     nextTick(() => emits("reorder", { oldPosition: oldIndex, newPosition: newIndex }));
   },
 });
-watchEffect(() => {
-  setSortableOption("disabled", !props.draggable || props.disabled);
-});
+// Sortable is recreated (and thus disabled) whenever the group element changes, so the option must be set again.
+watch(
+  [listboxGroupEl, () => !props.draggable || props.disabled],
+  async () => {
+    // Wait until Sortable is recreated for the new element.
+    await nextTick();
+    setSortableOption("disabled", !props.draggable || props.disabled);
+  },
+  { immediate: true, flush: "post" },
+);
 
 function optionIsSelected(option: T) {
   const transformed = props.optionValue?.(option) ?? option;

@@ -7,16 +7,27 @@ import {
   SplitterPanel,
   useConfirm,
   useForwardPropsEmits,
+  useRemToPx,
   useToast,
 } from "@embroiderly/ui";
 import type { ContextMenuItem, DropdownMenuItem, SplitterPanelProps, SplitterPanelEmits } from "@embroiderly/ui";
 
-import { computed, reactive, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { useElementSize } from "@vueuse/core";
+import { round } from "es-toolkit";
+import { computed, nextTick, reactive, ref, shallowRef, useTemplateRef, watch } from "vue";
 
 import { PaletteCatalog, PaletteDisplaySettings, PaletteList, PaletteListItem } from "~/components/palette/";
 import { StitchSymbols } from "~/components/symbols/";
 import { useEditorModals, useI18n, usePaletteSymbols } from "~/composables/";
-import { PaletteItem, PaletteSettings, SortPaletteBy, Symbol, findUnusedPalindexes } from "~/lib/pattern/";
+import {
+  PaletteItem,
+  PaletteOrder,
+  PaletteSettings,
+  SortPaletteBy,
+  Symbol,
+  findUnusedPalindexes,
+  orderPaletteItems,
+} from "~/lib/pattern/";
 import type { BrandPaletteItem } from "~/lib/pattern/";
 import { PaletteMode, useEditorStateStore, usePatternStore } from "~/stores/";
 
@@ -51,6 +62,64 @@ const sectionVisibility = reactive({
   paletteCatalog: false,
   stitchSymbols: false,
 });
+
+const sectionsOpen = computed(() => Object.values(sectionVisibility).some(Boolean));
+
+/** The default and minimal widths (in rem) of the area with the sections. */
+const SECTIONS_DEFAULT_WIDTH = 19;
+const SECTIONS_MIN_WIDTH = 14;
+/** The minimal width (in rem) of the palette list next to the sections, so its buttons fit. */
+const LIST_MIN_WIDTH = 11;
+
+const { remToPx } = useRemToPx();
+const { width: splitterWidth } = useElementSize(
+  computed(() => (panel.value?.$el as HTMLElement | undefined)?.parentElement),
+);
+
+/** The size of the panel before the sections were opened, and the width of the palette list next to them. */
+const listOnlySize = shallowRef<{ percent: number; px: number }>();
+
+function percentWithSections(sectionsWidth: number) {
+  if (!listOnlySize.value || splitterWidth.value <= 0) return undefined;
+  return Math.min(((listOnlySize.value.px + remToPx(sectionsWidth)) / splitterWidth.value) * 100, 90);
+}
+
+/** With the sections open, the panel gets wider, but the palette list keeps its width. */
+const panelSizeProps = computed(() => {
+  if (!sectionsOpen.value) return {};
+  const minSize = percentWithSections(SECTIONS_MIN_WIDTH);
+  return minSize === undefined ? {} : { minSize, collapsible: false };
+});
+
+watch(sectionsOpen, async (open) => {
+  // Read the saved size first: changing the minimal size of the panel resizes it too.
+  const savedSize = editorStateStore.palettePanelEditingSize;
+  const previousSize = listOnlySize.value?.percent;
+
+  const percent = panel.value?.getSize() ?? 0;
+  listOnlySize.value = open
+    ? { percent, px: Math.max((percent / 100) * splitterWidth.value, remToPx(LIST_MIN_WIDTH)) }
+    : undefined;
+  await nextTick();
+
+  const size = open ? (savedSize ?? percentWithSections(SECTIONS_DEFAULT_WIDTH)) : previousSize;
+  if (size !== undefined) panel.value?.resize(size);
+});
+
+function handleResize(size: number) {
+  if (sectionsOpen.value) editorStateStore.palettePanelEditingSize = round(size, 2);
+  else editorStateStore.palettePanelSize = round(size, 2);
+}
+
+/** Palette items in the order chosen by the user. It's only a view: the order in the pattern doesn't change. */
+const orderedPaletteItems = computed(() =>
+  orderPaletteItems(patternStore.pattern.palette.itemsInVisualOrder, editorStateStore.paletteOrder),
+);
+const paletteOrderOptions = computed(() => [
+  { value: PaletteOrder.Custom, label: fluent.$t("palette-order-custom") },
+  { value: PaletteOrder.Number, label: fluent.$t("palette-order-number") },
+  { value: PaletteOrder.Saturation, label: fluent.$t("palette-order-saturation") },
+]);
 
 const paletteDisplaySettings = ref(new PaletteSettings());
 const effectiveDisplaySettings = computed(() => {
@@ -314,9 +383,12 @@ watch(
       // Restore collapsed state when exiting editing mode.
       if (editorStateStore.palettePanelCollapsed) panel.value?.collapse();
     } else {
-      // Forcibly expand the panel and open the palette catalog when entering editing mode.
+      // Forcibly expand the panel and open the colors and symbols when entering editing mode.
       panel.value?.expand();
+      // Let the panel expand first, since the palette list keeps that width.
+      await nextTick();
       sectionVisibility.paletteCatalog = true;
+      sectionVisibility.stitchSymbols = true;
     }
   },
 );
@@ -477,11 +549,12 @@ async function updatePaletteDisplaySettings() {
 <template>
   <SplitterPanel
     ref="panel"
-    v-bind="splitterPanelProps"
+    v-bind="{ ...splitterPanelProps, ...panelSizeProps }"
     tabindex="-1"
     :class="[$style.panel, { [$style.editing]: editorStateStore.paletteMode === PaletteMode.Editing }]"
     :style="{ overflow: collapsed ? undefined : 'visible clip' }"
     @keydown.escape="editorStateStore.paletteMode = PaletteMode.Regular"
+    @resize="handleResize"
   >
     <ContextMenu
       :disabled="disabled"
@@ -494,13 +567,16 @@ async function updatePaletteDisplaySettings() {
     >
       <PaletteList
         v-model="editorStateStore.selectedPaletteItemIndex"
-        :options="patternStore.pattern.palette.itemsInVisualOrder"
+        :options="orderedPaletteItems"
         :option-value="(pi) => patternStore.pattern.palette.items.indexOf(pi)"
         :display-settings="effectiveDisplaySettings"
         :disabled="disabled"
-        :draggable="editorStateStore.paletteMode === PaletteMode.Editing"
+        :draggable="
+          editorStateStore.paletteMode === PaletteMode.Editing && editorStateStore.paletteOrder === PaletteOrder.Custom
+        "
         selection-behavior="replace"
-        :class="$style.list"
+        :class="[$style.list, { [$style.fixed]: listOnlySize }]"
+        :style="{ '--palette-list-width': `${listOnlySize?.px}px` }"
         @option-contextmenu="
           ({ palitem }) => (contextMenuTarget = patternStore.pattern.palette.items.indexOf(palitem as PaletteItem))
         "
@@ -571,43 +647,66 @@ async function updatePaletteDisplaySettings() {
             </template>
           </PaletteListItem>
         </template>
+
+        <template v-if="editorStateStore.paletteMode === PaletteMode.Editing" #footer>
+          <div role="group" :aria-label="$t('palette-order')" :class="$style.order" @contextmenu.stop.prevent>
+            <span>{{ $t("palette-order") }}</span>
+            <Button
+              v-for="{ value, label } in paletteOrderOptions"
+              :key="value"
+              size="sm"
+              color="neutral"
+              :variant="editorStateStore.paletteOrder === value ? 'solid' : 'outline'"
+              :aria-pressed="editorStateStore.paletteOrder === value"
+              :label="label"
+              :class="$style.option"
+              @click="
+                () => {
+                  editorStateStore.paletteOrder = value;
+                }
+              "
+            />
+          </div>
+        </template>
       </PaletteList>
     </ContextMenu>
 
-    <PaletteDisplaySettings
-      v-if="sectionVisibility.paletteDisplaySettings"
-      v-model:settings="paletteDisplaySettings"
-      :class="$style.settings"
-      @close="sectionVisibility.paletteDisplaySettings = false"
-    />
+    <div v-if="sectionsOpen" :class="$style.sections">
+      <PaletteDisplaySettings
+        v-if="sectionVisibility.paletteDisplaySettings"
+        v-model:settings="paletteDisplaySettings"
+        :class="$style.settings"
+        @close="sectionVisibility.paletteDisplaySettings = false"
+      />
 
-    <PaletteCatalog
-      v-if="patternStore.pattern.palette && sectionVisibility.paletteCatalog"
-      data-tour="add-color"
-      :palette="patternStore.pattern.palette.items"
-      :can-replace="editorStateStore.selectedPaletteItemIndex !== undefined"
-      :class="$style.section"
-      @close="sectionVisibility.paletteCatalog = false"
-      @add-palette-item="handleAddPaletteItem"
-      @remove-palette-item="handleRemovePaletteItem"
-      @replace-palette-item="handleReplacePaletteItemThread"
-    />
+      <PaletteCatalog
+        v-if="patternStore.pattern.palette && sectionVisibility.paletteCatalog"
+        data-tour="add-color"
+        :palette="patternStore.pattern.palette.items"
+        :can-replace="editorStateStore.selectedPaletteItemIndex !== undefined"
+        :class="$style.section"
+        @close="sectionVisibility.paletteCatalog = false"
+        @add-palette-item="handleAddPaletteItem"
+        @remove-palette-item="handleRemovePaletteItem"
+        @replace-palette-item="handleReplacePaletteItemThread"
+      />
 
-    <StitchSymbols
-      v-if="patternStore.pattern.palette && sectionVisibility.stitchSymbols"
-      :symbols="
-        patternStore.pattern.palette.items
-          .filter((pi) => pi.symbol !== undefined)
-          .map((pi) => ({
-            codePoint: pi.symbol!.code,
-            fontFamily: pi.symbol!.font,
-          }))
-      "
-      :class="$style.section"
-      @close="sectionVisibility.stitchSymbols = false"
-      @set-symbol="handleSetSymbol"
-      @unset-symbol="handleUnsetSymbol"
-    />
+      <StitchSymbols
+        v-if="patternStore.pattern.palette && sectionVisibility.stitchSymbols"
+        :symbols="
+          patternStore.pattern.palette.items
+            .filter((pi) => pi.symbol !== undefined)
+            .map((pi) => ({
+              codePoint: pi.symbol!.code,
+              fontFamily: pi.symbol!.font,
+            }))
+        "
+        :class="$style.section"
+        @close="sectionVisibility.stitchSymbols = false"
+        @set-symbol="handleSetSymbol"
+        @unset-symbol="handleUnsetSymbol"
+      />
+    </div>
   </SplitterPanel>
 </template>
 
@@ -626,6 +725,26 @@ async function updatePaletteDisplaySettings() {
 
 .list {
   flex-grow: 1;
+
+  min-width: 0;
+
+  &.fixed {
+    flex: none;
+
+    width: var(--palette-list-width);
+  }
+}
+
+.order {
+  display: flex;
+  flex-direction: column;
+  row-gap: calc(var(--spacing) * 1);
+
+  font-size: var(--text-xs);
+}
+
+button.option[data-slot="base"] {
+  justify-content: center;
 }
 
 .header {
@@ -636,6 +755,8 @@ async function updatePaletteDisplaySettings() {
 button.save[data-slot="base"] {
   flex-grow: 1;
   justify-content: center;
+
+  min-width: 0;
 
   font-size: var(--text-sm);
 }
@@ -699,12 +820,28 @@ button.save[data-slot="base"] {
   }
 }
 
-.settings {
+.sections {
+  overflow-y: auto;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+
+  min-width: 0;
   border-left: 1px solid var(--border-color-default);
+
+  > * + * {
+    border-top: 1px solid var(--border-color-default);
+  }
 }
 
+.settings {
+  flex: none;
+}
+
+/* The sections share the height, and each one scrolls its own content. */
 .section {
-  min-width: max-content;
-  border-left: 1px solid var(--border-color-default);
+  flex: 1 1 0;
+
+  min-height: 14rem;
 }
 </style>

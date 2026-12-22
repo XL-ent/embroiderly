@@ -93,7 +93,7 @@ const emit = defineEmits<{
 
   [data-slot="group"] {
     display: grid;
-    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(calc(var(--spacing) * 8), 1fr));
     gap: calc(var(--spacing) * 1);
 
     padding: calc(var(--spacing) * 1);
