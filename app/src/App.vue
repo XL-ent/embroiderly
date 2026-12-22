@@ -8,6 +8,7 @@ import type { ShallowRef } from "vue";
 
 import AppHeader from "./components/AppHeader.vue";
 import AppMain from "./components/AppMain.vue";
+import ToolWindow from "./components/ToolWindow.vue";
 import { useI18n } from "./composables/";
 import { useTour } from "./composables/core/";
 import { DiagnosticsService, LoggerService, MetricsService } from "./services/";
@@ -15,6 +16,9 @@ import { TelemetryPrompt, useSettingsStore } from "./settings/";
 import { isMainWindow } from "./utils/windows.ts";
 
 const settingsStore = useSettingsStore();
+
+/** Set if this window shows a single dialog instead of the editor. */
+const toolWindow = __TAURI__ ? window.toolWindow : undefined;
 
 const overlay = useOverlay();
 const toast = useToast();
@@ -56,6 +60,9 @@ onMounted(async () => {
     useServiceWorker();
   }
 
+  // Tool windows are opened for a particular job, so don't distract from it.
+  if (toolWindow) return;
+
   // The desktop build of this fork does not update itself from the upstream releases.
   if (!__TAURI__ && isMainWindow() && settingsStore.updater.autoCheck) {
     await settingsStore.checkForUpdates({ auto: true });
@@ -84,8 +91,11 @@ onErrorCaptured((err, _component, info) => {
 
 <template>
   <App :locale="currentLocale" :shortcuts="{ target: appElement }">
-    <AppHeader :class="$style.header" />
-    <AppMain :class="$style.main" />
+    <ToolWindow v-if="toolWindow" :tool="toolWindow" />
+    <template v-else>
+      <AppHeader :class="$style.header" />
+      <AppMain :class="$style.main" />
+    </template>
   </App>
 </template>
 

@@ -9,7 +9,12 @@ import { deserializeBrandPalette } from "~/lib/pattern/";
 import type { BrandPaletteItem } from "~/lib/pattern/";
 import { LoggerService } from "~/services/";
 
-const props = defineProps<Pick<SelectProps, "variant">>();
+const { initialPalette = "system/DMC", ...props } = defineProps<
+  Pick<SelectProps, "variant"> & {
+    /** The palette selected at first, as `<group>/<name>`. */
+    initialPalette?: string;
+  }
+>();
 const emits = defineEmits<{
   paletteSelected: [group: string, name: string];
   paletteLoaded: [palette: BrandPaletteItem[]];
@@ -22,7 +27,7 @@ const toast = useToast();
 const paletteCatalog = new Map<string, BrandPaletteItem[]>();
 const paletteCatalogOptions = shallowRef<SelectItem[][]>([]);
 
-const selectedPaletteKey = ref("system/DMC");
+const selectedPaletteKey = ref(initialPalette);
 
 const loadingPalette = ref(false);
 watch(selectedPaletteKey, loadPalette, { immediate: true });

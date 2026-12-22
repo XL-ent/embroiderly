@@ -21,24 +21,34 @@ import {
 
 import { useDebounceFn, useDropZone, useManualRefHistory, useMediaQuery } from "@vueuse/core";
 import { isEqual } from "es-toolkit";
-import { ref, reactive, onUnmounted, computed, nextTick, shallowRef, useTemplateRef, watch } from "vue";
+import { ref, reactive, onMounted, onUnmounted, computed, nextTick, shallowRef, useTemplateRef, watch } from "vue";
 
 import { PatternCanvas } from "~/components/canvas/";
 import DialogWindowControls from "~/components/DialogWindowControls.vue";
 import { useEditor, useI18n } from "~/composables/";
 import { DisplayMode, DisplaySettings, Pattern } from "~/lib/pattern/";
 import { LoggerService } from "~/services/";
+import { openToolWindow } from "~/utils/tool-windows.ts";
 
 import { PaletteSelect } from "../palette/";
 
 import { detectBackgroundColor, hexToRgb, loadImagePixels, pickPixelColor, rgbToHex } from "./image-pixels.ts";
 import ImageCropper from "./ImageCropper.vue";
+import type { ImageImportSettings, ImageImportState } from "./state.ts";
 
 interface ValueBounds {
   min: number;
   max: number;
 }
 
+const { initialState = undefined, detached = false } = defineProps<{
+  /** The state taken over from another window. */
+  initialState?: ImageImportState;
+  /** Whether the dialog is shown in a window of its own. */
+  detached?: boolean;
+  /** Whether the result is being passed to the editor. */
+  finishing?: boolean;
+}>();
 const emit = defineEmits<{ close: [patternBytes?: Uint8Array] }>();
 
 /** The maximum palette size acceptable for quantization. */
@@ -115,6 +125,9 @@ function onImagePick(x: number, y: number) {
   removeBackground.value = true;
 }
 
+/** The settings from another window, until they are applied to the image from there. */
+let settingsToRestore = initialState?.image?.settings;
+
 watch(imageFile, async (file) => {
   if (!file) return;
   await loadImageFile(file);
@@ -140,9 +153,13 @@ async function loadImageFile(file: File) {
     imageUrl.value = URL.createObjectURL(file);
 
     imagePixels.value = undefined;
-    void detectImageBackground(file);
+    void detectImageBackground(file, !settingsToRestore);
 
     imageImportOptions.patternSize = [Math.round(width * 0.1), Math.round(height * 0.1)];
+    if (settingsToRestore) {
+      settingsSnapshot.value = settingsToRestore;
+      settingsToRestore = undefined;
+    }
     await resetHistory();
   } catch (err) {
     LoggerService.error(`Failed to load image file: ${err}`);
@@ -150,12 +167,13 @@ async function loadImageFile(file: File) {
   }
 }
 
-/** Decodes the image pixels and guesses its background color (the most common color on the edges). */
-async function detectImageBackground(file: File) {
+/** Decodes the image pixels and, if asked, guesses its background color (the most common color on the edges). */
+async function detectImageBackground(file: File, detectColor: boolean) {
   try {
     const pixels = await loadImagePixels(file);
     if (imageFile.value !== file) return;
     imagePixels.value = pixels;
+    if (!detectColor) return;
     const detected = detectBackgroundColor(pixels);
     if (detected) background.color = rgbToHex(detected);
     // The detected color is a part of the initial state, not a user change.
@@ -182,6 +200,7 @@ onUnmounted(() => {
   if (imageUrl.value) URL.revokeObjectURL(imageUrl.value);
 });
 
+const selectedPalette = ref(initialState?.palette ?? "system/DMC");
 const selectedPaletteBytes = ref<Uint8Array | null>(null);
 const selectedPaletteSize = ref(1);
 
@@ -234,18 +253,8 @@ const imageImportOptionsValid = computed(() => {
 
 // === Undo/redo of the import settings ===
 
-/** All settings the user can change in this dialog (the palette choice lives in `PaletteSelect` and isn't included). */
-interface ImportSettingsSnapshot {
-  crop: CropOptions;
-  removeBackground: boolean;
-  background: { color: string; tolerance: number; contiguous: boolean };
-  adjustments: AdjustmentOptions;
-  options: typeof imageImportOptions;
-  applyDithering: boolean;
-}
-
 let restoringHistory = false;
-const settingsSnapshot = computed<ImportSettingsSnapshot>({
+const settingsSnapshot = computed<ImageImportSettings>({
   get: () => ({
     crop: { ...crop.value },
     removeBackground: removeBackground.value,
@@ -366,10 +375,60 @@ watch(
 );
 
 onUnmounted(() => service.destroy());
+
+async function selectPalette(group: string, name: string) {
+  selectedPalette.value = `${group}/${name}`;
+  selectedPaletteBytes.value = await files.loadPalette(group, name);
+}
+
+onMounted(() => {
+  const image = initialState?.image;
+  // @ts-expect-error `Uint8Array` works just fine here.
+  if (image) imageFile.value = new File([image.content], image.name, { type: image.type });
+});
+
+const canDetach = __TAURI__ && !detached;
+const detaching = ref(false);
+/** Continues the import in a window of its own. */
+async function detach() {
+  detaching.value = true;
+  try {
+    const file = imageFile.value;
+    await openToolWindow({
+      kind: "image-import",
+      state: {
+        palette: selectedPalette.value,
+        image: file && {
+          name: file.name,
+          type: file.type,
+          content: new Uint8Array(await file.arrayBuffer()),
+          settings: settingsSnapshot.value,
+        },
+      },
+    });
+    emit("close");
+  } catch (error) {
+    LoggerService.error(`Failed to move the image import to a new window: ${error}`);
+    toast.add({ color: "error", title: fluent.$t("tool-window-open-failure") });
+  } finally {
+    detaching.value = false;
+  }
+}
 </script>
 
 <template>
   <Dialog ref="dialog" fullscreen :dismissible="false" :title="$t('image-import')" :class="$style.dialog">
+    <template v-if="canDetach" #headerActions>
+      <Button
+        icon="window-move"
+        color="neutral"
+        variant="outline"
+        :loading="detaching"
+        :label="$t('tool-window-open')"
+        data-testid="image-import-detach"
+        @click="detach"
+      />
+    </template>
     <template #close>
       <Button icon="close" color="neutral" variant="outline" :label="$t('image-import-close')" />
     </template>
@@ -481,7 +540,8 @@ onUnmounted(() => service.destroy());
           <FormField :label="$t('image-import-palette')">
             <PaletteSelect
               variant="subtle"
-              @palette-selected="async (group, name) => (selectedPaletteBytes = await files.loadPalette(group, name))"
+              :initial-palette="selectedPalette"
+              @palette-selected="selectPalette"
               @palette-loaded="(palette) => (selectedPaletteSize = palette.length)"
             />
           </FormField>
@@ -581,6 +641,7 @@ onUnmounted(() => service.destroy());
       <Button :label="$t('modal-cancel')" color="neutral" variant="outline" @click="emit('close')" />
       <Button
         :label="$t('image-import-import-image')"
+        :loading="finishing"
         :disabled="!imageImportOptionsValid || !preview"
         @click="emit('close', preview?.bytes)"
       />

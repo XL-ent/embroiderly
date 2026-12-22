@@ -53,6 +53,9 @@ Click the lock icon to disable this feature if you need to stretch or compress t
 > The maximum pattern size matches your original image dimensions.
 > You can't create a pattern larger than the source image.
 
+In the desktop app, the **Open in Separate Window** button moves the import to a window of its own.
+The imported pattern opens in the main window.
+
 ## Image Colors
 
 The **Brightness**, **Contrast**, and **Saturation** sliders change the colors of the source image before the threads are matched.

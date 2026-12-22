@@ -982,3 +982,11 @@ pattern-image-size = { $width } × { $height } px
 pattern-image-save = Зберегти зображення
 pattern-image-saved = Зображення збережено: { $width } × { $height } px
 pattern-image-failure = Не вдалося створити зображення.
+
+## Separate windows of the import and the export.
+
+tool-window-open = В окреме вікно
+tool-window-refresh = Підтягнути зміни схеми
+tool-window-open-failure = Не вдалося відкрити окреме вікно.
+tool-window-pattern-closed = Не вдалося завантажити схему. Можливо, її закрито.
+tool-window-import-failure = Не вдалося відкрити схему у вікні редактора. Можливо, його закрито.

@@ -29,6 +29,9 @@ You can generate the PDF document in two variants:
   > [Line](./working-with-patterns#line-stitches) and [node](./working-with-patterns#node-stitches) stitches remain in color for better visibility.
 - A **full-color variant** showing stitches in their actual thread colors along with symbols.
 
+In the desktop app, the **Open in Separate Window** button moves the export to a window of its own, so you can keep editing the pattern.
+If the pattern changes in the meantime, click **Load Changes of the Pattern** there.
+
 ## Exporting as Images
 
 The **PDF Export** window has the **Save as Image** button.

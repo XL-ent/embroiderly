@@ -978,3 +978,11 @@ pattern-image-size = { $width } × { $height } px
 pattern-image-save = Save Image
 pattern-image-saved = Image saved: { $width } × { $height } px
 pattern-image-failure = Failed to create the image.
+
+## Separate windows of the import and the export.
+
+tool-window-open = Open in Separate Window
+tool-window-refresh = Load Changes of the Pattern
+tool-window-open-failure = Failed to open a separate window.
+tool-window-pattern-closed = Failed to load the pattern. It may have been closed.
+tool-window-import-failure = Failed to open the pattern in the editor window. It may have been closed.

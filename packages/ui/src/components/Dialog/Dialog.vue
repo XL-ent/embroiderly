@@ -48,6 +48,8 @@ export interface DialogSlots {
   body(props: { close: (value?: unknown) => void }): any;
   footer(props: { close: (value?: unknown) => void }): any;
   close?(props: { close: (value?: unknown) => void }): any;
+  /** The actions in the header, before the close button. */
+  headerActions?(): any;
   /** The end of the header, after the close button (e.g., the window controls in a fullscreen dialog). */
   headerTrailing?(): any;
 }
@@ -119,6 +121,8 @@ const { dragStyle, startDragging } = useDialogDragging({ open, enabled: isDragga
               {{ description }}
             </Dialog.Description>
           </div>
+
+          <slot name="headerActions" />
 
           <Dialog.Close as-child>
             <slot name="close" :close="close">

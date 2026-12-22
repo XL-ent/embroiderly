@@ -288,13 +288,20 @@ export const usePatternStore = defineStore("embroiderly-pattern", () => {
     return await updateDisplaySettings(new DisplaySettings({ ...pattern.value.displaySettings, showRulers: value }));
   }
 
-  async function updatePatternPdf(pdf: PatternPdf) {
-    if (pattern.value.isNil) return;
-    await editor.updatePatternPdf(pattern.value.id, PatternPdf.serialize(pdf));
+  /** The pattern whose PDF is being updated: events don't tell it, and it may be not the active one. */
+  let pdfTarget: Pattern | undefined;
+  async function updatePatternPdf(pdf: PatternPdf, target = pattern.value) {
+    if (target.isNil) return;
+    pdfTarget = target;
+    try {
+      await editor.updatePatternPdf(target.id, PatternPdf.serialize(pdf));
+    } finally {
+      pdfTarget = undefined;
+    }
     MetricsService.capturePatternPdfUpdated();
   }
   events.on("pattern-pdf:update", (pdf) => {
-    pattern.value.pdf = pdf;
+    (pdfTarget ?? pattern.value).pdf = pdf;
   });
 
   /**
