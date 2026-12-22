@@ -10,9 +10,9 @@ const { symbol, fontFamily, assigned, selected } = defineProps<SymbolsListItemPr
 </script>
 
 <template>
-  <div :class="[$style.root, { [$style.selected]: selected }]">
+  <div :class="[$style.root, { [$style.used]: assigned, [$style.selected]: selected }]">
     <span v-if="assigned" :class="$style.assigned" style="clip-path: polygon(0 0, 100% 0, 100% 100%)"></span>
-    <span :style="{ fontFamily: fontFamily, color: assigned ? 'var(--color-help-700)' : 'black' }">{{ symbol }}</span>
+    <span :style="{ fontFamily }">{{ symbol }}</span>
   </div>
 </template>
 
@@ -24,15 +24,23 @@ const { symbol, fontFamily, assigned, selected } = defineProps<SymbolsListItemPr
   align-items: center;
   justify-content: center;
 
-  width: calc(var(--spacing) * 8);
-  height: calc(var(--spacing) * 8);
+  width: calc(var(--spacing) * 9);
+  height: calc(var(--spacing) * 9);
   border-radius: var(--radius-sm);
 
+  font-size: var(--text-2xl);
+  line-height: 1;
+  color: var(--color-black);
   text-align: center;
 
   background-color: var(--color-white);
   outline: 2px solid transparent;
   outline-offset: -4px;
+
+  /* The cells are white in both themes, so the gray is the same in both too. */
+  &.used {
+    background-color: #d4d7de;
+  }
 
   &.selected {
     outline-color: var(--color-black);
