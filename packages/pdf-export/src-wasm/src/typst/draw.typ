@@ -294,7 +294,7 @@
 
 #let draw-overlapping-zones(bounds, overlap, cell: cell) = {
   if overlap != 0 {
-    let dim = silver.transparentize(50%)
+    let dim = luma(110).transparentize(50%)
     if bounds.x > 0 {
       place(top + left, rect(
         width: overlap * cell,
