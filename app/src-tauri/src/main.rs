@@ -19,7 +19,7 @@ fn main() {
       #[cfg(any(target_os = "macos", target_os = "ios"))]
       tauri::RunEvent::Opened { urls } => {
         let files = urls.into_iter().filter_map(|url| url.to_file_path().ok()).collect();
-        create_webview_window(app_handle, MAIN_WINDOW_LABEL, files, &[]).unwrap();
+        create_webview_window(app_handle, MAIN_WINDOW_LABEL, files, &[], None).unwrap();
       }
       _ => {}
     }
@@ -36,7 +36,7 @@ fn setup_app<R: tauri::Runtime>(mut builder: tauri::Builder<R>) -> tauri::App<R>
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     {
       let files = collect_files_from_args(std::env::args().skip(1));
-      create_webview_window(app_handle, MAIN_WINDOW_LABEL, files, &[])?;
+      create_webview_window(app_handle, MAIN_WINDOW_LABEL, files, &[], None)?;
     }
 
     Ok(())
@@ -66,6 +66,7 @@ fn setup_app<R: tauri::Runtime>(mut builder: tauri::Builder<R>) -> tauri::App<R>
 
   builder = builder.invoke_handler(tauri::generate_handler![
     open_window,
+    open_tool_window,
     window_labels,
     open_log_dir,
     monitor_dpi
@@ -119,17 +120,37 @@ async fn open_window<R: tauri::Runtime>(
   app: tauri::AppHandle<R>,
   patterns: Vec<MovedPattern>,
 ) -> Result<String, String> {
+  let label = free_window_label(&app, "window");
+  create_webview_window(&app, &label, Vec::new(), &patterns, None).map_err(|e| e.to_string())?;
+  Ok(label)
+}
+
+/// What a tool window needs to get its task from the window that opened it (see `app/src/utils/tool-windows.ts`).
+#[derive(serde::Serialize, serde::Deserialize)]
+struct ToolWindow {
+  token: String,
+  opener: String,
+}
+
+/// Opens a window that shows a single dialog (e.g. the PDF export) instead of the editor.
+/// Such windows are labeled `tool-<n>`.
+#[tauri::command]
+async fn open_tool_window<R: tauri::Runtime>(app: tauri::AppHandle<R>, tool: ToolWindow) -> Result<String, String> {
+  let label = free_window_label(&app, "tool");
+  create_webview_window(&app, &label, Vec::new(), &[], Some(&tool)).map_err(|e| e.to_string())?;
+  Ok(label)
+}
+
+/// Returns the first `<prefix>-<n>` label not taken by an open window.
+fn free_window_label<R: tauri::Runtime>(app: &tauri::AppHandle<R>, prefix: &str) -> String {
   let mut n = 1;
-  let label = loop {
-    let label = format!("window-{n}");
+  loop {
+    let label = format!("{prefix}-{n}");
     if app.get_webview_window(&label).is_none() {
-      break label;
+      return label;
     }
     n += 1;
-  };
-
-  create_webview_window(&app, &label, Vec::new(), &patterns).map_err(|e| e.to_string())?;
-  Ok(label)
+  }
 }
 
 /// Opens the folder with the log files in the file manager, so that the user can send them with a bug report.
@@ -181,11 +202,13 @@ fn monitor_dpi<R: tauri::Runtime>(window: tauri::WebviewWindow<R>) -> Option<f64
 /// Creates a webview window for the application.
 /// Injects `window.openedFiles` with paths from file associations (may be empty)
 /// and `window.movedPatterns` with patterns handed over from another window (may be empty).
+/// A tool window also gets `window.toolWindow`.
 fn create_webview_window<R: tauri::Runtime>(
   app: &tauri::AppHandle<R>,
   label: &str,
   files: Vec<std::path::PathBuf>,
   moved_patterns: &[MovedPattern],
+  tool: Option<&ToolWindow>,
 ) -> anyhow::Result<tauri::WebviewWindow<R>> {
   use tauri_plugin_fs::FsExt as _;
 
@@ -202,6 +225,10 @@ fn create_webview_window<R: tauri::Runtime>(
 
   let is_main = label == MAIN_WINDOW_LABEL;
   let moved_patterns_js = serde_json::to_string(moved_patterns)?;
+  let tool_js = match tool {
+    Some(tool) => format!("window.toolWindow = {};", serde_json::to_string(tool)?),
+    None => String::new(),
+  };
 
   let mut builder = tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::default())
     .title(app.package_info().name.clone())
@@ -221,7 +248,7 @@ fn create_webview_window<R: tauri::Runtime>(
   #[allow(clippy::case_sensitive_file_extension_comparisons)]
   let webview_window = builder
     .initialization_script(format!(
-      "window.openedFiles = [{}]; window.movedPatterns = {moved_patterns_js};",
+      "window.openedFiles = [{}]; window.movedPatterns = {moved_patterns_js}; {tool_js}",
       files_js.join(",")
     ))
     .disable_drag_drop_handler()

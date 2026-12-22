@@ -32,6 +32,7 @@ import {
 import { LoggerService, MetricsService } from "~/services/";
 import { useSettingsStore } from "~/settings/";
 import { usePatternFileStore, usePatternStore } from "~/stores/";
+import { openToolWindow } from "~/utils/tool-windows.ts";
 
 import { useScreenResolution } from "../composables/useScreenResolution.ts";
 import { pdfDesignImageNames, readPdfDesignFields } from "../lib/design/";
@@ -40,6 +41,7 @@ import { pdfFileBaseName, pdfFileName, pdfFolderName } from "../lib/file-names/"
 import { createPdfFlossUsageAsset } from "../lib/floss-usage/";
 import { dpiToPixelPerPt, pageImageDpi, pageImageFileName, withImageDpi } from "../lib/image-export/";
 import type { PageImageFormat } from "../lib/image-export/";
+import type { PdfExportState } from "../lib/merge/";
 import {
   DEFAULT_PATTERN_META,
   PATTERN_META_FILE_NAME,
@@ -101,6 +103,24 @@ import TypstSettings from "./TypstSettings.vue";
 import TypstToolbar from "./TypstToolbar.vue";
 
 const open = defineModel<boolean>("open", { default: false });
+const {
+  initialState = undefined,
+  detached = false,
+  save = undefined,
+} = defineProps<{
+  /** The state taken over from another window. */
+  initialState?: PdfExportState;
+  /** Whether the dialog is shown in a window of its own. */
+  detached?: boolean;
+  /** Whether the pattern was changed in its own window since the dialog was opened. */
+  outdated?: boolean;
+  /** Stores the PDF in the pattern. By default, in the active one. */
+  save?: (pdf: PatternPdf) => Promise<void>;
+}>();
+const emit = defineEmits<{
+  /** The user wants to load the changed pattern. */
+  refresh: [state: PdfExportState];
+}>();
 
 const patternStore = usePatternStore();
 const patternFileStore = usePatternFileStore();
@@ -122,7 +142,7 @@ const service = new PdfExportService();
 const typstEditor = useTemplateRef("typst-editor");
 const canvas = useTemplateRef("canvas");
 
-const pdf = ref(new PatternPdf(structuredClone(toRaw(patternStore.pattern.pdf))));
+const pdf = ref(clonePdf(initialState?.pdf ?? patternStore.pattern.pdf));
 /**
  * The state of the PDF as it was saved in the pattern, or as it was resolved from the preset when the dialog opened.
  * Picking up a newer preset version on open is not a change the user has to save.
@@ -161,7 +181,7 @@ watch(open, async (value) => {
 
   const accepted = await confirm.open(fluent.$ta("pdf-export-unsaved-changes")).result;
   if (accepted === undefined) return;
-  else if (accepted) await patternStore.updatePatternPdf(pdf.value);
+  if (accepted && !(await saveTemplate())) return;
 
   forceClosing = true;
   open.value = false;
@@ -902,17 +922,21 @@ async function resetTemplate() {
 
 const saveInProgress = ref(false);
 const templateSaved = refAutoReset(false, 1000);
+/** Returns whether the PDF was saved. */
 async function saveTemplate() {
   try {
     saveInProgress.value = true;
 
-    await patternStore.updatePatternPdf(pdf.value);
-    savedPdf.value = clonePdf(pdf.value);
+    const saved = clonePdf(pdf.value);
+    await (save ?? patternStore.updatePatternPdf)(saved);
+    savedPdf.value = clonePdf(saved);
 
     templateSaved.value = true;
+    return true;
   } catch (err) {
     LoggerService.error(`Failed to save Typst template: ${err}`);
     toast.add({ color: "error", duration: 3000, ...fluent.$ta("pdf-export-save-template-failed") });
+    return false;
   } finally {
     saveInProgress.value = false;
   }
@@ -1023,7 +1047,7 @@ async function removeAsset(type: TypstAssetType, index: number, fileName: string
 
 onMounted(async () => {
   await resolvePatternPreset();
-  savedPdf.value = clonePdf(pdf.value);
+  savedPdf.value = clonePdf(initialState?.saved ?? pdf.value);
   const presetFiles = activePreset.value ? [...activePreset.value.files, ...activePreset.value.images] : [];
   const presetFonts = activePreset.value?.fonts ?? [];
   loadedPresetAssets = {
@@ -1074,10 +1098,54 @@ onMounted(async () => {
 });
 
 onUnmounted(() => service.destroy());
+
+const canDetach = __TAURI__ && !detached;
+const detaching = ref(false);
+/** Continues the export in a window of its own, so the pattern can be edited in the meantime. */
+async function detach() {
+  detaching.value = true;
+  try {
+    const { id } = patternStore.pattern;
+    await openToolWindow({
+      kind: "pdf-export",
+      patternId: id,
+      title: patternFileStore.openedPatterns.find((p) => p.id === id)?.title ?? "",
+      pdf: PatternPdf.serialize(clonePdf(pdf.value)),
+      savedPdf: PatternPdf.serialize(clonePdf(savedPdf.value)),
+    });
+    // The unsaved changes are in the new window now.
+    forceClosing = true;
+    open.value = false;
+  } catch (error) {
+    LoggerService.error(`Failed to move the PDF export to a new window: ${error}`);
+    toast.add({ color: "error", title: fluent.$t("tool-window-open-failure") });
+  } finally {
+    detaching.value = false;
+  }
+}
 </script>
 
 <template>
   <Dialog v-model:open="open" fullscreen :dismissible="false" :title="$t('pdf-export')" :class="$style.dialog">
+    <template #headerActions>
+      <Button
+        v-if="outdated"
+        icon="refresh"
+        :label="$t('tool-window-refresh')"
+        data-testid="pdf-export-refresh"
+        @click="emit('refresh', { pdf: clonePdf(pdf), saved: clonePdf(savedPdf) })"
+      />
+      <Button
+        v-if="canDetach"
+        icon="window-move"
+        color="neutral"
+        variant="outline"
+        :loading="detaching"
+        :label="$t('tool-window-open')"
+        data-testid="pdf-export-detach"
+        @click="detach"
+      />
+    </template>
     <template #close>
       <Button
         icon="close"
@@ -1214,7 +1282,7 @@ onUnmounted(() => service.destroy());
           :icon="templateSaved ? 'check' : 'save'"
           :label="$t('pdf-export-save-template')"
           style="margin-left: auto"
-          @click="saveTemplate"
+          @click="async () => void (await saveTemplate())"
         />
 
         <Button

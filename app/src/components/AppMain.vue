@@ -7,7 +7,7 @@ import { round } from "es-toolkit";
 import { computed, onMounted, useTemplateRef, watch } from "vue";
 
 import { useI18n, useEditor } from "~/composables/";
-import { useAppStartup, useCloseGuard } from "~/composables/core/";
+import { useAppStartup, useCloseGuard, useToolWindowHost } from "~/composables/core/";
 import { usePercentOfContainer } from "~/composables/utils/";
 import { ownPatternTitle } from "~/lib/pattern/";
 import { useSettingsStore } from "~/settings/";
@@ -58,6 +58,7 @@ const canvasToolbarCollapsedSize = toPercent(2.25, "rem");
 
 useAppStartup();
 useCloseGuard();
+useToolWindowHost();
 
 watch(
   () => patternFileStore.currentPatternId,
