@@ -15,7 +15,7 @@ pub enum FabricAction {
     /// The stitches removed because they were outside the new fabric, per layer index.
     extra_stitches: Option<Vec<(u32, Vec<Stitch>)>>,
   },
-  /// Crops the fabric to the given bounds, moving all stitches and the reference image accordingly.
+  /// Crops the fabric to the given bounds, moving all stitches, the reference image and the guides accordingly.
   Crop {
     x: u16,
     y: u16,
@@ -105,7 +105,7 @@ impl FabricAction {
   }
 }
 
-/// Moves all stitches and the reference image by the given number of cells
+/// Moves all stitches, the reference image and the guides by the given number of cells
 /// and returns the events to redraw the pattern with the given (already applied) fabric.
 fn shift_project(embproj: &mut EmbroiderlyProject, fabric: Fabric, dx: f32, dy: f32) -> Vec<EditorEvent> {
   let moved = embproj.pattern.translate_stitches(dx, dy);
@@ -129,6 +129,11 @@ fn shift_project(embproj: &mut EmbroiderlyProject, fabric: Fabric, dx: f32, dy: 
     image.settings.x += dx;
     image.settings.y += dy;
     events.push(EditorEvent::ImageSettingsUpdate(image.settings));
+  }
+
+  if !embproj.guides.is_empty() {
+    embproj.guides.translate(dx, dy);
+    events.push(EditorEvent::GuidesUpdate(embproj.guides.clone()));
   }
 
   events.push(EditorEvent::PatternChanged(embproj.id));

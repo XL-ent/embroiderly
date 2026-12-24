@@ -1,4 +1,4 @@
-use embroiderly_pattern::{EmbroiderlyProject, Fabric};
+use embroiderly_pattern::{EmbroiderlyProject, Fabric, Guides};
 
 use crate::actions::FabricAction;
 use crate::{EditorAction, EditorEvent};
@@ -180,4 +180,38 @@ fn test_crop_fabric() {
 #[test]
 fn test_stitches_bounds_empty() {
   assert_eq!(EmbroiderlyProject::default().pattern.stitches_bounds(), None);
+}
+
+#[test]
+fn test_crop_moves_guides() {
+  let guides = Guides {
+    vertical: vec![5.0, 12.5],
+    horizontal: vec![30.0],
+  };
+  let mut embproj = EmbroiderlyProject {
+    guides: guides.clone(),
+    ..Default::default()
+  };
+  let mut action = EditorAction::Fabric(FabricAction::Crop {
+    x: 10,
+    y: 20,
+    width: 20,
+    height: 20,
+    old_fabric: None,
+  });
+
+  let events = action.perform(&mut embproj).unwrap();
+  // The guide outside the fabric is kept to be restored by undo.
+  let expected = Guides {
+    vertical: vec![-5.0, 2.5],
+    horizontal: vec![10.0],
+  };
+  assert!(
+    events
+      .iter()
+      .any(|event| matches!(event, EditorEvent::GuidesUpdate(guides) if *guides == expected))
+  );
+
+  action.revoke(&mut embproj).unwrap();
+  assert_eq!(embproj.guides, guides);
 }

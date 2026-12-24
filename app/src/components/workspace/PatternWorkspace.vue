@@ -9,14 +9,14 @@ import { PatternCanvas } from "~/components/canvas/";
 import type { PatternCanvasProps } from "~/components/canvas/";
 import { useEditor, useFilePicker, useI18n, usePaletteTransfer, useToolItems } from "~/composables/";
 import type { Pattern } from "~/lib/pattern/";
-import { FullStitchKind } from "~/lib/pattern/";
+import { FullStitchKind, Guides, orderPaletteItems, stepPaletteItem } from "~/lib/pattern/";
 import { StitchGraphics } from "~/lib/pixi/";
 import type { FloatingPreview } from "~/lib/pixi/";
 import { getMouseButtons } from "~/lib/pixi/utils/";
 import { shiftMask } from "~/lib/selection/";
 import { BucketTool, EyedropperTool, MoveTool, SelectionTool, StitchTool, tools } from "~/lib/tools/";
 import type { PatternEditorTool, PatternEditorToolContext } from "~/lib/tools/";
-import { loadToolCursor } from "~/lib/tools/cursors.ts";
+import { ARROW_CURSOR, loadToolCursor } from "~/lib/tools/cursors.ts";
 import type { ToolEventDetail, TransformEventDetail } from "~/lib/types/";
 import { LoggerService } from "~/services/";
 import { PaletteMode, useEditorStateStore, usePatternStore, useSelectionStore } from "~/stores/";
@@ -152,6 +152,12 @@ const canvasContextMenuOptions = computed<ContextMenuItem[][]>(() => {
           else toast.add({ title: fluent.$t("canvas-ctx-menu-crop-to-design-nothing") });
         },
       },
+      {
+        icon: "rulers",
+        label: fluent.$t("canvas-ctx-menu-remove-guides"),
+        disabled: patternStore.pattern.guides.isEmpty,
+        onSelect: () => patternStore.updateGuides(new Guides()),
+      },
     ],
   ];
 });
@@ -213,21 +219,22 @@ let isPickingPaletteItem = false;
 let isErasingWithRightButton = false;
 
 const isShiftPressed = useKeyModifier("Shift", { initial: false });
-/** The icon of the tool which will be used by a press on the canvas. */
+/** The icon of the tool which will be used by a press on the canvas. Stitch tools have none, so it does not cover the cells. */
 const cursorIcon = computed(() => {
   const tool = toRaw(editorStateStore.selectedTool);
   if ((isShiftPressed.value && !isSelectionTool()) || tool === tools.Eyedropper) return "eyedropper";
   // An inactive workspace is only activated by a press. The cursor tool has the regular arrow,
   // and the reference image sets its own cursors while it's being transformed.
-  if (!active || tool === tools.Cursor) return undefined;
+  if (!active || tool === tools.Cursor || tool instanceof StitchTool) return undefined;
   return toolItems.value.find((item) => item.value === tool)?.icon;
 });
 
-/** The CSS cursor with the icon of the selected tool. */
+/** The CSS cursor of the selected tool. */
 const toolCursor = computedAsync(
   async () => {
     const icon = cursorIcon.value;
-    return icon ? await loadToolCursor(icon) : undefined;
+    if (icon) return await loadToolCursor(icon);
+    return active && editorStateStore.selectedTool instanceof StitchTool ? ARROW_CURSOR : undefined;
   },
   undefined,
   { onError: (error) => LoggerService.error(`Failed to load the tool cursor: ${error}`) },
@@ -353,6 +360,18 @@ function handleTransform(detail: TransformEventDetail) {
     ignoreNextWatch = true;
     editorStateStore.canvasZoom = scale;
   }
+}
+
+/** Selects the next or the previous color, in the order they are shown in the palette panel. */
+function handleWheelStep(step: 1 | -1) {
+  const { palette } = pattern;
+  const index = editorStateStore.selectedPaletteItemIndex;
+  const item = stepPaletteItem(
+    orderPaletteItems(palette.itemsInVisualOrder, editorStateStore.paletteOrder),
+    index === undefined ? undefined : palette.get(index),
+    step,
+  );
+  if (item) editorStateStore.selectedPaletteItemIndex = palette.items.indexOf(item);
 }
 
 /** The offset of the selection being dragged with the move tool. */
@@ -508,12 +527,15 @@ async function loadSymbolFonts(fonts: string[]) {
       :show-gaps="editorStateStore.showGaps"
       :selection="canvasSelection"
       :floating="canvasFloating"
+      :editable="active && editorStateStore.paletteMode !== PaletteMode.Editing"
       :class="[$style.canvas, toolCursor && $style.toolCursor]"
       :style="{ '--tool-cursor': toolCursor }"
       @tool-main-action="handleToolMainAction"
       @tool-anti-action="handleToolAntiAction"
       @tool-release="handleToolRelease"
       @transform="handleTransform"
+      @wheel-step="handleWheelStep"
+      @update-guides="patternStore.updateGuides"
     />
   </ContextMenu>
 </template>
@@ -521,6 +543,15 @@ async function loadSymbolFonts(fonts: string[]) {
 <style module>
 .tool-cursor {
   cursor: var(--tool-cursor) !important;
+}
+
+/* The mouse is over a ruler, where guides are placed and dragged. The viewport sets `data-ruler`. */
+.canvas[data-ruler="vertical"] {
+  cursor: col-resize !important;
+}
+
+.canvas[data-ruler="horizontal"] {
+  cursor: row-resize !important;
 }
 
 /* Panning the canvas: `Space` is held (ready) or the canvas is being dragged (active). The viewport sets `data-pan`. */

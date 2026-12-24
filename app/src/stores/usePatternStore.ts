@@ -7,6 +7,7 @@ import {
   Pattern,
   Fabric,
   Grid,
+  Guides,
   LayerVisibility,
   PaletteItem,
   PaletteSettings,
@@ -93,6 +94,15 @@ export const usePatternStore = defineStore("embroiderly-pattern", () => {
   }
   events.on("grid:update", (grid) => {
     pattern.value.grid = grid;
+  });
+
+  async function updateGuides(guides: Guides) {
+    if (pattern.value.isNil) return;
+    await editor.updateGuides(pattern.value.id, Guides.serialize(guides));
+  }
+  events.on("guides:update", (guides) => {
+    pattern.value.guides = guides;
+    triggerRef(pattern);
   });
 
   async function addPaletteItem(palitem: PaletteItem) {
@@ -349,6 +359,7 @@ export const usePatternStore = defineStore("embroiderly-pattern", () => {
     updateFabric,
     cropFabricToStitches,
     updateGrid,
+    updateGuides,
     addLayer,
     removeLayer,
     renameLayer,

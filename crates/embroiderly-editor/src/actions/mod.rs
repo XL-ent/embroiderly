@@ -9,6 +9,9 @@ pub use fabric::FabricAction;
 pub mod grid;
 pub use grid::GridAction;
 
+pub mod guides;
+pub use guides::GuidesAction;
+
 pub mod image;
 pub use image::ImageAction;
 
@@ -41,6 +44,8 @@ pub enum EditorAction {
   Grid(GridAction),
   Layer(LayerAction),
   Image(ImageAction),
+  // New actions go last: unsaved changes are stored with the index of the variant.
+  Guides(GuidesAction),
 
   #[cfg(test)]
   Mock,
@@ -58,6 +63,7 @@ impl EditorAction {
       Self::Grid(a) => a.perform(embproj),
       Self::Layer(a) => a.perform(embproj),
       Self::Image(a) => a.perform(embproj),
+      Self::Guides(a) => a.perform(embproj),
 
       #[cfg(test)]
       Self::Mock => Ok(vec![]),
@@ -75,6 +81,7 @@ impl EditorAction {
       Self::Grid(a) => a.revoke(embproj),
       Self::Layer(a) => a.revoke(embproj),
       Self::Image(a) => a.revoke(embproj),
+      Self::Guides(a) => a.revoke(embproj),
 
       #[cfg(test)]
       Self::Mock => Ok(vec![]),

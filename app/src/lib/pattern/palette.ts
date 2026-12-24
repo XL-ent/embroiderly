@@ -438,6 +438,18 @@ export function orderPaletteItems(items: readonly PaletteItem[], order: PaletteO
 }
 
 /**
+ * Returns the item next to the given one, going around the ends of the list.
+ * @param items Palette items in the order they are shown.
+ * @param current The current item. Without it, the first or the last item is returned, depending on the direction.
+ * @param step `1` for the next item, `-1` for the previous one.
+ */
+export function stepPaletteItem(items: readonly PaletteItem[], current: PaletteItem | undefined, step: 1 | -1) {
+  const index = current ? items.indexOf(current) : -1;
+  if (index === -1) return items.at(step === 1 ? 0 : -1);
+  return items[(index + step + items.length) % items.length];
+}
+
+/**
  * Gives every palette item without a symbol a unique one from the font.
  * If the font has fewer symbols than needed, the rest of the items stay without symbols.
  *

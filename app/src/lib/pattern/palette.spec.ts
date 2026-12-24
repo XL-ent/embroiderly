@@ -11,6 +11,7 @@ import {
   SetThreadData,
   UpdatedPaletteItemData,
   assignFreeSymbols,
+  stepPaletteItem,
 } from "./palette.ts";
 
 describe("Palette", () => {
@@ -446,5 +447,21 @@ describe("orderPaletteItems", () => {
   test("doesn't modify the source", () => {
     orderPaletteItems(items, PaletteOrder.Number);
     expect(items.map((pi) => pi.index)).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  test("steps through the shown order and around its ends", () => {
+    const ordered = orderPaletteItems(items, PaletteOrder.Number);
+    const step = (number: string, direction: 1 | -1) =>
+      stepPaletteItem(
+        ordered,
+        items.find((pi) => pi.number === number)!,
+        direction,
+      )?.number;
+    expect(step("310", 1)).toBe("666");
+    expect(step("310", -1)).toBe("1");
+    expect(step("B5200", 1)).toBe("1");
+    expect(step("1", -1)).toBe("B5200");
+    expect(stepPaletteItem(ordered, undefined, 1)).toBe(ordered[0]);
+    expect(stepPaletteItem([], undefined, 1)).toBeUndefined();
   });
 });

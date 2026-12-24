@@ -8,6 +8,7 @@ import {
   FullStitch,
   FullStitchKind,
   Grid,
+  Guides,
   Layer,
   Layers,
   LineStitch,
@@ -22,7 +23,7 @@ import {
   ReferenceImage,
   ReferenceImageSettings,
 } from "~/lib/pattern/";
-import type { Stitch } from "~/lib/pattern/";
+import type { GuideAxis, Stitch } from "~/lib/pattern/";
 import type { SelectionMask } from "~/lib/selection/";
 import { LayerLayout } from "~/lib/types/";
 
@@ -32,6 +33,7 @@ import { TextureManager } from "../../texture-manager.ts";
 import { FabricView } from "./fabric.ts";
 import { GapsView } from "./gaps.ts";
 import { GridView } from "./grid.ts";
+import { GuidesView } from "./guides.ts";
 import { ReferenceImageView } from "./image.ts";
 import { Rulers } from "./rulers.ts";
 import { SelectionView } from "./selection.ts";
@@ -118,6 +120,9 @@ export class PatternView extends Container {
   #grid = new GridView();
   #gaps = new GapsView();
   #rulers = new Rulers();
+  #guides = new GuidesView();
+
+  #zoom = 1;
 
   #layerLayout: LayerLayout = LayerLayout.ByLayerOrder;
   #layerContainers = new Map<number, LayerContainers>();
@@ -194,6 +199,7 @@ export class PatternView extends Container {
     if (grid) {
       this.#grid.setGrid(width, height, grid);
       this.#rulers.setRulers(width, height, grid.majorLinesInterval);
+      this.#renderGuides();
     }
   }
 
@@ -201,6 +207,36 @@ export class PatternView extends Container {
     const { width, height } = this.#fabric.original;
     this.#grid.setGrid(width, height, grid);
     this.#rulers.setRulers(width, height, grid.majorLinesInterval);
+    this.#renderGuides();
+  }
+
+  /** Returns the position of the guide which can be grabbed at the given position on the ruler. */
+  findGuideHandle(axis: GuideAxis, position: number) {
+    return this.#guides.findHandle(axis, position);
+  }
+
+  /** Sets the guides. They are shown along with the rulers, since they are placed and removed there. */
+  setGuides(guides: Guides) {
+    this.#guides.setGuides(guides);
+    this.#renderGuides();
+  }
+
+  #renderGuides() {
+    this.#guides.render(this.#fabric.original, this.#zoom, this.#rulers.strips);
+  }
+
+  /**
+   * Finds the ruler under the given point.
+   * @returns The axis of guides placed on this ruler.
+   */
+  findRulerAt({ x, y }: { x: number; y: number }): GuideAxis | undefined {
+    if (!this.#rulers.visible) return undefined;
+    const { width, height } = this.#fabric.original;
+    const { top, left } = this.#rulers.strips;
+    // The vertical ruler is drawn over the horizontal one.
+    if (x >= left.start && x < left.end && y >= 0 && y <= height) return "horizontal";
+    if (y >= top.start && y < top.end && x >= 0 && x <= width) return "vertical";
+    return undefined;
   }
 
   addStitch(stitch: Stitch, layerIndex: number) {
@@ -447,6 +483,7 @@ export class PatternView extends Container {
   setShowRulers(value: boolean) {
     this.#rulers.visible = value;
     this.#rulers.renderable = value;
+    this.#guides.setVisible(value);
   }
 
   setDisplaySettings(settings: DisplaySettings) {
@@ -517,7 +554,9 @@ export class PatternView extends Container {
       ...stitchTypesAfterGrid,
       this.#stitchesHint,
       this.#selection,
+      this.#guides.lines,
       this.#rulers,
+      this.#guides.handles,
       this.#overlay,
     );
   }
@@ -645,10 +684,6 @@ export class PatternView extends Container {
     this.#selection.setSelection(mask);
   }
 
-  setSelectionZoom(zoom: number) {
-    this.#selection.setZoom(zoom);
-  }
-
   setFloatingPreview(preview: FloatingPreview | undefined) {
     this.#selection.setFloating(preview);
   }
@@ -666,5 +701,7 @@ export class PatternView extends Container {
     this.#selection.setZoom(zoom);
     this.#grid.renderGrid();
     this.#rulers.renderRulers(zoom, bounds);
+    this.#zoom = zoom;
+    this.#renderGuides();
   }
 }

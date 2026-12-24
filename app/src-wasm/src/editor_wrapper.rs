@@ -4,8 +4,8 @@ use std::rc::Rc;
 use embroiderly_editor::actions::layers::LayerVisibility;
 use embroiderly_editor::actions::palette::SortPaletteBy;
 use embroiderly_editor::actions::{
-  DisplayAction, FabricAction, GridAction, ImageAction, LayerAction, PaletteAction, PatternAction, PatternPdfAction,
-  StitchAction,
+  DisplayAction, FabricAction, GridAction, GuidesAction, ImageAction, LayerAction, PaletteAction, PatternAction,
+  PatternPdfAction, StitchAction,
 };
 use embroiderly_editor::{Editor, EditorAction, EditorEvent};
 use embroiderly_parsers::PatternFormat;
@@ -198,6 +198,12 @@ impl EditorWrapper {
   #[wasm_bindgen(js_name = "updateGrid")]
   pub async fn update_grid(&self, project_id: &str, grid_data: &[u8]) -> Result<(), Error> {
     self.update_grid_impl(project_id, grid_data).await
+  }
+
+  /// Replaces the guides.
+  #[wasm_bindgen(js_name = "updateGuides")]
+  pub async fn update_guides(&self, project_id: &str, guides_data: &[u8]) -> Result<(), Error> {
+    self.update_guides_impl(project_id, guides_data).await
   }
 
   /// Adds a new palette item.
@@ -839,6 +845,21 @@ impl EditorWrapper {
       .dispatch(
         project_id,
         EditorAction::Grid(GridAction::Update { grid, old_grid: None }),
+      )
+      .await
+  }
+
+  #[tracing::instrument(name = "EditorWrapper::update_guides", level = "debug", skip(self, guides_data), err)]
+  async fn update_guides_impl(&self, project_id: &str, guides_data: &[u8]) -> Result<(), Error> {
+    let project_id = project_id.parse::<EmbroiderlyProjectId>()?;
+    let guides = borsh::from_slice(guides_data)?;
+    self
+      .dispatch(
+        project_id,
+        EditorAction::Guides(GuidesAction::Update {
+          guides,
+          old_guides: None,
+        }),
       )
       .await
   }

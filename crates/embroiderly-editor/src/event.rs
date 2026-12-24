@@ -1,6 +1,6 @@
 use embroiderly_pattern::{
-  DisplaySettings, EmbroiderlyProjectId, Fabric, Grid, Layer, PaletteItem, PaletteSettings, PatternInfo, PatternPdf,
-  ReferenceImage, ReferenceImageSettings, Stitch, Symbol,
+  DisplaySettings, EmbroiderlyProjectId, Fabric, Grid, Guides, Layer, PaletteItem, PaletteSettings, PatternInfo,
+  PatternPdf, ReferenceImage, ReferenceImageSettings, Stitch, Symbol,
 };
 
 use crate::actions::layers::LayerVisibility;
@@ -66,4 +66,6 @@ pub enum EditorEvent {
   PatternChanged(EmbroiderlyProjectId),    // Used for marking the pattern as dirty.
   PatternCheckpoint(EmbroiderlyProjectId), // Used for marking the pattern as clean (not dirty, saved).
   PatternSaved(EmbroiderlyProjectId),      // Used for notifiyng the user about a successful save.
+
+  GuidesUpdate(Guides),
 }

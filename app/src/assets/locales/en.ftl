@@ -388,6 +388,7 @@ canvas-ctx-menu-image-set = Set Reference Image
 canvas-ctx-menu-image-remove = Remove Reference Image
 canvas-ctx-menu-crop-to-design = Crop to Design
 canvas-ctx-menu-crop-to-design-nothing = Nothing to crop: there are no empty rows or columns around the design.
+canvas-ctx-menu-remove-guides = Remove All Guides
 
 ## Canvas notifications.
 

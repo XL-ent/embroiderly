@@ -225,8 +225,10 @@ function handleKeydown(e: KeyboardEvent) {
   transition-duration: var(--default-transition-duration);
   transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke;
 
+  /* The frame marks the selected tool even if the icon has a custom color. */
   .selected > & {
-    background-color: var(--background-color-elevated);
+    background-color: light-dark(var(--color-primary-200), var(--color-primary-950));
+    box-shadow: inset 0 0 0 2px light-dark(var(--color-primary-800), var(--color-primary-500));
   }
 
   .disabled > & {
@@ -246,6 +248,10 @@ function handleKeydown(e: KeyboardEvent) {
 
   &:not(:disabled):active {
     background-color: var(--background-color-elevated);
+  }
+
+  .selected > &:not(:disabled):hover {
+    background-color: light-dark(var(--color-primary-200), var(--color-primary-950));
   }
 }
 

@@ -19,5 +19,8 @@ pub use stitches::*;
 mod display;
 pub use display::*;
 
+mod guides;
+pub use guides::*;
+
 mod image;
 pub use image::*;

@@ -1,14 +1,24 @@
 import { Container, Point, Rectangle } from "pixi.js";
 import type { ContainerChild, DestroyOptions, FederatedPointerEvent } from "pixi.js";
 
+import type { GuideAxis } from "~/lib/pattern/";
 import { ToolEvent, WheelAction } from "~/lib/types/";
-import type { Modifiers, ToolEventDetail, TransformEventDetail, ViewportOptions, ZoomState } from "~/lib/types/";
+import type {
+  Modifiers,
+  RulerEventDetail,
+  ToolEventDetail,
+  TransformEventDetail,
+  ViewportOptions,
+  ZoomState,
+} from "~/lib/types/";
 
 import { MIN_SCALE, MAX_SCALE, DEFAULT_CONTAINER_OPTIONS } from "./constants.ts";
 import { getMouseButtons, mod1, mod2, mod3 } from "./utils/index.ts";
 
 const WHEEL_ZOOM_FACTOR = 0.1;
 const LONG_PRESS_MS = 500;
+/** How far (in pixels) the wheel must be turned to make a step: less than a notch, but more than a jitter of a smooth wheel. */
+const WHEEL_STEP_DELTA = 30;
 
 // The bits of the mouse buttons in `MouseEvent.buttons`.
 const LEFT_BUTTON = 1;
@@ -45,6 +55,8 @@ interface TouchState {
  * - Space + left drag, or middle drag -> pan.
  * - Ctrl + right click -> the context menu.
  * - Wheel -> zoom (or scroll, depending on the `wheelAction`); `Alt` key swaps the two.
+ * - Ctrl + wheel -> a "wheel step" (switches colors), if the pattern is editable.
+ * - Drag on a ruler -> a "ruler" event (places guides), if the pattern is editable.
  *
  * ### Touch
  *
@@ -61,6 +73,11 @@ export class PatternViewport extends Container {
 
   wheelAction = WheelAction.Zoom;
 
+  /** Whether to handle the rulers and `Ctrl` + wheel. */
+  editable = false;
+  /** Finds the ruler under a point given in pattern coordinates. */
+  findRulerAt?: (point: Point) => GuideAxis | undefined;
+
   screenWidth = window.innerWidth;
   screenHeight = window.innerHeight;
 
@@ -75,7 +92,15 @@ export class PatternViewport extends Container {
    * The mouse gesture in progress: what it does and the `buttons` bit of the mouse button that started it.
    * Pressing or releasing other buttons in the middle of a gesture doesn't affect it.
    */
-  private mouseGesture?: { kind: "tool" | "pan"; button: number };
+  private mouseGesture?:
+    | { kind: "tool" | "pan"; button: number }
+    | { kind: "ruler"; button: number; axis: GuideAxis; erase: boolean };
+  /**
+   * Whether the `Ctrl` key is really held.
+   * Browsers report pinching a touchpad as turning the wheel with `Ctrl`, but it must still zoom.
+   */
+  private isCtrlPressed = false;
+  private wheelDelta = 0;
   /** Whether the pointer is over the canvas. `Space` is intercepted only then, so it keeps working elsewhere. */
   private isPointerOver = false;
 
@@ -160,14 +185,16 @@ export class PatternViewport extends Container {
   }
 
   /**
-   * Resizes the screen area.
+   * Resizes the screen area. What was in its center stays there.
    * @param width The new width of the screen.
    * @param height The new height of the screen.
    */
   resizeScreen(width: number, height: number) {
+    const offset = new Point((width - this.screenWidth) / 2, (height - this.screenHeight) / 2);
     this.screenWidth = width;
     this.screenHeight = height;
     this.hitArea = this.boundsArea = new Rectangle(0, 0, width, height);
+    if (this.content.children.length && (offset.x || offset.y)) this.moveBy(offset);
   }
 
   /**
@@ -316,14 +343,29 @@ export class PatternViewport extends Container {
     if (buttons.right && mod1(e)) return;
     if (!buttons.left && !buttons.right) return;
 
+    const ruler = this.rulerUnder(e);
+    if (ruler) {
+      this.mouseGesture = {
+        kind: "ruler",
+        button: buttons.left ? LEFT_BUTTON : RIGHT_BUTTON,
+        axis: ruler,
+        erase: buttons.right || mod3(e),
+      };
+      this.emitRulerEvent("press", e);
+      return;
+    }
+
     this.mouseGesture = { kind: "tool", button: buttons.left ? LEFT_BUTTON : RIGHT_BUTTON };
     this.startPoint = this.content.toLocal(e.global);
     this.emitMouseToolEvent(e);
   }
 
   private handleMouseMove(e: FederatedPointerEvent) {
+    this.isCtrlPressed = mod1(e);
     if (this.mouseGesture?.kind === "pan") this.moveBy(e.movement);
     else if (this.mouseGesture?.kind === "tool") this.emitMouseToolEvent(e);
+    else if (this.mouseGesture?.kind === "ruler") this.emitRulerEvent("drag", e);
+    else this.updateRulerCursor(this.rulerUnder(e));
   }
 
   private handleMouseUp(e: FederatedPointerEvent) {
@@ -335,6 +377,7 @@ export class PatternViewport extends Container {
     if (!released) return;
 
     if (gesture.kind === "tool") this.emitToolEvent(ToolEvent.ToolRelease, e);
+    else if (gesture.kind === "ruler") this.emitRulerEvent(e.type === "pointercancel" ? "cancel" : "release", e);
 
     this.mouseGesture = undefined;
     this.startPoint = undefined;
@@ -348,6 +391,25 @@ export class PatternViewport extends Container {
   private emitMouseToolEvent(e: FederatedPointerEvent) {
     const erase = this.mouseGesture?.button === RIGHT_BUTTON || mod3(e);
     this.emitToolEvent(erase ? ToolEvent.ToolAntiAction : ToolEvent.ToolMainAction, e);
+  }
+
+  private rulerUnder(e: FederatedPointerEvent) {
+    return this.editable ? this.findRulerAt?.(this.content.toLocal(e.global)) : undefined;
+  }
+
+  private emitRulerEvent(phase: RulerEventDetail["phase"], e: FederatedPointerEvent) {
+    if (this.mouseGesture?.kind !== "ruler") return;
+    const { axis, erase } = this.mouseGesture;
+    const point = this.content.toLocal(e.global);
+    const position = axis === "vertical" ? point.x : point.y;
+    const detail: RulerEventDetail = { phase, axis, position, scale: this.content.scale.x, erase };
+    this.emit(ToolEvent.Ruler, detail);
+  }
+
+  /** The cursor itself is set in CSS by the `data-ruler` attribute of the canvas element. */
+  private updateRulerCursor(axis: GuideAxis | undefined) {
+    if (axis) this.domElement.dataset.ruler = axis;
+    else delete this.domElement.dataset.ruler;
   }
 
   private handleTouchDown(e: FederatedPointerEvent) {
@@ -494,12 +556,26 @@ export class PatternViewport extends Container {
   private handleWheel(e: WheelEvent) {
     e.preventDefault();
 
+    if (this.editable && this.isCtrlPressed && mod1(e)) {
+      this.handleWheelStep(e);
+      return;
+    }
+
     // We use the mod3 to switch between scroll and zoom actions.
     const altWheelAction = this.wheelAction === WheelAction.Scroll ? WheelAction.Zoom : WheelAction.Scroll;
     const actualWheelAction = mod3(e) ? altWheelAction : this.wheelAction;
 
     if (actualWheelAction === WheelAction.Scroll) this.handleWheelScroll(e);
     else this.handleWheelZoom(e);
+  }
+
+  private handleWheelStep(e: WheelEvent) {
+    // Start over when the direction changes.
+    if (Math.sign(e.deltaY) !== Math.sign(this.wheelDelta)) this.wheelDelta = 0;
+    this.wheelDelta += e.deltaY;
+    if (Math.abs(this.wheelDelta) < WHEEL_STEP_DELTA) return;
+    this.emit(ToolEvent.WheelStep, this.wheelDelta > 0 ? 1 : -1);
+    this.wheelDelta = 0;
   }
 
   private handleWheelScroll(e: WheelEvent) {
@@ -541,6 +617,7 @@ export class PatternViewport extends Container {
   }
 
   private handleKeyDown(e: KeyboardEvent) {
+    if (e.key === "Control") this.isCtrlPressed = true;
     if (e.code !== "Space" || isEditableTarget(e.target)) return;
     // Intercept `Space` only over the canvas, so it still presses focused buttons elsewhere.
     if (!this.isPointerOver && this.mouseGesture?.kind !== "pan") return;
@@ -553,6 +630,7 @@ export class PatternViewport extends Container {
   }
 
   private handleKeyUp(e: KeyboardEvent) {
+    if (e.key === "Control") this.isCtrlPressed = false;
     if (e.code !== "Space" || !this.isSpacePressed) return;
     e.preventDefault();
     this.isSpacePressed = false;
@@ -560,6 +638,7 @@ export class PatternViewport extends Container {
   }
 
   private handleWindowBlur() {
+    this.isCtrlPressed = false;
     this.isSpacePressed = false;
     this.updatePanCursor();
   }
@@ -570,6 +649,7 @@ export class PatternViewport extends Container {
 
   private handlePointerLeave() {
     this.isPointerOver = false;
+    this.updateRulerCursor(undefined);
   }
 
   /**

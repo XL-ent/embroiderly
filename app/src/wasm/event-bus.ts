@@ -4,6 +4,7 @@ import type {
   DisplaySettings,
   Fabric,
   Grid,
+  Guides,
   Layer,
   LayerVisibility,
   PaletteItem,
@@ -37,6 +38,8 @@ export interface EditorEvents {
   "display:update": [DisplaySettings];
 
   "grid:update": [Grid];
+
+  "guides:update": [Guides];
 
   "layers:add": [{ index: number; layer: Layer }];
   "layers:remove": [number];

@@ -1,10 +1,16 @@
 import type { Bounds, FederatedPointerEvent, Point } from "pixi.js";
 
+import type { GuideAxis } from "~/lib/pattern/";
+
 export const enum ToolEvent {
   ToolMainAction = "tool-main-action",
   ToolAntiAction = "tool-anti-action",
   ToolRelease = "tool-release",
   Transform = "transform",
+  /** The mouse was pressed on a ruler, and then moved and released. */
+  Ruler = "ruler",
+  /** The wheel was turned with `Ctrl`. */
+  WheelStep = "wheel-step",
 }
 
 /** The detail of the tool event. */
@@ -17,6 +23,19 @@ export interface ToolEventDetail {
   start: Point;
   /** The ending point of the event. */
   end: Point;
+}
+
+/** The detail of the ruler event. */
+export interface RulerEventDetail {
+  phase: "press" | "drag" | "release" | "cancel";
+  /** The axis of guides placed on the ruler. */
+  axis: GuideAxis;
+  /** The position along the ruler, in cells. It may be outside the fabric. */
+  position: number;
+  /** The current scale of the viewport. */
+  scale: number;
+  /** Whether it was pressed to erase (with the right button or `Alt`). */
+  erase: boolean;
 }
 
 /** The detail of the transform event (zoom or move). */

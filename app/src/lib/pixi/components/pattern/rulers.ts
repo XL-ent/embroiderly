@@ -12,6 +12,15 @@ const RULER_LABEL_TEXT_STYLE_OPTIONS: TextStyleOptions = {
 /** Rulers always sit on an opaque black strip, so the labels look the same at any zoom. */
 const RULER_BACKGROUND_COLOR = 0x000000;
 
+/** The areas taken by the rulers (across their length), in cells. */
+export interface RulerStrips {
+  /** The top and bottom edges of the horizontal ruler. */
+  top: { start: number; end: number };
+  /** The left and right edges of the vertical ruler. */
+  left: { start: number; end: number };
+  labelScale: number;
+}
+
 export class Rulers extends Container {
   #width: number;
   #height: number;
@@ -49,6 +58,18 @@ export class Rulers extends Container {
     this.#interval = interval;
 
     this.renderRulers();
+  }
+
+  /** The areas currently taken by the rulers: next to the pattern or, if there is no place, over its visible edge. */
+  get strips(): RulerStrips {
+    const { horizontal, vertical } = this.#stages;
+    const top = horizontal.position.y - horizontal.pivot.y;
+    const left = vertical.position.x - vertical.pivot.x;
+    return {
+      top: { start: top - horizontal.height, end: top },
+      left: { start: left - vertical.width, end: left },
+      labelScale: calculateRulersScale(this.#previousZoom),
+    };
   }
 
   /**

@@ -388,6 +388,7 @@ canvas-ctx-menu-image-set = Встановити зразкове зображе
 canvas-ctx-menu-image-remove = Вилучити зразкове зображення
 canvas-ctx-menu-crop-to-design = Підрізати під зображення
 canvas-ctx-menu-crop-to-design-nothing = Нічого підрізати: навколо зображення немає порожніх рядків і стовпчиків.
+canvas-ctx-menu-remove-guides = Прибрати всі напрямні
 
 ## Canvas notifications.
 
