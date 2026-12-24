@@ -16,8 +16,8 @@ export interface InputDimensionsProps {
   orientation?: "horizontal" | "vertical";
 
   /**
-   * The initial aspect ratio (`width / height`) to use for proportional locking.
-   * When provided, the aspect ratio lock is initially active.
+   * The aspect ratio (`width / height`) to use for proportional locking.
+   * When provided, the aspect ratio lock is initially active. Changing the ratio doesn't affect the lock.
    */
   aspectRatio?: number;
 
@@ -37,22 +37,21 @@ export interface InputDimensionsProps {
 
 const width = defineModel<number>("width");
 const height = defineModel<number>("height");
+/** Whether changing one dimension changes the other one proportionally. */
+const aspectRatioLocked = defineModel<boolean | undefined>("aspectRatioLocked", { default: undefined });
 const props = withDefaults(defineProps<InputDimensionsProps>(), {
   orientation: "horizontal",
 });
 
 const locale = useLocale();
 
-const aspectRatioLocked = ref(props.aspectRatio !== undefined);
+if (aspectRatioLocked.value === undefined) aspectRatioLocked.value = props.aspectRatio !== undefined;
 const storedAspectRatio = ref(props.aspectRatio);
 
 watch(
   () => props.aspectRatio,
   (newRatio) => {
-    if (newRatio !== undefined) {
-      aspectRatioLocked.value = true;
-      storedAspectRatio.value = newRatio;
-    }
+    if (newRatio !== undefined) storedAspectRatio.value = newRatio;
   },
 );
 

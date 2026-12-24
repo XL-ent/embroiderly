@@ -83,6 +83,19 @@ function resetCrop() {
   crop.value = { x: 0, y: 0, width, height };
 }
 
+const aspectRatioLocked = ref(true);
+/** How many times the image is stretched vertically in the pattern. `1` keeps the image proportions. */
+const stretch = ref(1);
+
+/** Sets a pattern dimension chosen by the user. */
+function setPatternSize(dimension: "width" | "height", value: number) {
+  const { patternSize } = imageImportOptions;
+  patternSize[dimension === "width" ? 0 : 1] = value;
+  // While the proportions are locked, the size only scales, and the difference is just rounding.
+  if (aspectRatioLocked.value || !patternSize[0] || !patternSize[1]) return;
+  stretch.value = (patternSize[1] * crop.value.width) / (patternSize[0] * crop.value.height);
+}
+
 const removeBackground = ref(false);
 const background = reactive({
   /** The background color as a hex string without `#`. */
@@ -148,6 +161,8 @@ async function loadImageFile(file: File) {
     imageDimensions.value = [width, height];
     crop.value = { x: 0, y: 0, width, height };
     resetAdjustments();
+    stretch.value = 1;
+    aspectRatioLocked.value = true;
 
     if (imageUrl.value) URL.revokeObjectURL(imageUrl.value);
     imageUrl.value = URL.createObjectURL(file);
@@ -183,7 +198,7 @@ async function detectImageBackground(file: File, detectColor: boolean) {
   }
 }
 
-// Keep the pattern proportional to the crop area when it changes.
+// Keep the pattern proportional to the crop area (including the stretch chosen by the user) when it changes.
 watch(
   () => [crop.value.width, crop.value.height] as const,
   ([width, height], [oldWidth, oldHeight]) => {
@@ -191,7 +206,7 @@ watch(
     if (restoringHistory) return;
     if (!width || !height || (width === oldWidth && height === oldHeight)) return;
     const patternWidth = Math.min(Math.max(imageImportOptions.patternSize[0], 1), width);
-    const patternHeight = Math.min(Math.max(Math.round((patternWidth * height) / width), 1), height);
+    const patternHeight = Math.min(Math.max(Math.round((patternWidth * height * stretch.value) / width), 1), height);
     imageImportOptions.patternSize = [patternWidth, patternHeight];
   },
 );
@@ -257,6 +272,8 @@ let restoringHistory = false;
 const settingsSnapshot = computed<ImageImportSettings>({
   get: () => ({
     crop: { ...crop.value },
+    stretch: stretch.value,
+    aspectRatioLocked: aspectRatioLocked.value,
     removeBackground: removeBackground.value,
     background: { ...background },
     adjustments: { ...adjustments },
@@ -266,6 +283,8 @@ const settingsSnapshot = computed<ImageImportSettings>({
   set: (snapshot) => {
     restoringHistory = true;
     crop.value = { ...snapshot.crop };
+    stretch.value = snapshot.stretch;
+    aspectRatioLocked.value = snapshot.aspectRatioLocked;
     removeBackground.value = snapshot.removeBackground;
     Object.assign(background, snapshot.background);
     Object.assign(adjustments, snapshot.adjustments);
@@ -440,13 +459,16 @@ async function detach() {
           <InputFile v-model="imageFile" accept=".png, .jpg, .jpeg, .webp" :class="$style.file" />
 
           <InputDimensions
-            v-model:width="imageImportOptions.patternSize[0]"
-            v-model:height="imageImportOptions.patternSize[1]"
+            v-model:aspect-ratio-locked="aspectRatioLocked"
+            :width="imageImportOptions.patternSize[0]"
+            :height="imageImportOptions.patternSize[1]"
             :width-field-options="{ label: $t('fabric-width') }"
             :height-field-options="{ label: $t('fabric-height') }"
             :width-input-options="{ increment: false, decrement: false, ...patternSizeBounds.width }"
             :height-input-options="{ increment: false, decrement: false, ...patternSizeBounds.height }"
-            :aspect-ratio="crop.width / crop.height"
+            :aspect-ratio="crop.width / (crop.height * stretch)"
+            @update:width="setPatternSize('width', $event!)"
+            @update:height="setPatternSize('height', $event!)"
           />
 
           <FormFieldSet :legend="$t('image-import-crop')" :class="$style.fieldset">
@@ -612,6 +634,7 @@ async function detach() {
             v-model:crop="crop"
             :src="imageUrl"
             :image-size="imageDimensions"
+            :stretch="stretch"
             :picking="pickingBackground"
             :filter="adjustmentsFilter"
             :class="$style.cropper"

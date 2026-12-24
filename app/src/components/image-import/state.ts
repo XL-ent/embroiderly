@@ -3,6 +3,9 @@ import type { AdjustmentOptions, CropOptions, ImageImportOptions } from "@embroi
 /** All settings the user can change in the import dialog, except for the palette choice. */
 export interface ImageImportSettings {
   crop: CropOptions;
+  /** How many times the image is stretched vertically in the pattern. */
+  stretch: number;
+  aspectRatioLocked: boolean;
   removeBackground: boolean;
   background: { color: string; tolerance: number; contiguous: boolean };
   adjustments: AdjustmentOptions;

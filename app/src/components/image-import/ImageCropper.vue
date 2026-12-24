@@ -8,16 +8,21 @@ type Handle = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
 /** The crop area in source image pixels. */
 const crop = defineModel<CropOptions>("crop", { required: true });
-const props = defineProps<{
-  /** The image URL. */
-  src: string;
-  /** The source image size in pixels. */
-  imageSize: [number, number];
-  /** Whether a click picks a color instead of editing the crop area. */
-  picking?: boolean;
-  /** The CSS filter to preview the color adjustments. */
-  filter?: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    /** The image URL. */
+    src: string;
+    /** The source image size in pixels. */
+    imageSize: [number, number];
+    /** How many times to stretch the image vertically, as in the resulting pattern. */
+    stretch?: number;
+    /** Whether a click picks a color instead of editing the crop area. */
+    picking?: boolean;
+    /** The CSS filter to preview the color adjustments. */
+    filter?: string;
+  }>(),
+  { stretch: 1, filter: undefined },
+);
 const emit = defineEmits<{ pick: [x: number, y: number] }>();
 
 /** The smallest crop side in source pixels. */
@@ -27,16 +32,18 @@ const HANDLES: Handle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 const container = useTemplateRef("container");
 const { width: containerWidth, height: containerHeight } = useElementSize(container);
 
-/** The scale from source pixels to screen pixels. */
+/** The horizontal scale from source pixels to screen pixels. */
 const scale = computed(() => {
   const [w, h] = props.imageSize;
   if (!w || !h || !containerWidth.value || !containerHeight.value) return 0;
-  return Math.min(containerWidth.value / w, containerHeight.value / h);
+  return Math.min(containerWidth.value / w, containerHeight.value / (h * props.stretch));
 });
+
+const verticalScale = computed(() => scale.value * props.stretch);
 
 const frameStyle = computed(() => ({
   width: `${props.imageSize[0] * scale.value}px`,
-  height: `${props.imageSize[1] * scale.value}px`,
+  height: `${props.imageSize[1] * verticalScale.value}px`,
 }));
 const cropStyle = computed(() => {
   const [w, h] = props.imageSize;
@@ -54,7 +61,7 @@ const frame = useTemplateRef("frame");
 /** Converts pointer coordinates into source image pixels. */
 function toImagePoint(e: PointerEvent): [number, number] {
   const rect = frame.value!.getBoundingClientRect();
-  return [(e.clientX - rect.left) / scale.value, (e.clientY - rect.top) / scale.value];
+  return [(e.clientX - rect.left) / scale.value, (e.clientY - rect.top) / verticalScale.value];
 }
 
 function clamp(value: number, min: number, max: number) {
