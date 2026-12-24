@@ -14,9 +14,9 @@ describe("createToolCursor", () => {
     expect(decode(cursor)).toContain('width="24"');
   });
 
-  test("draws a crosshair at the hotspot for icons without a tip", () => {
-    const cursor = createToolCursor("stitch-full", PATH);
-    expect(cursor).toMatch(/^url\("data:image\/svg\+xml,[^"]+"\) 8 8, crosshair$/u);
+  test("draws an arrow with the tip at the hotspot for icons without a tip", () => {
+    const cursor = createToolCursor("select-lasso", PATH);
+    expect(cursor).toMatch(/^url\("data:image\/svg\+xml,[^"]+"\) 2 2, default$/u);
     expect(decode(cursor)).toContain(PATH);
     expect(decode(cursor)).toContain('width="32"');
   });

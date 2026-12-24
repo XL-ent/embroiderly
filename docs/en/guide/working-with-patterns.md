@@ -309,6 +309,19 @@ Below the display mode toggles, there are three buttons which let you show or hi
 - **Grid.** Toggles the grid overlay.
 - **Rulers.** Toggles the rulers along the canvas edges.
 
+### Guides
+
+Guides are your own lines over the canvas, for example, to mark an axis of symmetry.
+They are saved in the `.embproj` file and are not included in exported PDFs and images.
+
+- **Add.** Click a ruler: the top one adds a vertical guide, the left one adds a horizontal guide.
+  Guides snap to grid lines and, when you zoom in, to the middle of a cell.
+- **Move.** Drag the guide's label along the ruler.
+- **Remove.** Right-click the label or drag it off the fabric.
+  To remove all guides, press `Ctrl` + Right-Click on the canvas and choose **Remove All Guides**.
+
+Guides are shown along with the rulers.
+
 ### Symbols Display
 
 When **Symbols** is enabled, each stitch displays its assigned symbol from the palette.

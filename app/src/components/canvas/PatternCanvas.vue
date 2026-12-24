@@ -2,8 +2,8 @@
 import { useEventListener } from "@vueuse/core";
 import { onMounted, onUnmounted, useTemplateRef, watch } from "vue";
 
-import { PatternEvent } from "~/lib/pattern/";
-import type { DisplaySettings, LineStitch, NodeStitch, Pattern } from "~/lib/pattern/";
+import { PatternEvent, snapGuide } from "~/lib/pattern/";
+import type { DisplaySettings, GuideAxis, Guides, LineStitch, NodeStitch, Pattern } from "~/lib/pattern/";
 import { PatternApplication } from "~/lib/pixi/";
 import type { FloatingPreview } from "~/lib/pixi/";
 import type { SelectionMask } from "~/lib/selection/";
@@ -11,6 +11,7 @@ import { ToolEvent } from "~/lib/types/";
 import type {
   PatternOptions,
   RenderOptions,
+  RulerEventDetail,
   TextureManagerOptions,
   ToolEventDetail,
   TransformEventDetail,
@@ -31,6 +32,8 @@ export interface PatternCanvasProps {
   selection?: SelectionMask;
   /** The fragment floating over the pattern (being moved or pasted). */
   floating?: FloatingPreview;
+  /** Whether the pattern is edited here: guides can be placed on the rulers, and `Ctrl` + wheel emits `wheel-step`. */
+  editable?: boolean;
 }
 
 export interface PatternCanvasEmits {
@@ -38,6 +41,8 @@ export interface PatternCanvasEmits {
   (event: "tool-anti-action", detail: ToolEventDetail): void;
   (event: "tool-release", detail: ToolEventDetail): void;
   (event: "transform", detail: TransformEventDetail): void;
+  (event: "wheel-step", step: 1 | -1): void;
+  (event: "update-guides", guides: Guides): void;
 }
 
 const props = defineProps<PatternCanvasProps>();
@@ -48,8 +53,8 @@ const canvas = useTemplateRef("canvas");
 const patternApplication = new PatternApplication();
 
 let patternAbortController: AbortController | undefined;
-/** The last known zoom, to restore the selection outline's dash length after the pattern view is re-created. */
-let currentScale: number | undefined;
+/** The last known zoom and position, to restore the look of zoom-dependent parts after the pattern view is re-created. */
+let currentTransform: TransformEventDetail | undefined;
 function updatePatternView(pattern: Pattern, { fit = true }: { fit?: boolean } = {}) {
   if (!patternApplication.initialized) return;
 
@@ -60,7 +65,8 @@ function updatePatternView(pattern: Pattern, { fit = true }: { fit?: boolean } =
   if (props.patternOptions?.layerLayout) patternView.layerLayout = props.patternOptions.layerLayout;
   patternView.setHighlightedPaletteItem(props.highlightedPaletteItem);
   patternView.setShowGaps(props.showGaps ?? false);
-  if (currentScale) patternView.setSelectionZoom(currentScale);
+  patternView.setGuides(pattern.guides);
+  if (currentTransform) patternView.adjustZoom(currentTransform.scale, currentTransform.bounds);
   patternView.setSelection(props.selection);
   patternView.setFloatingPreview(props.floating);
 
@@ -90,6 +96,10 @@ function updatePatternView(pattern: Pattern, { fit = true }: { fit?: boolean } =
     { signal },
   );
   pattern.addEventListener(PatternEvent.UpdateGrid, (e) => patternView.setGrid((e as CustomEvent).detail), {
+    signal,
+  });
+
+  pattern.addEventListener(PatternEvent.UpdateGuides, (e) => patternView.setGuides((e as CustomEvent).detail), {
     signal,
   });
 
@@ -209,6 +219,47 @@ watch(
   () => props.showGaps,
   (value) => patternApplication.view?.setShowGaps(value ?? false),
 );
+watch(
+  () => props.editable,
+  (value) => (patternApplication.editable = value),
+  { immediate: true },
+);
+
+/** The guide being dragged. */
+let guideDrag: { axis: GuideAxis; from: number | undefined; grabOffset: number } | undefined;
+
+/**
+ * Handles guides on the rulers: a press on a guide grabs it, a press elsewhere adds a new one, and then it follows the mouse.
+ * A guide dragged off the fabric or pressed with the right button is removed.
+ */
+useEventListener<CustomEvent<RulerEventDetail>>(patternApplication, ToolEvent.Ruler, (e) => {
+  const { view } = patternApplication;
+  if (!props.pattern || !view) return;
+  const { phase, axis, position, scale, erase } = e.detail;
+  const { guides, fabric } = props.pattern;
+
+  if (phase === "press") {
+    const from = view.findGuideHandle(axis, position);
+    if (erase) {
+      if (from !== undefined) emit("update-guides", guides.move(axis, from, undefined));
+      return;
+    }
+    guideDrag = { axis, from, grabOffset: from === undefined ? 0 : from - position };
+  }
+  if (!guideDrag) return;
+
+  const length = axis === "vertical" ? fabric.width : fabric.height;
+  const to = snapGuide(position + guideDrag.grabOffset, length, scale);
+  if (phase === "press" || phase === "drag") {
+    view.setGuides(guides.move(axis, guideDrag.from, to));
+    return;
+  }
+
+  if (phase === "release" && to !== guideDrag.from) emit("update-guides", guides.move(axis, guideDrag.from, to));
+  else view.setGuides(guides);
+  guideDrag = undefined;
+});
+useEventListener<CustomEvent<1 | -1>>(patternApplication, ToolEvent.WheelStep, (e) => emit("wheel-step", e.detail));
 
 useEventListener<CustomEvent<ToolEventDetail>>(patternApplication, ToolEvent.ToolMainAction, (e) => {
   emit("tool-main-action", e.detail);
@@ -220,7 +271,7 @@ useEventListener<CustomEvent<ToolEventDetail>>(patternApplication, ToolEvent.Too
   emit("tool-release", e.detail);
 });
 useEventListener<CustomEvent<TransformEventDetail>>(patternApplication, ToolEvent.Transform, (e) => {
-  currentScale = e.detail.scale;
+  currentTransform = e.detail;
   patternApplication.view?.adjustZoom(e.detail.scale, e.detail.bounds);
   emit("transform", e.detail);
 });

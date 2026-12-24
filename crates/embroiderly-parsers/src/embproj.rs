@@ -65,6 +65,11 @@ pub fn parse_pattern(data: &[u8]) -> Result<EmbroiderlyProject> {
     None => Default::default(),
   };
 
+  let guides = match read_optional_entry(&mut archive, "guides.json")? {
+    Some(bytes) => serde_json::from_slice(&bytes)?,
+    None => Default::default(),
+  };
+
   // Since we store the reference image with the original extension,
   // we don't know the exact file name, so we have to search for it.
   let reference_image =
@@ -83,6 +88,7 @@ pub fn parse_pattern(data: &[u8]) -> Result<EmbroiderlyProject> {
     EmbroiderlyProject::builder(pattern)
       .pattern_pdf(pattern_pdf)
       .display_settings(display_settings)
+      .guides(guides)
       .reference_image(reference_image)
       .build(),
   )
@@ -98,6 +104,11 @@ pub fn save_pattern(embproj: &EmbroiderlyProject) -> Result<Vec<u8>> {
 
   zip.start_file("display_settings.json", options)?;
   zip.write_all(&serde_json::to_vec(&embproj.display_settings)?)?;
+
+  if !embproj.guides.is_empty() {
+    zip.start_file("guides.json", options)?;
+    zip.write_all(&serde_json::to_vec(&embproj.guides)?)?;
+  }
 
   if let Some(ref image) = embproj.reference_image {
     let image_file_name = format!("reference_image.{}", image.format.extensions_str()[0]);

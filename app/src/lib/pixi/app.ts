@@ -9,6 +9,7 @@ import type {
   RenderOptions,
   TextureManagerOptions,
   ToolEventDetail,
+  RulerEventDetail,
   TransformEventDetail,
   ViewportOptions,
   ZoomState,
@@ -57,6 +58,9 @@ export class PatternApplication extends EventTarget {
     this.#viewport.on(ToolEvent.ToolAntiAction, this.#handleToolAntiAction, this);
     this.#viewport.on(ToolEvent.ToolRelease, this.#handleToolRelease, this);
     this.#viewport.on(ToolEvent.Transform, this.#handleTransform, this);
+    this.#viewport.on(ToolEvent.Ruler, this.#handleRuler, this);
+    this.#viewport.on(ToolEvent.WheelStep, this.#handleWheelStep, this);
+    this.#viewport.findRulerAt = (point) => this.#pattern?.findRulerAt(point);
   }
 
   /**
@@ -114,6 +118,8 @@ export class PatternApplication extends EventTarget {
     this.#viewport.off(ToolEvent.ToolAntiAction, this.#handleToolAntiAction, this);
     this.#viewport.off(ToolEvent.ToolRelease, this.#handleToolRelease, this);
     this.#viewport.off(ToolEvent.Transform, this.#handleTransform, this);
+    this.#viewport.off(ToolEvent.Ruler, this.#handleRuler, this);
+    this.#viewport.off(ToolEvent.WheelStep, this.#handleWheelStep, this);
 
     this.#textureManager?.destroy();
     this.#pixi.destroy(undefined, true);
@@ -130,6 +136,21 @@ export class PatternApplication extends EventTarget {
   }
   #handleTransform(detail: TransformEventDetail) {
     this.dispatchEvent(new CustomEvent(ToolEvent.Transform, { detail }));
+  }
+
+  #handleRuler(detail: RulerEventDetail) {
+    this.dispatchEvent(new CustomEvent(ToolEvent.Ruler, { detail }));
+  }
+  #handleWheelStep(detail: 1 | -1) {
+    this.dispatchEvent(new CustomEvent(ToolEvent.WheelStep, { detail }));
+  }
+
+  /** Whether the pattern is edited here, so the rulers and `Ctrl` + wheel are handled in addition to the tools. */
+  get editable() {
+    return this.#viewport.editable;
+  }
+  set editable(value: boolean) {
+    this.#viewport.editable = value;
   }
 
   /** The current pattern view. */

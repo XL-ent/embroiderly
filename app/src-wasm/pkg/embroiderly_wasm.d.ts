@@ -179,6 +179,10 @@ export class EditorWrapper {
      */
     updateGrid(project_id: string, grid_data: Uint8Array): Promise<void>;
     /**
+     * Replaces the guides.
+     */
+    updateGuides(project_id: string, guides_data: Uint8Array): Promise<void>;
+    /**
      * Updates layer visibility flags.
      */
     updateLayerVisibility(project_id: string, layer_index: number, visibility_data: Uint8Array): Promise<void>;
@@ -357,6 +361,7 @@ export interface InitOutput {
     readonly editorwrapper_updateDisplaySettings: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly editorwrapper_updateFabric: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly editorwrapper_updateGrid: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly editorwrapper_updateGuides: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly editorwrapper_updateLayerVisibility: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
     readonly editorwrapper_updatePaletteDisplaySettings: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly editorwrapper_updatePatternInfo: (a: number, b: number, c: number, d: number, e: number) => any;

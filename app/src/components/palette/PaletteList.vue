@@ -101,6 +101,19 @@ watch(
   { immediate: true, flush: "post" },
 );
 
+// The selection can be changed outside the list (e.g., from the canvas), so make sure the selected item is visible.
+watch(
+  value,
+  async () => {
+    if (props.multiple) return;
+    await nextTick();
+    listboxContainer.value
+      ?.querySelector('[role="option"][aria-selected="true"]')
+      ?.scrollIntoView({ block: "nearest" });
+  },
+  { flush: "post" },
+);
+
 function optionIsSelected(option: T) {
   const transformed = props.optionValue?.(option) ?? option;
   if (props.multiple && Array.isArray(value.value)) {

@@ -1,4 +1,5 @@
 use super::display::DisplaySettings;
+use super::guides::Guides;
 use super::pattern_pdf::PatternPdf;
 use super::{Pattern, ReferenceImage};
 
@@ -53,6 +54,24 @@ pub struct EmbroiderlyProject {
   pub pattern_pdf: PatternPdf,
 
   pub display_settings: DisplaySettings,
+
+  /// This must stay the last field: see [`deserialize_trailing_guides`].
+  #[cfg_attr(feature = "borsh", borsh(deserialize_with = "deserialize_trailing_guides"))]
+  pub guides: Guides,
+}
+
+/// Deserializes the guides stored at the very end of a project.
+/// Projects saved for session recovery by older versions end right before them, so nothing left to read means no guides.
+#[cfg(feature = "borsh")]
+fn deserialize_trailing_guides<R: borsh::io::Read>(reader: &mut R) -> borsh::io::Result<Guides> {
+  use borsh::BorshDeserialize as _;
+  use borsh::io::Read as _;
+
+  let mut first = [0_u8; 1];
+  if reader.read(&mut first)? == 0 {
+    return Ok(Guides::default());
+  }
+  Guides::deserialize_reader(&mut first.as_slice().chain(reader))
 }
 
 impl EmbroiderlyProject {
@@ -78,6 +97,8 @@ pub struct EmbroiderlyProjectBuilder {
   reference_image: Option<ReferenceImage>,
 
   display_settings: Option<DisplaySettings>,
+
+  guides: Option<Guides>,
 }
 
 impl EmbroiderlyProjectBuilder {
@@ -91,6 +112,8 @@ impl EmbroiderlyProjectBuilder {
       reference_image: None,
 
       display_settings: None,
+
+      guides: None,
     }
   }
 
@@ -115,6 +138,13 @@ impl EmbroiderlyProjectBuilder {
     self
   }
 
+  /// Sets the guides for the project.
+  #[must_use]
+  pub fn guides(mut self, guides: Guides) -> Self {
+    self.guides = Some(guides);
+    self
+  }
+
   /// Builds the `EmbroiderlyProject`.
   #[must_use]
   pub fn build(self) -> EmbroiderlyProject {
@@ -127,6 +157,8 @@ impl EmbroiderlyProjectBuilder {
       pattern_pdf: self.pattern_pdf.unwrap_or_default(),
 
       display_settings: self.display_settings.unwrap_or_default(),
+
+      guides: self.guides.unwrap_or_default(),
     }
   }
 }

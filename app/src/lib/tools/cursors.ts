@@ -1,10 +1,14 @@
 /** The size of icons in the sprite. */
 const ICON_SIZE = 24;
 
-/** The size of the cursors which combine a crosshair with the icon of the tool. */
-const CROSSHAIR_CURSOR_SIZE = 32;
-/** The center of the crosshair. */
-const CROSSHAIR_CENTER = 8;
+/** The size of the cursors which combine an arrow with the icon of the tool. */
+const ARROW_WITH_ICON_SIZE = 32;
+
+/** A small black arrow. The white outline makes it visible on dark stitches. */
+const ARROW =
+  '<path fill="black" stroke="white" stroke-width="2" stroke-linejoin="round" paint-order="stroke" d="M2 2v13l3.2-2.9 2 4.6 2.2-1-2-4.5h4.2z"/>';
+/** The tip of the arrow. */
+const ARROW_TIP: [x: number, y: number] = [2, 2];
 
 /** Icons with a natural "tip", which are used as the cursor by themselves: the position of the tip. */
 const HOTSPOTS: Record<string, [x: number, y: number]> = {
@@ -18,35 +22,32 @@ const HOTSPOTS: Record<string, [x: number, y: number]> = {
 
 /**
  * Creates a value of the CSS `cursor` property with the icon of a tool.
- * Icons without a natural "tip" are drawn next to a small crosshair, so it's clear which cell will be affected.
+ * Icons without a natural "tip" are drawn next to a small arrow, so it's clear which cell will be affected.
  *
  * @param icon The icon's ID in the sprite.
  * @param content The icon's SVG content.
  */
 export function createToolCursor(icon: string, content: string) {
   const hotspot = HOTSPOTS[icon];
-  // The white outline makes the cursor visible on dark stitches.
   const outlined = (content: string, transform = "") =>
     `<g color="black" stroke="white" stroke-width="1.5" paint-order="stroke"${transform}>${content}</g>`;
 
-  if (hotspot) return cursorValue(ICON_SIZE, outlined(content), hotspot);
-
-  const c = CROSSHAIR_CENTER;
-  const lines = `M${c} 1V${c - 2}M${c} ${c + 2}V${2 * c - 1}M1 ${c}H${c - 2}M${c + 2} ${c}H${2 * c - 1}`;
-  const crosshair =
-    `<path stroke="white" stroke-width="3" stroke-linecap="round" d="${lines}"/>` +
-    `<path stroke="black" stroke-width="1" d="${lines}"/>`;
+  if (hotspot) return cursorValue(ICON_SIZE, outlined(content), hotspot, "crosshair");
   return cursorValue(
-    CROSSHAIR_CURSOR_SIZE,
-    crosshair + outlined(content, ' transform="translate(15 15) scale(0.667)"'),
-    [c, c],
+    ARROW_WITH_ICON_SIZE,
+    ARROW + outlined(content, ' transform="translate(14 14) scale(0.667)"'),
+    ARROW_TIP,
+    "default",
   );
 }
 
-function cursorValue(size: number, content: string, [x, y]: [number, number]) {
+function cursorValue(size: number, content: string, [x, y]: [number, number], fallback: string) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${content}</svg>`;
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${x} ${y}, crosshair`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${x} ${y}, ${fallback}`;
 }
+
+/** The cursor of the stitch tools: only the arrow, so nothing covers the cells around it. */
+export const ARROW_CURSOR = cursorValue(20, ARROW, ARROW_TIP, "default");
 
 let sprite: Promise<Document> | undefined;
 

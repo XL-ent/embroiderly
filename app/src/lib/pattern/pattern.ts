@@ -3,6 +3,7 @@ import { NIL as NIL_UUID, stringify as stringifyUuid } from "uuid";
 
 import { DisplayMode, DisplaySettings, Grid } from "./display.ts";
 import { Fabric } from "./fabric.ts";
+import { Guides } from "./guides.ts";
 import { ReferenceImage, ReferenceImageSettings } from "./image.ts";
 import { Layer, LayerVisibility, Layers } from "./layers.ts";
 import { Palette, PaletteSettings } from "./palette.ts";
@@ -70,6 +71,8 @@ export class Pattern extends EventTarget {
 
   #displaySettings: DisplaySettings;
 
+  #guides: Guides;
+
   #effectiveDisplayMode: DisplayMode | undefined;
 
   constructor(data?: {
@@ -85,6 +88,8 @@ export class Pattern extends EventTarget {
     pdf?: Partial<b.infer<typeof PatternPdf.schema>>;
 
     displaySettings?: Partial<b.infer<typeof DisplaySettings.schema>>;
+
+    guides?: b.infer<typeof Guides.schema>;
   }) {
     super();
 
@@ -100,6 +105,8 @@ export class Pattern extends EventTarget {
     this.#pdf = new PatternPdf(data?.pdf);
 
     this.#displaySettings = new DisplaySettings(data?.displaySettings);
+
+    this.#guides = new Guides(data?.guides);
 
     this.#effectiveDisplayMode = this.#displaySettings.displayMode;
   }
@@ -122,6 +129,8 @@ export class Pattern extends EventTarget {
     pdf: PatternPdf.schema,
 
     displaySettings: DisplaySettings.schema,
+
+    guides: Guides.schema,
   });
 
   static deserialize(data: Uint8Array) {
@@ -244,6 +253,14 @@ export class Pattern extends EventTarget {
   set grid(grid: Grid) {
     this.#displaySettings.grid = grid;
     this.dispatchEvent(new CustomEvent(PatternEvent.UpdateGrid, { detail: grid }));
+  }
+
+  get guides() {
+    return this.#guides;
+  }
+  set guides(guides: Guides) {
+    this.#guides = guides;
+    this.dispatchEvent(new CustomEvent(PatternEvent.UpdateGuides, { detail: guides }));
   }
 
   get layers() {
@@ -448,6 +465,7 @@ export const enum PatternEvent {
 
   UpdateFabric = "fabric:update",
   UpdateGrid = "grid:update",
+  UpdateGuides = "guides:update",
 
   AddStitch = "stitches:add",
   RemoveStitch = "stitches:remove",
