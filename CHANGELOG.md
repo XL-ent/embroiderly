@@ -3,7 +3,18 @@
 Changes in the fork XL-ent/embroiderly, made from the pull requests merged into `dev`.
 Do not edit by hand: run `pnpm fork:changelog`.
 
-## 0.11.0 (2026-12-22)
+## 0.11.1 (2026-12-24)
+
+### Нове (0.11.1)
+
+- feat(editor): guides, arrow cursor, color wheel and steady center on the canvas ([#69](https://github.com/XL-ent/embroiderly/pull/69))
+- feat(editor): show every selection tool as a separate toolbar button ([#70](https://github.com/XL-ent/embroiderly/pull/70))
+
+### Виправлення (0.11.1)
+
+- fix(image-import): keep a custom aspect ratio and show it on the image ([#68](https://github.com/XL-ent/embroiderly/pull/68))
+
+## 0.11.0 (2026-12-23)
 
 ### Нове (0.11.0)
 
@@ -21,6 +32,10 @@ Do not edit by hand: run `pnpm fork:changelog`.
 
 - fix(pdf-export): center marks, inches, per-side margins, 150% scale, minimum thread use ([#57](https://github.com/XL-ent/embroiderly/pull/57))
 - fix(palette): outline used symbols on a darker gray, restore symbol size ([#62](https://github.com/XL-ent/embroiderly/pull/62))
+
+### Інше (0.11.0)
+
+- chore: bump version to 0.11.0 ([#67](https://github.com/XL-ent/embroiderly/pull/67))
 
 ## 0.10.0 (2026-12-20)
 
