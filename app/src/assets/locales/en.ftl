@@ -58,7 +58,6 @@ toolbar-show-all = Show all
 toolbar-reset-layout = Reset layout
 toolbar-move-group = Drag to move the group: { $group }
 toolbar-stitches = Stitches
-toolbar-selection-tools = Selection tools
 toolbar-export-oxs = Export to OXS
 toolbar-export-pdf = Export to PDF
 toolbar-export-image = Export chart as image
