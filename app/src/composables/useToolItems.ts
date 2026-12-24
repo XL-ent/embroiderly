@@ -172,19 +172,25 @@ export function useToolItems() {
     },
   ]);
 
-  const selection = computed<ToolSelectItem[]>(() => [
+  const selectRectangle = computed<ToolSelectItem[]>(() => [
     {
       value: tools.SelectRectangle,
       label: fluent.$t("selection-tool-rectangle"),
       icon: "select-rectangle",
       shortcut: "M",
     },
+  ]);
+
+  const selectLasso = computed<ToolSelectItem[]>(() => [
     {
       value: tools.SelectLasso,
       label: fluent.$t("selection-tool-lasso"),
       icon: "select-lasso",
       shortcut: "L",
     },
+  ]);
+
+  const selectMagicWand = computed<ToolSelectItem[]>(() => [
     {
       value: tools.SelectMagicWand,
       label: fluent.$t("selection-tool-magic-wand"),
@@ -213,7 +219,9 @@ export function useToolItems() {
     cursor,
     eyedropper,
     bucket,
-    selection,
+    selectRectangle,
+    selectLasso,
+    selectMagicWand,
     move,
   };
 }

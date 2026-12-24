@@ -45,6 +45,21 @@ describe("EditorWorkspaceToolbar", () => {
     await expect.element(columns).toHaveAttribute("aria-pressed", "true");
   });
 
+  test("shows every selection tool as a separate button", async () => {
+    const { editorState } = await renderToolbar();
+
+    for (const [id, key, tool] of [
+      ["tool-selection", "m", tools.SelectRectangle],
+      ["tool-select-lasso", "l", tools.SelectLasso],
+      ["tool-select-magic-wand", "w", tools.SelectMagicWand],
+    ] as const) {
+      expect(item(id)!.checkVisibility()).toBe(true);
+      expect(item(id)!.querySelector('[aria-haspopup="menu"]')).toBeNull();
+      await userEvent.keyboard(key);
+      await expect.poll(() => editorState.selectedTool.name).toBe(tool.name);
+    }
+  });
+
   test("hides buttons, but keeps shortcuts of hidden tools", async () => {
     const { settings, editorState } = await renderToolbar();
 
