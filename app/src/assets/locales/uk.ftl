@@ -411,7 +411,14 @@ pattern-info-collection = Колекція
 pattern-info-set = Сет
 pattern-info-level = Складність
 pattern-info-level-none = Не вказано
-pattern-info-level-option = Рівень { $level }/{ $max }
+pattern-info-level-option = { $level ->
+   [1] Рівень { $level }/{ $max } · Beginner
+   [2] Рівень { $level }/{ $max } · Easy
+   [3] Рівень { $level }/{ $max } · Intermediate
+   [4] Рівень { $level }/{ $max } · Advanced
+   [5] Рівень { $level }/{ $max } · Expert
+  *[other] Рівень { $level }/{ $max }
+  }
 pattern-info-level-label = Назва рівня
 pattern-info-level-label-placeholder = напр. Beginner
 pattern-info-materials = Матеріали
@@ -875,6 +882,8 @@ pdf-export-output-charts = Схеми
 pdf-export-output-scale = Масштаб, %
 pdf-export-output-scale-description = 100% = реальний розмір вишивки за каунтом тканини (напр., 1,81 мм на клітинку для 14 каунта).
 pdf-export-output-margin = Поля сторінки, мм
+pdf-export-output-margins-lock = Змінювати всі поля разом
+pdf-export-output-margins-unlock = Змінювати кожне поле окремо
 pdf-export-output-margin-side = { $key ->
   *[marginTop] Верхнє
    [marginRight] Праве

@@ -215,6 +215,20 @@
   let center-x = calc.floor(fabric.width / 2)
   let center-y = calc.floor(fabric.height / 2)
 
+  // How far to move the number `n` along its side of the frame, so that it doesn't cover the centering mark there:
+  // the number goes right next to the mark, towards the start of the side or, where there is no room, towards its end.
+  // `pos` and `center` are the positions of the number's line and of the pattern center in the frame.
+  // The marks take one cell next to the frame, so labels farther than that never touch them.
+  let label-shift(n, pos, center, length, axis) = {
+    if not show-marks or cell <= label-gap or center < 0pt or center > length { return 0pt }
+    let half = measure(grid-label(n, size: label-size)).at(axis) / 2
+    let clearance = cell / 2 + half + grid-label-pad-ratio * label-size
+    let distance = pos - center
+    if calc.abs(distance.pt()) >= (cell / 2 + half).pt() { return 0pt }
+    let towards-start = if distance == 0pt { center >= clearance + half } else { distance < 0pt }
+    (if towards-start { -clearance } else { clearance }) - distance
+  }
+
   // Horizontal minor lines.
   for i in range(0, bounds.height + 1) {
     let y = i * cell
@@ -247,9 +261,10 @@
       let y = (i - bounds.y) * cell
       place(top + left, line(start: (0pt, y), end: (pw, y), stroke: strokes.major))
       // Anchor the number's right-center just left of the line, vertically centered on it.
-      if numbers-left { place(right + horizon, dx: -label-gap, dy: y, grid-label(i, size: label-size)) }
+      let ya = y + label-shift(i, y, (center-y - bounds.y) * cell, ph, "height")
+      if numbers-left { place(right + horizon, dx: -label-gap, dy: ya, grid-label(i, size: label-size)) }
       // Anchor the number's left-center just right of the line.
-      if numbers-right { place(left + horizon, dx: pw + label-gap, dy: y, grid-label(i, size: label-size)) }
+      if numbers-right { place(left + horizon, dx: pw + label-gap, dy: ya, grid-label(i, size: label-size)) }
     }
   }
 
@@ -260,9 +275,10 @@
       let x = (i - bounds.x) * cell
       place(top + left, line(start: (x, 0pt), end: (x, ph), stroke: strokes.major))
       // Anchor the number's bottom-center just above the line, horizontally centered on it.
-      if numbers-top { place(center + bottom, dx: x, dy: -label-gap, grid-label(i, size: label-size)) }
+      let xa = x + label-shift(i, x, (center-x - bounds.x) * cell, pw, "width")
+      if numbers-top { place(center + bottom, dx: xa, dy: -label-gap, grid-label(i, size: label-size)) }
       // Anchor the number's top-center just below the line.
-      if numbers-bottom { place(center + top, dx: x, dy: ph + label-gap, grid-label(i, size: label-size)) }
+      if numbers-bottom { place(center + top, dx: xa, dy: ph + label-gap, grid-label(i, size: label-size)) }
     }
   }
 

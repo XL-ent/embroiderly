@@ -8,8 +8,10 @@ import {
   PDF_OUTPUT_SETTINGS_FILE_NAME,
   createPdfOutputSettingsAsset,
   readPdfOutputSettings,
+  switchPdfPaper,
   templateUsesOutputSettings,
 } from "./index.ts";
+import type { PdfOutputSettingsInput } from "./index.ts";
 
 describe("PDF output settings", () => {
   test("falls back to defaults when the settings file is missing", () => {
@@ -34,7 +36,11 @@ describe("PDF output settings", () => {
       fileName: PDF_OUTPUT_SETTINGS_FILE_NAME,
       content: new TextEncoder().encode('{"paper":"fit"}'),
     });
-    expect(readPdfOutputSettings([partial])).toEqual({ ...DEFAULT_PDF_OUTPUT_SETTINGS, paper: "fit" });
+    expect(readPdfOutputSettings([partial])).toEqual({
+      ...DEFAULT_PDF_OUTPUT_SETTINGS,
+      paper: "fit",
+      monoChart: false,
+    });
 
     const invalid = new PdfAsset({ fileName: PDF_OUTPUT_SETTINGS_FILE_NAME, content: new TextEncoder().encode("{") });
     expect(readPdfOutputSettings([invalid])).toEqual(DEFAULT_PDF_OUTPUT_SETTINGS);
@@ -79,6 +85,20 @@ describe("normalizePdfOutputSettings", () => {
     expect(settings).toMatchObject({ marginTop: 12, marginRight: 12, marginBottom: 12, marginLeft: 20 });
     expect(settings.profiles["us-letter"]).toMatchObject({ marginTop: 8, marginLeft: 8 });
     expect(settings).not.toHaveProperty("margin");
+  });
+
+  test("leaves the monochrome chart out of the one-page file by default", () => {
+    const profilesOf = (settings: PdfOutputSettingsInput) => {
+      const { a4, fit } = normalizePdfOutputSettings(settings).profiles;
+      return { a4: a4.monoChart, fit: fit.monoChart };
+    };
+    expect(profilesOf({})).toEqual({ a4: true, fit: false });
+    expect(profilesOf({ paper: "fit" })).toEqual({ a4: true, fit: false });
+    expect(profilesOf({ monoChart: true })).toEqual({ a4: true, fit: false });
+    // Turned on for the one-page file on purpose.
+    expect(profilesOf({ profiles: { fit: { monoChart: true } } })).toEqual({ a4: true, fit: true });
+    expect(profilesOf({ paper: "fit", monoChart: true })).toEqual({ a4: true, fit: true });
+    expect(switchPdfPaper(normalizePdfOutputSettings({}), "fit").monoChart).toBe(false);
   });
 
   test("passes the largest margin to templates that read a single one", () => {

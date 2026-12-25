@@ -411,7 +411,14 @@ pattern-info-collection = Collection
 pattern-info-set = Set
 pattern-info-level = Difficulty
 pattern-info-level-none = Not set
-pattern-info-level-option = Level { $level }/{ $max }
+pattern-info-level-option = { $level ->
+   [1] Level { $level }/{ $max } · Beginner
+   [2] Level { $level }/{ $max } · Easy
+   [3] Level { $level }/{ $max } · Intermediate
+   [4] Level { $level }/{ $max } · Advanced
+   [5] Level { $level }/{ $max } · Expert
+  *[other] Level { $level }/{ $max }
+  }
 pattern-info-level-label = Difficulty name
 pattern-info-level-label-placeholder = e.g. Beginner
 pattern-info-materials = Materials
@@ -870,6 +877,8 @@ pdf-export-output-charts = Charts
 pdf-export-output-scale = Scale, %
 pdf-export-output-scale-description = 100% = the real size of the embroidery for the fabric count (e.g. 1.81 mm per cell on 14 count).
 pdf-export-output-margin = Page margins, mm
+pdf-export-output-margins-lock = Change all margins together
+pdf-export-output-margins-unlock = Change each margin on its own
 pdf-export-output-margin-side = { $key ->
   *[marginTop] Top
    [marginRight] Right
