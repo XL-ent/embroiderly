@@ -46,6 +46,17 @@ impl History {
     self.redo_stack.len()
   }
 
+  /// Returns the number of steps which can be undone. Unlike `undo_stack_len`, checkpoints aren't counted,
+  /// so saving the pattern doesn't change it.
+  #[must_use]
+  pub fn undo_depth(&self) -> usize {
+    self
+      .undo_stack
+      .iter()
+      .filter(|entry| !matches!(entry, HistoryEntry::Checkpoint))
+      .count()
+  }
+
   /// Returns whether the undo stack is empty.
   #[must_use]
   pub const fn undo_stack_is_empty(&self) -> bool {

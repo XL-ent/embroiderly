@@ -124,6 +124,13 @@ function showView(view: "image" | "pattern") {
   if (view === "pattern") pickingBackground.value = false;
 }
 
+/** Shows the image to crop it; pressed again after the area is selected, shows the cropped pattern. */
+function toggleCropping() {
+  const finished = previewView.value === "image" && !pickingBackground.value && isCropped.value;
+  pickingBackground.value = false;
+  showView(finished ? "pattern" : "image");
+}
+
 function startPickingBackground() {
   pickingBackground.value = !pickingBackground.value;
   if (pickingBackground.value) previewView.value = "image";
@@ -486,7 +493,7 @@ async function detach() {
                 variant="outline"
                 color="neutral"
                 :disabled="!imageFile"
-                @click="showView('image')"
+                @click="toggleCropping"
               />
               <Button
                 :label="$t('image-import-crop-reset')"

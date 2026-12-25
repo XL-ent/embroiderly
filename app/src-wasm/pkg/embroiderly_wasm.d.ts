@@ -167,6 +167,10 @@ export class EditorWrapper {
      */
     undo(project_id: string, single: boolean): Promise<void>;
     /**
+     * Returns the number of steps which can be undone in the pattern with the given ID.
+     */
+    undoDepth(project_id: string): number;
+    /**
      * Updates display settings.
      */
     updateDisplaySettings(project_id: string, settings_data: Uint8Array): Promise<void>;
@@ -358,6 +362,7 @@ export interface InitOutput {
     readonly editorwrapper_sortPalette: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly editorwrapper_startTransaction: (a: number, b: number, c: number) => any;
     readonly editorwrapper_undo: (a: number, b: number, c: number, d: number) => any;
+    readonly editorwrapper_undoDepth: (a: number, b: number, c: number) => [number, number, number];
     readonly editorwrapper_updateDisplaySettings: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly editorwrapper_updateFabric: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly editorwrapper_updateGrid: (a: number, b: number, c: number, d: number, e: number) => any;

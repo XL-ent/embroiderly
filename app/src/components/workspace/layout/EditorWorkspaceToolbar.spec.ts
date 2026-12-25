@@ -45,6 +45,17 @@ describe("EditorWorkspaceToolbar", () => {
     await expect.element(columns).toHaveAttribute("aria-pressed", "true");
   });
 
+  test("shows the shortcut in the tooltip on a narrow window", async () => {
+    // The default width of the test page is under 1024px, as of an application window on a scaled display.
+    expect(window.innerWidth).toBeLessThan(1024);
+    await renderToolbar();
+    await userEvent.hover(item("file-create")!);
+
+    await expect
+      .poll(() => document.querySelector<HTMLElement>('[data-slot="kbds"]')?.checkVisibility() ?? false)
+      .toBe(true);
+  });
+
   test("shows every selection tool as a separate button", async () => {
     const { editorState } = await renderToolbar();
 
