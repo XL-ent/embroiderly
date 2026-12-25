@@ -1,3 +1,4 @@
+import { FullStitchKind } from "~/lib/pattern/";
 import { magicWandMask, SelectionCombineMode, SelectionMask } from "~/lib/selection/";
 
 import type { PatternEditorTool, PatternEditorToolContext } from "./index.ts";
@@ -11,11 +12,15 @@ export enum SelectionShape {
   MagicWand = "magic-wand",
 }
 
+/** How far (in screen pixels) the pointer must go to count as dragging, so an unsteady click is still a click. */
+const DRAG_THRESHOLD = 5;
+
 /**
  * Selects pattern cells.
  *
  * A new selection replaces the current one; with `Shift` it's added to it, with `Alt` it's subtracted from it.
  * A click without dragging (rectangle, lasso) drops the selection.
+ * So does a click of the magic wand outside the selection where there are no crosses.
  */
 export class SelectionTool implements PatternEditorTool {
   readonly name: string;
@@ -24,6 +29,9 @@ export class SelectionTool implements PatternEditorTool {
   private mode = SelectionCombineMode.Replace;
   private points: { x: number; y: number }[] = [];
   private active = false;
+  /** Where the pointer was pressed, in screen pixels. */
+  private pressedAt = { x: 0, y: 0 };
+  private dragged = false;
 
   constructor(shape: SelectionShape) {
     this.shape = shape;
@@ -46,7 +54,9 @@ export class SelectionTool implements PatternEditorTool {
 
     const { width, height } = context.pattern.fabric;
     let mask: SelectionMask | undefined;
-    if (this.shape === SelectionShape.Rectangle) {
+    if (!this.dragged) {
+      mask = undefined;
+    } else if (this.shape === SelectionShape.Rectangle) {
       const start = cellAt(context.start);
       const end = cellAt(context.end);
       // A click without dragging over cells.
@@ -67,18 +77,29 @@ export class SelectionTool implements PatternEditorTool {
       this.active = true;
       this.mode = mode;
       this.points = [];
+      this.pressedAt = { x: event.global.x, y: event.global.y };
+      this.dragged = false;
 
       if (this.shape === SelectionShape.MagicWand) {
         const { x, y } = cellAt(context.end);
         const { width, height } = pattern.fabric;
         const layer = pattern.layers.get(context.layerIndex);
         const contiguous = !context.modifiers.mod1;
-        const mask = magicWandMask(layer ? [layer] : [], width, height, x, y, contiguous);
-        // Clicking outside the pattern does nothing.
-        if (x >= 0 && y >= 0 && x < width && y < height) this.commit(context, mask);
+        const inside = x >= 0 && y >= 0 && x < width && y < height;
+
+        const current = context.ui.selection.get();
+        if (current && contiguous && mode === SelectionCombineMode.Replace && !(inside && current.has(x, y))) {
+          const hasCross =
+            inside && layer?.fullstitches.some((s) => s.kind === FullStitchKind.Full && s.x === x && s.y === y);
+          if (!hasCross) return this.commit(context, undefined);
+        }
+
+        if (inside) this.commit(context, magicWandMask(layer ? [layer] : [], width, height, x, y, contiguous));
         return;
       }
     }
+
+    this.dragged ||= Math.hypot(event.global.x - this.pressedAt.x, event.global.y - this.pressedAt.y) >= DRAG_THRESHOLD;
 
     if (this.shape === SelectionShape.Rectangle) {
       const start = cellAt(context.start);

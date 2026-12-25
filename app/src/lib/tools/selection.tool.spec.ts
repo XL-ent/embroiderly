@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { Fabric, Pattern } from "~/lib/pattern/";
+import { Fabric, FullStitch, FullStitchKind, Layer, Pattern } from "~/lib/pattern/";
 import { SelectionMask } from "~/lib/selection/";
 
 import { SelectionShape, SelectionTool } from "./selection.tool.ts";
@@ -20,7 +20,8 @@ function createSession(pattern: Pattern) {
     ({
       pattern,
       layerIndex: 0,
-      event: { type },
+      // A cell is 10 screen pixels.
+      event: { type, global: { x: end.x * 10, y: end.y * 10 } },
       modifiers: { mod1: false, mod2: false, mod3: false, ...mods },
       start,
       end,
@@ -69,7 +70,42 @@ describe("SelectionTool", () => {
     expect(rows(session.get())).toEqual(["....", "##..", "..##"]);
     expect(session.preview).toHaveBeenLastCalledWith(undefined);
 
-    drag({ x: 1.5, y: 1.5 }, { x: 1.6, y: 1.6 });
+    // An unsteady click over a cell border.
+    drag({ x: 0.9, y: 0.5 }, { x: 1.1, y: 0.6 }, { mod2: true });
+    expect(rows(session.get())).toEqual(["....", "##..", "..##"]);
+    drag({ x: 0.9, y: 0.5 }, { x: 1.1, y: 0.6 });
+    expect(session.get()).toBeUndefined();
+  });
+
+  test("magic wand: a click on an empty place outside the selection drops it", () => {
+    const pattern = createPattern();
+    const layer = new Layer(0);
+    layer.fullstitches = [new FullStitch({ x: 3, y: 0, palindex: 0, kind: FullStitchKind.Full })];
+    pattern.insertLayer(0, layer);
+    const session = createSession(pattern);
+    const tool = new SelectionTool(SelectionShape.MagicWand);
+    const click = (x: number, y: number, mods = {}) => {
+      tool.main(session.context("pointerdown", { x, y }, { x, y }, mods));
+      tool.release(session.context("pointerup", { x, y }, { x, y }, mods));
+    };
+
+    click(3.5, 0.5);
+    expect(session.get()?.size).toBe(1);
+    click(0.5, 0.5);
+    expect(session.get()).toBeUndefined();
+
+    // Without a selection, empty cells are selected as before; a cross replaces the selection.
+    click(0.5, 0.5);
+    expect(session.get()?.size).toBe(11);
+    click(3.5, 0.5);
+    expect(session.get()?.size).toBe(1);
+
+    // `Shift` adds to the selection.
+    click(0.5, 0.5, { mod2: true });
+    expect(session.get()?.size).toBe(12);
+
+    click(3.5, 0.5);
+    click(-2, 0.5);
     expect(session.get()).toBeUndefined();
   });
 
