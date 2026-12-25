@@ -121,8 +121,9 @@ const portalProps = usePortal(toRef(() => props.portal));
   white-space: nowrap;
 }
 
+/* Unlike in menus, the shortcut is shown on narrow windows too: a window on a scaled display is often under 64rem. */
 .kbds {
-  display: none;
+  display: inline-flex;
   flex-shrink: 0;
   gap: calc(var(--spacing) * 0.5);
   align-items: center;
@@ -131,10 +132,6 @@ const portalProps = usePortal(toRef(() => props.portal));
     content: "·";
 
     margin-inline-end: calc(var(--spacing) * 0.5);
-  }
-
-  @media (width >= 64rem) {
-    display: inline-flex;
   }
 }
 

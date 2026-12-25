@@ -668,4 +668,27 @@ mod transactions {
     assert_eq!(history.redo_stack_len(), 0);
     assert!(!history.has_unsaved_changes());
   }
+
+  // The selection follows undone actions by this depth, so it must not depend on saving.
+  #[test]
+  fn test_undo_depth_ignores_checkpoints() {
+    let mut history = History::default();
+    let mut embproj = EmbroiderlyProject::default();
+
+    history.push_checkpoint();
+    assert_eq!(history.undo_depth(), 0);
+
+    history.push(EditorAction::Mock);
+    history.start_transaction();
+    history.push(EditorAction::Mock);
+    history.push(EditorAction::Mock);
+    history.end_transaction();
+    history.push_checkpoint();
+    assert_eq!(history.undo_depth(), 2);
+
+    history.undo_transaction(&mut embproj).unwrap();
+    assert_eq!(history.undo_depth(), 1);
+    history.redo_transaction(&mut embproj).unwrap();
+    assert_eq!(history.undo_depth(), 2);
+  }
 }

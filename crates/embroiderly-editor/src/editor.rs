@@ -119,6 +119,12 @@ impl Editor {
     Ok(())
   }
 
+  /// Returns the number of steps which can be undone on the pattern project.
+  pub fn undo_depth(&self, id: &EmbroiderlyProjectId) -> Result<usize> {
+    let history = self.histories.get(id).ok_or(Error::PatternNotFound(*id))?;
+    Ok(history.undo_depth())
+  }
+
   /// Checks if the pattern has unsaved changes.
   pub fn has_unsaved_changes(&self, id: &EmbroiderlyProjectId) -> Result<bool> {
     let history = self.histories.get(id).ok_or(Error::PatternNotFound(*id))?;

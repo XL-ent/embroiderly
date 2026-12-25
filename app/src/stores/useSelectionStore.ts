@@ -18,6 +18,7 @@ import {
   rotateMask,
   rotateSelection,
   SelectionMask,
+  SelectionTransformHistory,
 } from "~/lib/selection/";
 import type { LayerChanges, SelectionFragment } from "~/lib/selection/";
 import { tools } from "~/lib/tools/";
@@ -74,6 +75,10 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
 
   const selections = shallowRef(new Map<string, SelectionMask>());
   const histories = new Map<string, SelectionHistory>();
+  /** Flips and rotations of the selections, undone and redone together with the pattern changes. */
+  const transforms = new Map<string, SelectionTransformHistory>();
+  /** The number of pattern undos and redos in progress. */
+  let replaying = 0;
   /** Bumped on history changes, so `canUndo`/`canRedo` are recomputed. */
   const historyVersion = shallowRef(0);
   const clipboard = shallowRef<Clipboard>();
@@ -151,6 +156,7 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
 
   events.on("app:pattern-changed", (patternId) => {
     if (histories.delete(patternId)) historyVersion.value++;
+    if (!replaying) transforms.get(patternId)?.dropRedo();
   });
 
   /** Returns the selection of a pattern, if it matches the pattern's size (it's dropped when the fabric is resized). */
@@ -201,6 +207,37 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     return !pattern.isNil && (histories.get(pattern.id)?.undo.length ?? 0) > 0;
   });
 
+  /** Undoes or redoes the last pattern change; the selection flipped or rotated by it follows the crosses. */
+  async function replayPattern(replay: () => Promise<void>) {
+    const pattern = patternStore.pattern;
+    const depth = patternStore.undoDepth();
+    replaying++;
+    try {
+      await replay();
+    } finally {
+      replaying--;
+    }
+    if (patternStore.pattern.id !== pattern.id) return;
+    const current = get(pattern);
+    const mask = transforms.get(pattern.id)?.follow(current, depth, patternStore.undoDepth());
+    if (mask && mask !== current) set(pattern.id, mask);
+  }
+
+  /** Applies the changes which flip or rotate the selected crosses, and makes the selection follow them. */
+  async function transform(changes: LayerChanges[], before: SelectionMask, after: SelectionMask) {
+    const { id } = patternStore.pattern;
+    const depth = patternStore.undoDepth();
+    await apply(changes);
+    const newDepth = patternStore.undoDepth();
+    // Without crosses only the selection changes, so it's an undo step of its own.
+    setActive(after, { record: newDepth === depth });
+    if (newDepth === depth) return;
+
+    const history = transforms.get(id) ?? new SelectionTransformHistory();
+    history.push({ before, after, depth: newDepth });
+    transforms.set(id, history);
+  }
+
   /** Undoes the last selection change if there is one since the last pattern change, otherwise the last pattern change. */
   async function undo() {
     const pattern = patternStore.pattern;
@@ -210,7 +247,7 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     if (f) {
       floating.value = undefined;
       set(pattern.id, undefined);
-      if (f.lifted) await patternStore.undo();
+      if (f.lifted) await replayPattern(patternStore.undo);
       return;
     }
     const history = histories.get(pattern.id);
@@ -220,7 +257,7 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
       historyVersion.value++;
       return;
     }
-    await patternStore.undo();
+    await replayPattern(patternStore.undo);
   }
 
   /** Redoes the last undone selection change, otherwise the last undone pattern change. */
@@ -234,7 +271,7 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
       historyVersion.value++;
       return;
     }
-    await patternStore.redo();
+    await replayPattern(patternStore.redo);
   }
 
   function selectAll() {
@@ -306,9 +343,8 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     if (!mask) return;
     const f = floatingOf(patternStore.pattern);
     if (f) return setFloating({ ...f, fragment: flipFragment(f.fragment, direction) });
-    await apply(changesOfTargetLayers((layer) => flipSelection(layer, mask, direction)));
-    // The selection follows the mirrored crosses.
-    setActive(mask.flip(direction), { record: false });
+    const changes = changesOfTargetLayers((layer) => flipSelection(layer, mask, direction));
+    await transform(changes, mask, mask.flip(direction));
   }
 
   /** Rotates the selection by 90° clockwise. */
@@ -317,8 +353,11 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     if (!mask) return;
     const f = floatingOf(patternStore.pattern);
     if (f) return setFloating({ ...f, fragment: rotateFragment(f.fragment) });
-    await apply(changesOfTargetLayers((layer) => rotateSelection(layer, mask)));
-    setActive(rotateMask(mask), { record: false });
+    await transform(
+      changesOfTargetLayers((layer) => rotateSelection(layer, mask)),
+      mask,
+      rotateMask(mask),
+    );
   }
 
   /**

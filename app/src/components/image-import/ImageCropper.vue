@@ -27,6 +27,8 @@ const emit = defineEmits<{ pick: [x: number, y: number] }>();
 
 /** The smallest crop side in source pixels. */
 const MIN_SIZE = 1;
+/** How far (in screen pixels) the pointer must go to start a new area, so a click doesn't crop to a few pixels. */
+const NEW_AREA_THRESHOLD = 4;
 const HANDLES: Handle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 
 const container = useTemplateRef("container");
@@ -56,6 +58,12 @@ const cropStyle = computed(() => {
   };
 });
 
+/** Whether the crop area is the whole image. There is no room to move it, so dragging selects a new area instead. */
+const isWhole = computed(() => {
+  const [w, h] = props.imageSize;
+  return crop.value.width === w && crop.value.height === h;
+});
+
 const frame = useTemplateRef("frame");
 
 /** Converts pointer coordinates into source image pixels. */
@@ -71,6 +79,8 @@ function clamp(value: number, min: number, max: number) {
 interface Drag {
   mode: "move" | "new" | Handle;
   start: [number, number];
+  /** Whether the pointer has gone far enough to change the crop area. */
+  started: boolean;
   initial: CropOptions;
 }
 const drag = ref<Drag | null>(null);
@@ -86,7 +96,8 @@ function onPointerDown(e: PointerEvent, mode?: Drag["mode"]) {
 
   e.preventDefault();
   frame.value!.setPointerCapture(e.pointerId);
-  drag.value = { mode: mode ?? "new", start: point, initial: { ...crop.value } };
+  const actualMode = !mode || (mode === "move" && isWhole.value) ? "new" : mode;
+  drag.value = { mode: actualMode, start: point, started: actualMode !== "new", initial: { ...crop.value } };
 }
 
 function onPointerMove(e: PointerEvent) {
@@ -95,6 +106,12 @@ function onPointerMove(e: PointerEvent) {
   const [imageWidth, imageHeight] = props.imageSize;
   const [px, py] = toImagePoint(e);
   const { mode, start, initial } = drag.value;
+
+  if (!drag.value.started) {
+    const distance = Math.hypot((px - start[0]) * scale.value, (py - start[1]) * verticalScale.value);
+    if (distance < NEW_AREA_THRESHOLD) return;
+    drag.value.started = true;
+  }
 
   if (mode === "move") {
     const x = clamp(Math.round(initial.x + px - start[0]), 0, imageWidth - initial.width);
@@ -149,7 +166,12 @@ function onPointerUp(e: PointerEvent) {
       @pointercancel="onPointerUp"
     >
       <img :src="src" alt="" draggable="false" :class="$style.image" :style="{ filter }" />
-      <div :class="$style.crop" :style="cropStyle" @pointerdown.stop="onPointerDown($event, 'move')">
+      <div
+        data-testid="crop-area"
+        :class="[$style.crop, { [$style.whole]: isWhole }]"
+        :style="cropStyle"
+        @pointerdown.stop="onPointerDown($event, 'move')"
+      >
         <template v-if="!picking">
           <span
             v-for="handle in HANDLES"
@@ -219,6 +241,10 @@ function onPointerUp(e: PointerEvent) {
   box-shadow:
     0 0 0 1px rgb(0 0 0 / 60%),
     0 0 0 9999px rgb(0 0 0 / 45%);
+
+  &.whole {
+    cursor: crosshair;
+  }
 
   .picking & {
     cursor: copy;

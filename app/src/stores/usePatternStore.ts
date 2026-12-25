@@ -339,6 +339,11 @@ export const usePatternStore = defineStore("embroiderly-pattern", () => {
     await editor.redo(pattern.value.id, options?.single ?? false);
   }
 
+  /** The number of steps which can be undone. */
+  function undoDepth() {
+    return pattern.value.isNil ? 0 : editor.undoDepth(pattern.value.id);
+  }
+
   async function startTransaction() {
     if (pattern.value.isNil) return;
     await editor.startTransaction(pattern.value.id);
@@ -386,6 +391,7 @@ export const usePatternStore = defineStore("embroiderly-pattern", () => {
     updatePatternMeta,
     undo,
     redo,
+    undoDepth,
     startTransaction,
     endTransaction,
   };

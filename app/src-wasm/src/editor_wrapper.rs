@@ -360,6 +360,12 @@ impl EditorWrapper {
     self.end_transaction_impl(project_id).await
   }
 
+  /// Returns the number of steps which can be undone in the pattern with the given ID.
+  #[wasm_bindgen(js_name = "undoDepth")]
+  pub fn undo_depth(&self, project_id: &str) -> Result<usize, Error> {
+    self.undo_depth_impl(project_id)
+  }
+
   /// Checks if the pattern with the given ID has unsaved changes.
   #[wasm_bindgen(js_name = "hasUnsavedChanges")]
   pub fn has_unsaved_changes(&self, project_id: &str) -> Result<bool, Error> {
@@ -1303,6 +1309,12 @@ impl EditorWrapper {
       return Err(e);
     }
     Ok(())
+  }
+
+  #[tracing::instrument(name = "EditorWrapper::undo_depth", level = "debug", skip(self), ret, err)]
+  fn undo_depth_impl(&self, project_id: &str) -> Result<usize, Error> {
+    let project_id = project_id.parse::<EmbroiderlyProjectId>()?;
+    Ok(self.run(|editor| editor.undo_depth(&project_id))?)
   }
 
   #[tracing::instrument(name = "EditorWrapper::has_unsaved_changes", level = "debug", skip(self), ret, err)]
