@@ -727,6 +727,15 @@ image-import-background-contiguous = Лише фон, що торкається 
 image-import-view-image = Зображення
 image-import-view-pattern = Схема
 
+image-import-priority = Пріоритетні кольори
+image-import-priority-hint = Виділіть на зображенні ділянки, кольори яких найважливіші.
+image-import-priority-areas = Виділено ділянок: { $count }.
+image-import-priority-rect = Виділити прямокутником
+image-import-priority-lasso = Виділити ласо
+image-import-priority-undo = Скасувати останнє виділення
+image-import-priority-share = Частка палітри для пріоритетних кольорів
+image-import-priority-drag-hint = Обведіть ділянку мишею. Можна виділити кілька, потім відкрийте «Схема».
+
 image-import-quant = Зменшення кольорів
 image-import-quant-sampling = Точність вибірки
 

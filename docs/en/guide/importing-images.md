@@ -79,6 +79,18 @@ More colors preserve details and smooth gradients but make the pattern more comp
 
 > You can use up to 256 colors from the selected palette, though patterns with that many colors are extremely time-consuming to complete.
 
+## Priority Colors
+
+Small but important details (eyes, lips, a flower on a large background) take up little space, so their colors may get lost.
+To prevent this, select such areas in the **Priority Colors** group:
+
+1. Click the rectangle or lasso button and outline an area on the image. You can select several areas.
+2. Use the **Palette Share for Priority Colors** slider to set how many palette colors are picked from the selected areas. The rest are picked from the whole image.
+
+The **Undo Last Selection** button removes the area selected last.
+
+> If the areas need fewer colors than their share, the spare ones go to the rest of the image.
+
 ## Advanced Options
 
 The image import process provides two advanced option groups that control how your image is converted to stitches.

@@ -1,5 +1,10 @@
 import type { AdjustmentOptions, CropOptions, ImageImportOptions } from "@embroiderly/image-import";
 
+/** A point in source image pixels. */
+export type AreaPoint = [x: number, y: number];
+/** A polygon that encloses an area of the source image. */
+export type PriorityArea = AreaPoint[];
+
 /** All settings the user can change in the import dialog, except for the palette choice. */
 export interface ImageImportSettings {
   crop: CropOptions;
@@ -9,7 +14,9 @@ export interface ImageImportSettings {
   removeBackground: boolean;
   background: { color: string; tolerance: number; contiguous: boolean };
   adjustments: AdjustmentOptions;
-  options: Omit<Required<ImageImportOptions>, "crop" | "background" | "adjustments">;
+  /** The areas whose colors are given priority, and the share of the palette for them. */
+  priority: { areas: PriorityArea[]; share: number };
+  options: Omit<Required<ImageImportOptions>, "crop" | "background" | "adjustments" | "priority">;
   applyDithering: boolean;
 }
 
