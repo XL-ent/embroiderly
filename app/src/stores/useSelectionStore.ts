@@ -17,22 +17,20 @@ import {
   placeFragment,
   rotateMask,
   rotateSelection,
+  SelectionHistory,
   SelectionMask,
-  SelectionTransformHistory,
 } from "~/lib/selection/";
-import type { LayerChanges, SelectionFragment } from "~/lib/selection/";
+import type { LayerChanges, SelectionFragment, SelectionHistoryEntry } from "~/lib/selection/";
 import { tools } from "~/lib/tools/";
 import type { PatternEditorTool } from "~/lib/tools/";
 
 import { useEditorStateStore } from "./useEditorStateStore.ts";
 import { usePatternStore } from "./usePatternStore.ts";
 
-/** How many selection changes can be undone. */
-const SELECTION_HISTORY_LIMIT = 50;
-
-interface SelectionHistory {
-  undo: (SelectionMask | undefined)[];
-  redo: (SelectionMask | undefined)[];
+/** What is selected in a pattern. */
+interface SelectionSnapshot {
+  mask?: SelectionMask;
+  floating?: FloatingFragment;
 }
 
 /** The fragment in the clipboard and the colors of its crosses (to find or add them in the target palette). */
@@ -54,8 +52,6 @@ export interface FloatingFragment {
   fragment: SelectionFragment;
   /** The colors of the fragment's crosses by their palette index in the source pattern. */
   palette: Map<number, PaletteItem>;
-  /** Whether the fragment was lifted from this pattern (removing its crosses is a separate undo step). */
-  lifted: boolean;
 }
 
 /** How far a fragment pasted into its own pattern is shifted from the original, so the paste is visible. */
@@ -64,8 +60,8 @@ const PASTE_OFFSET = 2;
 /**
  * Holds the selected cells of every open pattern and runs the actions on the selection of the active pattern.
  *
- * Selection changes have their own short history: `Ctrl+Z` first undoes the selection changes made since the last
- * change of the pattern, then the pattern changes. Any pattern change (including its undo) drops that history.
+ * Every action on the selection is undone in one step (`Ctrl+Z`) together with its crosses,
+ * so the outline is always where it was before the action (see `SelectionHistory`).
  */
 export const useSelectionStore = defineStore("embroiderly-selection", () => {
   const patternStore = usePatternStore();
@@ -74,13 +70,9 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
   const { ensurePaletteItem } = usePaletteTransfer();
 
   const selections = shallowRef(new Map<string, SelectionMask>());
-  const histories = new Map<string, SelectionHistory>();
-  /** Flips and rotations of the selections, undone and redone together with the pattern changes. */
-  const transforms = new Map<string, SelectionTransformHistory>();
-  /** The number of pattern undos and redos in progress. */
-  let replaying = 0;
-  /** Bumped on history changes, so `canUndo`/`canRedo` are recomputed. */
-  const historyVersion = shallowRef(0);
+  const histories = new Map<string, SelectionHistory<SelectionSnapshot>>();
+  /** Whether a pattern step is being undone or redone. */
+  let replaying = false;
   const clipboard = shallowRef<Clipboard>();
   const floating = shallowRef<FloatingFragment>();
   /** The selection tool used last, to return to it from the move tool. */
@@ -103,12 +95,62 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     set(f.patternId, floatingMask(f));
   }
 
-  /** Places the floating fragment of the active pattern, replacing the crosses under it (one undo step). */
-  async function placeFloating() {
-    const f = floatingOf(patternStore.pattern);
+  /** What is selected in a pattern now. */
+  function snapshot(patternId: string): SelectionSnapshot {
+    return {
+      mask: selections.value.get(patternId),
+      floating: floating.value?.patternId === patternId ? floating.value : undefined,
+    };
+  }
+
+  function restore(patternId: string, state: SelectionSnapshot) {
+    set(patternId, state.mask);
+    if (state.floating || floating.value?.patternId === patternId) floating.value = state.floating;
+  }
+
+  function historyOf(patternId: string) {
+    let history = histories.get(patternId);
+    if (!history) histories.set(patternId, (history = new SelectionHistory()));
+    return history;
+  }
+
+  let queue: Promise<unknown> = Promise.resolve();
+  /** Runs actions one after another, so quick key presses don't mix up their steps. */
+  function enqueue(job: () => Promise<void> | void): Promise<void> {
+    const result = queue.then(job);
+    queue = result.catch(() => {});
+    return result;
+  }
+
+  /**
+   * Runs an action on the active pattern and remembers how it changed the selection.
+   * The action must not call other recorded actions.
+   */
+  function perform(action: () => Promise<void> | void, { mergeable = false } = {}) {
+    return enqueue(async () => {
+      const { id, isNil } = patternStore.pattern;
+      if (isNil) return;
+      const before = snapshot(id);
+      const from = patternStore.undoDepth();
+      try {
+        await action();
+      } finally {
+        record(id, { before, after: snapshot(id), from, to: patternStore.undoDepth(), mergeable });
+      }
+    });
+  }
+
+  function record(patternId: string, entry: SelectionHistoryEntry<SelectionSnapshot>) {
+    const { before, after } = entry;
+    // Such a step belongs only to the pattern.
+    if (before.mask === after.mask && before.floating === after.floating) return;
+    historyOf(patternId).push(entry);
+  }
+
+  /** Adds the crosses of a fragment to the active pattern, replacing the ones under it (one undo step). */
+  async function place(f: FloatingFragment) {
     const target = targetLayers()[0];
-    if (!f || !target) return;
-    floating.value = undefined;
+    if (!target) return;
 
     const { width, height } = patternStore.pattern.fabric;
     await apply([], async () => {
@@ -122,6 +164,19 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     });
   }
 
+  /** Places the floating fragment of the active pattern, if any. */
+  async function dropFloating() {
+    const f = floatingOf(patternStore.pattern);
+    if (!f) return;
+    floating.value = undefined;
+    await place(f);
+  }
+
+  /** Places the floating fragment of the active pattern, replacing the crosses under it (one undo step). */
+  function placeFloating() {
+    return perform(dropFloating);
+  }
+
   /** Returns the floating fragment of the active pattern, lifting the selected crosses into one if there is none. */
   async function liftSelection(): Promise<FloatingFragment | undefined> {
     const existing = floatingOf(patternStore.pattern);
@@ -133,15 +188,9 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     const fragment = copySelection(target.layer, mask);
     if (!fragment) return undefined;
 
+    const palette = paletteOf(fragment);
     await apply(changesOfTargetLayers((layer) => deleteSelection(layer, mask)));
-    const f: FloatingFragment = {
-      patternId: patternStore.pattern.id,
-      fragment,
-      palette: paletteOf(fragment),
-      lifted: true,
-    };
-    setFloating(f);
-    return f;
+    return { patternId: patternStore.pattern.id, fragment, palette };
   }
 
   /** The palette items of the fragment's crosses in the active pattern. */
@@ -155,8 +204,7 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
   }
 
   events.on("app:pattern-changed", (patternId) => {
-    if (histories.delete(patternId)) historyVersion.value++;
-    if (!replaying) transforms.get(patternId)?.dropRedo();
+    if (!replaying) histories.get(patternId)?.patternChanged();
   });
 
   /** Returns the selection of a pattern, if it matches the pattern's size (it's dropped when the fabric is resized). */
@@ -179,114 +227,81 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
   const hasSelection = computed(() => active.value !== undefined);
 
   /**
-   * Replaces the selection of the active pattern.
-   * @param record Whether the change can be undone (the user selected something), or it follows a pattern change.
+   * Replaces the selection of the active pattern. The floating fragment is placed where it is.
+   * The selection changes right away; the returned promise waits until the fragment is placed.
    */
-  function setActive(mask: SelectionMask | undefined, { record = true }: { record?: boolean } = {}) {
+  async function setActive(mask: SelectionMask | undefined) {
     const pattern = patternStore.pattern;
     if (pattern.isNil) return;
-    // A new selection (or none) places the floating fragment where it is.
-    if (record && floatingOf(pattern)) void placeFloating();
+    const f = floatingOf(pattern);
     const previous = get(pattern);
-    if (previous === mask || (!previous && (!mask || mask.isEmpty))) return;
+    if (!f && (previous === mask || (!previous && (!mask || mask.isEmpty)))) return;
 
-    if (record) {
-      const history = histories.get(pattern.id) ?? { undo: [], redo: [] };
-      history.undo.push(previous);
-      if (history.undo.length > SELECTION_HISTORY_LIMIT) history.undo.shift();
-      history.redo = [];
-      histories.set(pattern.id, history);
-      historyVersion.value++;
-    }
+    const before = snapshot(pattern.id);
+    if (f) floating.value = undefined;
     set(pattern.id, mask);
+    const after = snapshot(pattern.id);
+
+    await enqueue(async () => {
+      const from = patternStore.undoDepth();
+      if (f) await place(f);
+      record(pattern.id, { before, after, from, to: patternStore.undoDepth() });
+    });
   }
 
-  const canUndoSelection = computed(() => {
-    void historyVersion.value;
-    const pattern = patternStore.pattern;
-    return !pattern.isNil && (histories.get(pattern.id)?.undo.length ?? 0) > 0;
-  });
-
-  /** Undoes or redoes the last pattern change; the selection flipped or rotated by it follows the crosses. */
+  /** Undoes or redoes the last pattern step. */
   async function replayPattern(replay: () => Promise<void>) {
-    const pattern = patternStore.pattern;
-    const depth = patternStore.undoDepth();
-    replaying++;
+    replaying = true;
     try {
       await replay();
     } finally {
-      replaying--;
+      replaying = false;
     }
-    if (patternStore.pattern.id !== pattern.id) return;
-    const current = get(pattern);
-    const mask = transforms.get(pattern.id)?.follow(current, depth, patternStore.undoDepth());
-    if (mask && mask !== current) set(pattern.id, mask);
   }
 
-  /** Applies the changes which flip or rotate the selected crosses, and makes the selection follow them. */
-  async function transform(changes: LayerChanges[], before: SelectionMask, after: SelectionMask) {
-    const { id } = patternStore.pattern;
-    const depth = patternStore.undoDepth();
-    await apply(changes);
-    const newDepth = patternStore.undoDepth();
-    // Without crosses only the selection changes, so it's an undo step of its own.
-    setActive(after, { record: newDepth === depth });
-    if (newDepth === depth) return;
-
-    const history = transforms.get(id) ?? new SelectionTransformHistory();
-    history.push({ before, after, depth: newDepth });
-    transforms.set(id, history);
+  /** Undoes the last action: a change of the selection, of the pattern, or of both. */
+  function undo() {
+    return enqueue(async () => {
+      const { id, isNil } = patternStore.pattern;
+      if (isNil) return;
+      const history = historyOf(id);
+      const entry = history.nextUndo(patternStore.undoDepth());
+      if (!entry || entry.from !== entry.to) await replayPattern(patternStore.undo);
+      if (!entry) return;
+      history.undone(entry);
+      restore(id, entry.before);
+    });
   }
 
-  /** Undoes the last selection change if there is one since the last pattern change, otherwise the last pattern change. */
-  async function undo() {
-    const pattern = patternStore.pattern;
-    if (pattern.isNil) return;
-    // Undoing a floating fragment drops it; a lifted one goes back to its place.
-    const f = floatingOf(pattern);
-    if (f) {
-      floating.value = undefined;
-      set(pattern.id, undefined);
-      if (f.lifted) await replayPattern(patternStore.undo);
-      return;
-    }
-    const history = histories.get(pattern.id);
-    if (history?.undo.length) {
-      history.redo.push(get(pattern));
-      set(pattern.id, history.undo.pop());
-      historyVersion.value++;
-      return;
-    }
-    await replayPattern(patternStore.undo);
-  }
-
-  /** Redoes the last undone selection change, otherwise the last undone pattern change. */
-  async function redo() {
-    const pattern = patternStore.pattern;
-    if (pattern.isNil || floatingOf(pattern)) return;
-    const history = histories.get(pattern.id);
-    if (history?.redo.length) {
-      history.undo.push(get(pattern));
-      set(pattern.id, history.redo.pop());
-      historyVersion.value++;
-      return;
-    }
-    await replayPattern(patternStore.redo);
+  /** Redoes the last undone action. */
+  function redo() {
+    return enqueue(async () => {
+      const { id, isNil } = patternStore.pattern;
+      if (isNil) return;
+      const history = historyOf(id);
+      const depth = patternStore.undoDepth();
+      const entry = history.nextRedo(depth);
+      if (!entry && !history.canRedoPattern(depth)) return;
+      if (!entry || entry.from !== entry.to) await replayPattern(patternStore.redo);
+      if (!entry) return;
+      history.redone(entry);
+      restore(id, entry.after);
+    });
   }
 
   function selectAll() {
     const { fabric, isNil } = patternStore.pattern;
-    if (!isNil) setActive(SelectionMask.all(fabric.width, fabric.height));
+    if (!isNil) void setActive(SelectionMask.all(fabric.width, fabric.height));
   }
 
   function clear() {
-    setActive(undefined);
+    return setActive(undefined);
   }
 
   function invert() {
     const { fabric, isNil } = patternStore.pattern;
     if (isNil) return;
-    setActive((active.value ?? new SelectionMask(fabric.width, fabric.height)).invert());
+    void setActive((active.value ?? new SelectionMask(fabric.width, fabric.height)).invert());
   }
 
   /**
@@ -326,59 +341,73 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     }
   }
 
-  async function deleteSelected() {
+  /** Deletes the selected crosses; the selection stays, unless they were floating. */
+  async function deleteCrosses() {
     const mask = active.value;
     if (!mask) return;
     if (floatingOf(patternStore.pattern)) {
       // A pasted fragment is just dropped; the crosses of a lifted one are already removed.
-      floating.value = undefined;
-      set(patternStore.pattern.id, undefined);
+      restore(patternStore.pattern.id, {});
       return;
     }
     await apply(changesOfTargetLayers((layer) => deleteSelection(layer, mask)));
   }
 
-  async function flip(direction: "horizontal" | "vertical") {
-    const mask = active.value;
-    if (!mask) return;
-    const f = floatingOf(patternStore.pattern);
-    if (f) return setFloating({ ...f, fragment: flipFragment(f.fragment, direction) });
-    const changes = changesOfTargetLayers((layer) => flipSelection(layer, mask, direction));
-    await transform(changes, mask, mask.flip(direction));
+  function deleteSelected() {
+    return perform(deleteCrosses);
+  }
+
+  function flip(direction: "horizontal" | "vertical") {
+    return perform(async () => {
+      const mask = active.value;
+      if (!mask) return;
+      const f = floatingOf(patternStore.pattern);
+      if (f) return setFloating({ ...f, fragment: flipFragment(f.fragment, direction) });
+      await apply(changesOfTargetLayers((layer) => flipSelection(layer, mask, direction)));
+      // The selection follows the mirrored crosses.
+      set(patternStore.pattern.id, mask.flip(direction));
+    });
   }
 
   /** Rotates the selection by 90° clockwise. */
-  async function rotate() {
-    const mask = active.value;
-    if (!mask) return;
-    const f = floatingOf(patternStore.pattern);
-    if (f) return setFloating({ ...f, fragment: rotateFragment(f.fragment) });
-    await transform(
-      changesOfTargetLayers((layer) => rotateSelection(layer, mask)),
-      mask,
-      rotateMask(mask),
-    );
+  function rotate() {
+    return perform(async () => {
+      const mask = active.value;
+      if (!mask) return;
+      const f = floatingOf(patternStore.pattern);
+      if (f) return setFloating({ ...f, fragment: rotateFragment(f.fragment) });
+      await apply(changesOfTargetLayers((layer) => rotateSelection(layer, mask)));
+      set(patternStore.pattern.id, rotateMask(mask));
+    });
   }
 
   /**
    * Moves the selected crosses by the given number of cells.
    * They float over the pattern (lifted from it on the first move) and replace the crosses under them only when placed.
+   * @param nudge Whether it's a small move with the arrow keys: a row of them is undone in one step.
    */
-  async function move(dx: number, dy: number) {
-    if (dx === 0 && dy === 0) return;
-    const f = await liftSelection();
-    if (!f) return;
-    const { x, y } = f.fragment.origin;
-    setFloating({ ...f, fragment: { ...f.fragment, origin: { x: x + dx, y: y + dy } } });
+  function move(dx: number, dy: number, { nudge = false } = {}) {
+    return perform(
+      async () => {
+        if (dx === 0 && dy === 0) return;
+        const f = await liftSelection();
+        if (!f) return;
+        const { x, y } = f.fragment.origin;
+        setFloating({ ...f, fragment: { ...f.fragment, origin: { x: x + dx, y: y + dy } } });
+      },
+      { mergeable: nudge },
+    );
   }
 
   /** Fills the selection with the selected palette color. */
   async function fill() {
-    const mask = active.value;
     const palindex = editorStateStore.selectedPaletteItemIndex;
-    if (!mask || palindex === undefined) return;
+    if (!active.value || palindex === undefined) return;
     await placeFloating();
-    await apply(changesOfTargetLayers((layer) => fillSelection(layer, mask, palindex)));
+    await perform(async () => {
+      const mask = active.value;
+      if (mask) await apply(changesOfTargetLayers((layer) => fillSelection(layer, mask, palindex)));
+    });
   }
 
   /**
@@ -393,9 +422,11 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
 
     const selected = active.value?.has(x, y) ? active.value : undefined;
     await placeFloating();
-    await apply(
-      changesOfTargetLayers((layer) =>
-        recolorSelection(layer, selected ?? magicWandMask([layer], width, height, x, y, !wholeColor), palindex),
+    await perform(() =>
+      apply(
+        changesOfTargetLayers((layer) =>
+          recolorSelection(layer, selected ?? magicWandMask([layer], width, height, x, y, !wholeColor), palindex),
+        ),
       ),
     );
   }
@@ -418,10 +449,12 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     return true;
   }
 
-  async function cut() {
-    if (!copy()) return;
-    await deleteSelected();
-    if (!floatingOf(patternStore.pattern)) set(patternStore.pattern.id, undefined);
+  function cut() {
+    return perform(async () => {
+      if (!copy()) return;
+      await deleteCrosses();
+      set(patternStore.pattern.id, undefined);
+    });
   }
 
   /**
@@ -429,26 +462,27 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
    * at the place it was copied from (shifted a bit in its own pattern, so the paste is visible), kept inside the pattern.
    * Colors are matched by brand and number when it's placed; missing ones are added to the palette in the same undo step.
    */
-  async function paste() {
-    const content = clipboard.value;
-    const pattern = patternStore.pattern;
-    if (!content || pattern.isNil) return;
-    await placeFloating();
+  function paste() {
+    return perform(async () => {
+      const content = clipboard.value;
+      const pattern = patternStore.pattern;
+      if (!content || pattern.isNil) return;
+      await dropFloating();
 
-    const offset = content.patternId === pattern.id ? PASTE_OFFSET : 0;
-    const { origin } = content.fragment;
-    const position = fitFragment(
-      content.fragment,
-      origin.x + offset,
-      origin.y + offset,
-      pattern.fabric.width,
-      pattern.fabric.height,
-    );
-    setFloating({
-      patternId: pattern.id,
-      fragment: { ...content.fragment, origin: position },
-      palette: content.palette,
-      lifted: false,
+      const offset = content.patternId === pattern.id ? PASTE_OFFSET : 0;
+      const { origin } = content.fragment;
+      const position = fitFragment(
+        content.fragment,
+        origin.x + offset,
+        origin.y + offset,
+        pattern.fabric.width,
+        pattern.fabric.height,
+      );
+      setFloating({
+        patternId: pattern.id,
+        fragment: { ...content.fragment, origin: position },
+        palette: content.palette,
+      });
     });
   }
 
@@ -470,7 +504,6 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     active,
     hasSelection,
     hasClipboard,
-    canUndoSelection,
     setActive,
     undo,
     redo,

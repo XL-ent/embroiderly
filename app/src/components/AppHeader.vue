@@ -377,7 +377,7 @@ function handleSelectionKeys(e: KeyboardEvent) {
     if (target?.closest(navigation)) return;
     e.preventDefault();
     const [dx, dy] = arrows[e.key]!;
-    void selectionStore.move(dx, dy);
+    void selectionStore.move(dx, dy, { nudge: true });
   }
 }
 useEventListener(document, "keydown", handleSelectionKeys);

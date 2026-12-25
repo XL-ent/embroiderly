@@ -146,7 +146,7 @@ const canvasContextMenuOptions = computed<ContextMenuItem[][]>(() => {
         async onSelect() {
           // Stitch coordinates change, so the selection would point to other cells.
           await selectionStore.placeFloating();
-          selectionStore.clear();
+          await selectionStore.clear();
           const cropped = await patternStore.cropFabricToStitches();
           if (cropped) patternCanvas.value?.setCanvasZoom("fit");
           else toast.add({ title: fluent.$t("canvas-ctx-menu-crop-to-design-nothing") });
