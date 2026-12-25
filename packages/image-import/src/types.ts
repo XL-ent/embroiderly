@@ -40,6 +40,14 @@ export const AdjustmentOptionsSchema = b.struct({
 });
 export type AdjustmentOptions = b.infer<typeof AdjustmentOptionsSchema>;
 
+export const PriorityOptionsSchema = b.struct({
+  /** The polygons that enclose the areas, in source image pixels (regardless of the crop). */
+  areas: b.vec(b.vec(b.tuple(b.f32(), b.f32()))),
+  /** The share (`0..1`) of the palette to pick from the areas. The rest is picked from the whole image. */
+  share: b.f32(),
+});
+export type PriorityOptions = b.infer<typeof PriorityOptionsSchema>;
+
 export const ImageImportOptionsSchema = b.struct({
   patternSize: b.tuple(b.u16(), b.u16()),
   paletteSize: b.u32(),
@@ -48,5 +56,6 @@ export const ImageImportOptionsSchema = b.struct({
   crop: b.option(CropOptionsSchema),
   background: b.option(BackgroundOptionsSchema),
   adjustments: b.option(AdjustmentOptionsSchema),
+  priority: b.option(PriorityOptionsSchema),
 });
 export type ImageImportOptions = b.infer<typeof ImageImportOptionsSchema>;

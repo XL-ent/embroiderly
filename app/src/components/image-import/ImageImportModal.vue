@@ -21,7 +21,18 @@ import {
 
 import { useDebounceFn, useDropZone, useManualRefHistory, useMediaQuery } from "@vueuse/core";
 import { isEqual } from "es-toolkit";
-import { ref, reactive, onMounted, onUnmounted, computed, nextTick, shallowRef, useTemplateRef, watch } from "vue";
+import {
+  ref,
+  reactive,
+  onMounted,
+  onUnmounted,
+  computed,
+  nextTick,
+  shallowReactive,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from "vue";
 
 import { PatternCanvas } from "~/components/canvas/";
 import DialogWindowControls from "~/components/DialogWindowControls.vue";
@@ -34,7 +45,8 @@ import { PaletteSelect } from "../palette/";
 
 import { detectBackgroundColor, hexToRgb, loadImagePixels, pickPixelColor, rgbToHex } from "./image-pixels.ts";
 import ImageCropper from "./ImageCropper.vue";
-import type { ImageImportSettings, ImageImportState } from "./state.ts";
+import PriorityAreas from "./PriorityAreas.vue";
+import type { ImageImportSettings, ImageImportState, PriorityArea } from "./state.ts";
 
 interface ValueBounds {
   min: number;
@@ -103,7 +115,37 @@ const background = reactive({
   tolerance: 0.15,
   contiguous: true,
 });
-const pickingBackground = ref(false);
+
+/** What the pointer does on the source image. */
+const imageTool = ref<"crop" | "pick-background" | "priority-rect" | "priority-lasso">("crop");
+const pickingBackground = computed(() => imageTool.value === "pick-background");
+const priorityShape = computed(() => {
+  if (imageTool.value === "priority-rect") return "rect";
+  return imageTool.value === "priority-lasso" ? "lasso" : undefined;
+});
+
+const DEFAULT_PRIORITY_SHARE = 0.6;
+/**
+ * The areas whose colors are given priority, and the share of the palette for them.
+ * The areas are replaced as a whole.
+ */
+const priority = shallowReactive<{ areas: PriorityArea[]; share: number }>({
+  areas: [],
+  share: DEFAULT_PRIORITY_SHARE,
+});
+const PRIORITY_TOOLS = [
+  { tool: "priority-rect", icon: "select-rectangle", label: "image-import-priority-rect" },
+  { tool: "priority-lasso", icon: "select-lasso", label: "image-import-priority-lasso" },
+] as const;
+/** Turns an area selection tool on, or off if it is already in use. */
+function togglePriorityTool(tool: (typeof PRIORITY_TOOLS)[number]["tool"]) {
+  const active = previewView.value === "image" && imageTool.value === tool;
+  imageTool.value = active ? "crop" : tool;
+  previewView.value = "image";
+}
+function removeLastPriorityArea() {
+  priority.areas = priority.areas.slice(0, -1);
+}
 
 const ADJUSTMENTS = ["brightness", "contrast", "saturation"] as const;
 /** The color adjustments of the source image. */
@@ -119,25 +161,31 @@ function resetAdjustments() {
   for (const key of ADJUSTMENTS) adjustments[key] = 0;
 }
 
+const imageHint = computed(() => {
+  if (pickingBackground.value) return "image-import-background-pick-hint";
+  return priorityShape.value ? "image-import-priority-drag-hint" : "image-import-crop-drag-hint";
+});
+
 function showView(view: "image" | "pattern") {
   previewView.value = view;
-  if (view === "pattern") pickingBackground.value = false;
+  // The area selection tools stay on, so more areas can be added after looking at the pattern.
+  if (view === "pattern" && pickingBackground.value) imageTool.value = "crop";
 }
 
 /** Shows the image to crop it; pressed again after the area is selected, shows the cropped pattern. */
 function toggleCropping() {
-  const finished = previewView.value === "image" && !pickingBackground.value && isCropped.value;
-  pickingBackground.value = false;
+  const finished = previewView.value === "image" && imageTool.value === "crop" && isCropped.value;
+  imageTool.value = "crop";
   showView(finished ? "pattern" : "image");
 }
 
 function startPickingBackground() {
-  pickingBackground.value = !pickingBackground.value;
+  imageTool.value = pickingBackground.value ? "crop" : "pick-background";
   if (pickingBackground.value) previewView.value = "image";
 }
 
 function onImagePick(x: number, y: number) {
-  pickingBackground.value = false;
+  imageTool.value = "crop";
   if (!imagePixels.value) return;
   const color = pickPixelColor(imagePixels.value, x, y);
   if (!color) return;
@@ -168,6 +216,8 @@ async function loadImageFile(file: File) {
     imageDimensions.value = [width, height];
     crop.value = { x: 0, y: 0, width, height };
     resetAdjustments();
+    priority.areas = [];
+    priority.share = DEFAULT_PRIORITY_SHARE;
     stretch.value = 1;
     aspectRatioLocked.value = true;
 
@@ -227,7 +277,7 @@ const selectedPaletteBytes = ref<Uint8Array | null>(null);
 const selectedPaletteSize = ref(1);
 
 const applyDithering = ref(true);
-const imageImportOptions = reactive<Omit<Required<ImageImportOptions>, "crop" | "background" | "adjustments">>({
+const imageImportOptions = reactive<ImageImportSettings["options"]>({
   patternSize: [0, 0],
   paletteSize: 32,
   quantization: {
@@ -264,6 +314,9 @@ const imageImportOptionsValid = computed(() => {
   // Validate background options.
   if (removeBackground.value && !checkValueInBounds(background.tolerance, { min: 0, max: 1 })) return false;
 
+  // Validate priority options.
+  if (!checkValueInBounds(priority.share, { min: 0, max: 1 })) return false;
+
   // Validate quantization options.
   if (!checkValueInBounds(quantization.samplingFactor, { min: 0, max: 1 })) return false;
 
@@ -284,6 +337,7 @@ const settingsSnapshot = computed<ImageImportSettings>({
     removeBackground: removeBackground.value,
     background: { ...background },
     adjustments: { ...adjustments },
+    priority: { ...priority },
     options: JSON.parse(JSON.stringify(imageImportOptions)) as typeof imageImportOptions,
     applyDithering: applyDithering.value,
   }),
@@ -295,6 +349,7 @@ const settingsSnapshot = computed<ImageImportSettings>({
     removeBackground.value = snapshot.removeBackground;
     Object.assign(background, snapshot.background);
     Object.assign(adjustments, snapshot.adjustments);
+    Object.assign(priority, snapshot.priority);
     Object.assign(imageImportOptions, JSON.parse(JSON.stringify(snapshot.options)));
     applyDithering.value = snapshot.applyDithering;
     // Let the watchers see the restored values before reacting to changes again.
@@ -358,6 +413,7 @@ const updatePreview = useDebounceFn(
       crop: isCropped.value ? { ...crop.value } : null,
       background: backgroundOptions,
       adjustments: isAdjusted.value ? { ...adjustments } : null,
+      priority: priority.areas.length > 0 ? { ...priority } : null,
     };
 
     importing.value = true;
@@ -395,6 +451,7 @@ watch(
     removeBackground,
     background,
     adjustments,
+    priority,
   ],
   () => updatePreview(),
   { flush: "post", deep: true },
@@ -579,6 +636,52 @@ async function detach() {
             <InputNumberSlider v-model="imageImportOptions.paletteSize" v-bind="paletteSizeBounds" />
           </FormField>
 
+          <FormFieldSet :legend="$t('image-import-priority')" :class="$style.fieldset">
+            <div :class="$style.hint">
+              {{
+                priority.areas.length > 0
+                  ? $t("image-import-priority-areas", { count: priority.areas.length })
+                  : $t("image-import-priority-hint")
+              }}
+            </div>
+            <div :class="$style.row">
+              <Button
+                v-for="{ tool, icon, label } in PRIORITY_TOOLS"
+                :key="tool"
+                square
+                size="md"
+                :variant="previewView === 'image' && imageTool === tool ? 'solid' : 'outline'"
+                color="neutral"
+                :disabled="!imageFile"
+                :title="$t(label)"
+                :aria-label="$t(label)"
+                :aria-pressed="previewView === 'image' && imageTool === tool"
+                @click="togglePriorityTool(tool)"
+              >
+                <template #leading><Icon :name="icon" /></template>
+              </Button>
+              <Button
+                :label="$t('image-import-priority-undo')"
+                size="sm"
+                variant="ghost"
+                color="neutral"
+                :disabled="priority.areas.length === 0"
+                @click="removeLastPriorityArea"
+              />
+            </div>
+
+            <FormField :label="$t('image-import-priority-share')">
+              <InputNumberSlider
+                v-model="priority.share"
+                :min="0"
+                :max="1"
+                :step="0.01"
+                :disabled="priority.areas.length === 0"
+                :format-options="{ style: 'percent', maximumFractionDigits: 0 }"
+              />
+            </FormField>
+          </FormFieldSet>
+
           <FormFieldSet :legend="$t('image-import-quant')" :class="$style.fieldset">
             <FormField :label="$t('image-import-quant-sampling')">
               <InputNumberSlider
@@ -631,7 +734,7 @@ async function detach() {
               @click="showView('pattern')"
             />
             <span v-if="previewView === 'image'" :class="$style.hint">
-              {{ pickingBackground ? $t("image-import-background-pick-hint") : $t("image-import-crop-drag-hint") }}
+              {{ $t(imageHint) }}
             </span>
           </div>
 
@@ -644,9 +747,12 @@ async function detach() {
             :stretch="stretch"
             :picking="pickingBackground"
             :filter="adjustmentsFilter"
+            :readonly="!!priorityShape"
             :class="$style.cropper"
             @pick="onImagePick"
-          />
+          >
+            <PriorityAreas v-model:areas="priority.areas" :image-size="imageDimensions" :shape="priorityShape" />
+          </ImageCropper>
 
           <PatternCanvas
             v-show="previewView === 'pattern' || !imageUrl"

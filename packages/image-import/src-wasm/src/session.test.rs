@@ -34,6 +34,7 @@ fn options(size: (u16, u16)) -> ImageImportOptions {
     crop: None,
     background: None,
     adjustments: None,
+    priority: None,
   }
 }
 
@@ -51,7 +52,7 @@ fn removes_background() {
   });
   let image = prepare_image(&image(), options.crop, options.background);
   let image = resize_image(&image, options.pattern_size);
-  let pattern = convert_image_into_pattern(&image, &palette(), options).unwrap();
+  let pattern = convert_image_into_pattern(&image, &palette(), &options, None).unwrap();
 
   assert_eq!(stitches(&pattern), 100);
   assert_eq!(pattern.palette.len(), 1);
@@ -71,7 +72,7 @@ fn contiguous_background_keeps_enclosed_areas() {
   };
   options.background = Some(background);
   let prepared = prepare_image(&source, None, Some(background));
-  let pattern = convert_image_into_pattern(&resize_image(&prepared, (20, 20)), &palette(), options).unwrap();
+  let pattern = convert_image_into_pattern(&resize_image(&prepared, (20, 20)), &palette(), &options, None).unwrap();
   assert_eq!(stitches(&pattern), 100);
 
   let background = BackgroundOptions {
@@ -80,7 +81,7 @@ fn contiguous_background_keeps_enclosed_areas() {
   };
   options.background = Some(background);
   let prepared = prepare_image(&source, None, Some(background));
-  let pattern = convert_image_into_pattern(&resize_image(&prepared, (20, 20)), &palette(), options).unwrap();
+  let pattern = convert_image_into_pattern(&resize_image(&prepared, (20, 20)), &palette(), &options, None).unwrap();
   assert_eq!(stitches(&pattern), 99);
 }
 
@@ -96,7 +97,7 @@ fn crops_image() {
   let image = prepare_image(&image(), options.crop, None);
   assert_eq!(image.dimensions(), (10, 10));
 
-  let pattern = convert_image_into_pattern(&resize_image(&image, (10, 10)), &palette(), options).unwrap();
+  let pattern = convert_image_into_pattern(&resize_image(&image, (10, 10)), &palette(), &options, None).unwrap();
   assert_eq!(stitches(&pattern), 100);
   assert_eq!(pattern.palette.len(), 1);
 }
@@ -104,7 +105,7 @@ fn crops_image() {
 #[test]
 fn fully_transparent_image_is_an_error() {
   let image = RgbaImage::from_pixel(4, 4, image::Rgba([0, 0, 0, 0]));
-  assert!(convert_image_into_pattern(&image, &palette(), options((4, 4))).is_err());
+  assert!(convert_image_into_pattern(&image, &palette(), &options((4, 4)), None).is_err());
 }
 
 fn adjusted(pixel: [u8; 4], brightness: f32, contrast: f32, saturation: f32) -> [u8; 4] {
@@ -158,4 +159,137 @@ fn session_applies_adjustments() {
   assert_eq!(colors(Some(darkest)), 1);
   // The adjustments don't leak into the next request.
   assert_eq!(colors(None), 2);
+}
+
+/// A gray palette with a few reds, to see which part of the image the colors come from.
+fn gradient_palette() -> Vec<(Oklab, BrandPaletteItem)> {
+  let grays = (0..16u8).map(|i| format!("{0:02X}{0:02X}{0:02X}", i * 17));
+  let reds = (0..8u8).map(|i| format!("{:02X}0000", 95 + i * 20));
+  let items = grays.chain(reds).map(|color| BrandPaletteItem {
+    brand: "Test".into(),
+    number: color.clone(),
+    name: color.clone(),
+    color,
+    blends: None,
+  });
+  convert_palette_to_oklab(items.collect()).unwrap()
+}
+
+/// A gray gradient with a small (4x2) area of eight reds in the corner.
+fn gradient_image() -> RgbaImage {
+  RgbaImage::from_fn(32, 32, |x, y| {
+    if x < 4 && y < 2 {
+      image::Rgba([95 + (y * 4 + x) as u8 * 20, 0, 0, 255])
+    } else {
+      let gray = (x * 8) as u8;
+      image::Rgba([gray, gray, gray, 255])
+    }
+  })
+}
+
+const RED_AREA: [(f32, f32); 4] = [(0.0, 0.0), (4.0, 0.0), (4.0, 2.0), (0.0, 2.0)];
+
+fn whole(size: u32) -> CropOptions {
+  CropOptions {
+    x: 0,
+    y: 0,
+    width: size,
+    height: size,
+  }
+}
+
+/// Returns the number of red and gray colors in the pattern.
+fn count_colors(image: &RgbaImage, share: f32) -> (usize, usize) {
+  let priority = PriorityOptions {
+    areas: vec![RED_AREA.to_vec()],
+    share,
+  };
+  let cells = find_cells_in_areas(&priority.areas, whole(32), (32, 32));
+  let options = ImageImportOptions {
+    palette_size: 10,
+    priority: Some(priority),
+    ..options((32, 32))
+  };
+  let pattern = convert_image_into_pattern(image, &gradient_palette(), &options, Some(&cells)).unwrap();
+  let reds = pattern
+    .palette
+    .iter()
+    .filter(|item| item.color.ends_with("0000") && item.color != "000000")
+    .count();
+  (reds, pattern.palette.len() - reds)
+}
+
+#[test]
+fn priority_share_of_palette_comes_from_areas() {
+  let image = gradient_image();
+  let (few_reds, _) = count_colors(&image, 0.0);
+  let (half_reds, half_grays) = count_colors(&image, 0.5);
+  let (many_reds, _) = count_colors(&image, 0.8);
+
+  assert!(
+    few_reds < half_reds && half_reds < many_reds,
+    "{few_reds} {half_reds} {many_reds}"
+  );
+  assert!(half_reds >= 5 && half_grays >= 3, "{half_reds} {half_grays}");
+  assert!(half_reds + half_grays <= 10);
+
+  // The areas have no grays, so the whole image gets reds.
+  assert_eq!(count_colors(&image, 1.0).1, 0);
+}
+
+#[test]
+fn unused_priority_colors_go_to_the_rest_of_the_image() {
+  let mut image = gradient_image();
+  for (x, y) in (0..2).flat_map(|y| (0..4).map(move |x| (x, y))) {
+    image.put_pixel(x, y, image::Rgba([255, 0, 0, 255]));
+  }
+  // Only one thread is needed for the area, though it could have eight.
+  let (reds, grays) = count_colors(&image, 0.8);
+  assert_eq!(reds, 1);
+  assert!(grays >= 7, "{grays}");
+}
+
+#[test]
+fn priority_works_with_transparent_pixels() {
+  let mut image = gradient_image();
+  for y in 0..32 {
+    image.put_pixel(0, y, image::Rgba([0, 255, 0, 0]));
+  }
+  let (reds, grays) = count_colors(&image, 0.5);
+  assert!(reds >= 4 && grays >= 3, "{reds} {grays}");
+}
+
+fn cells_in_area(area: &[(f32, f32)], crop: CropOptions, size: (u16, u16)) -> Vec<(usize, usize)> {
+  let cells = find_cells_in_areas(&[area.to_vec()], crop, size);
+  let width = size.0 as usize;
+  let selected = cells.iter().enumerate().filter(|&(_, &cell)| cell);
+  selected.map(|(i, _)| (i % width, i / width)).collect()
+}
+
+#[test]
+fn finds_cells_in_areas() {
+  // Each cell is 10x10 pixels.
+  let area = [(10.0, 0.0), (30.0, 0.0), (30.0, 10.0), (10.0, 10.0)];
+  assert_eq!(cells_in_area(&area, whole(40), (4, 4)), [(1, 0), (2, 0)]);
+
+  // The area is cut by the crop area.
+  let crop = CropOptions {
+    x: 20,
+    y: 0,
+    width: 20,
+    height: 20,
+  };
+  assert_eq!(cells_in_area(&area, crop, (2, 2)), [(0, 0)]);
+  let crop = CropOptions { y: 20, ..crop };
+  assert_eq!(cells_in_area(&area, crop, (2, 2)), []);
+
+  // A triangle.
+  let area = [(0.0, 0.0), (40.0, 0.0), (0.0, 40.0)];
+  assert_eq!(cells_in_area(&area, whole(40), (2, 2)).len(), 1);
+}
+
+#[test]
+fn small_area_takes_the_cell_in_its_middle() {
+  let area = [(21.0, 31.0), (23.0, 31.0), (22.0, 33.0)];
+  assert_eq!(cells_in_area(&area, whole(40), (4, 4)), [(2, 3)]);
 }

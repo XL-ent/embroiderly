@@ -729,6 +729,15 @@ image-import-background-contiguous = Only background touching the edges
 image-import-view-image = Image
 image-import-view-pattern = Pattern
 
+image-import-priority = Priority Colors
+image-import-priority-hint = Select the areas of the image whose colors matter most.
+image-import-priority-areas = Areas selected: { $count }.
+image-import-priority-rect = Select a rectangle
+image-import-priority-lasso = Select with a lasso
+image-import-priority-undo = Undo Last Selection
+image-import-priority-share = Palette Share for Priority Colors
+image-import-priority-drag-hint = Outline an area with the mouse. You can select several, then open “Pattern”.
+
 image-import-quant = Colors Reduction
 image-import-quant-sampling = Sampling Precision
 

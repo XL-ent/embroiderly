@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::str::FromStr as _;
 
 use embroiderly_pattern::{
@@ -11,7 +11,7 @@ use palette::color_difference::EuclideanDistance as _;
 use palette::{FromColor as _, Oklab, Srgb};
 use wasm_bindgen::prelude::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, borsh::BorshSerialize, borsh::BorshDeserialize)]
+#[derive(Debug, Clone, PartialEq, borsh::BorshSerialize, borsh::BorshDeserialize)]
 pub struct ImageImportOptions {
   /// The pattern size in stitches.
   pub pattern_size: (u16, u16),
@@ -27,6 +27,8 @@ pub struct ImageImportOptions {
   pub background: Option<BackgroundOptions>,
   /// The color adjustments of the source image.
   pub adjustments: Option<AdjustmentOptions>,
+  /// The areas of the source image whose colors are given priority.
+  pub priority: Option<PriorityOptions>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, borsh::BorshSerialize, borsh::BorshDeserialize)]
@@ -57,8 +59,19 @@ pub struct AdjustmentOptions {
   pub saturation: f32,
 }
 
+#[derive(Debug, Clone, PartialEq, borsh::BorshSerialize, borsh::BorshDeserialize)]
+pub struct PriorityOptions {
+  /// The polygons that enclose the areas (in source image pixels, regardless of the crop).
+  pub areas: Vec<Vec<(f32, f32)>>,
+  /// The share (`0.0..=1.0`) of the palette to pick from the areas. The rest is picked from the whole image.
+  pub share: f32,
+}
+
 /// The Oklab distance that corresponds to the 100% background tolerance.
 const MAX_BACKGROUND_DISTANCE: f32 = 0.3;
+
+/// The maximum number of colors the quantizer can handle.
+const MAX_QUANT_PALETTE_SIZE: usize = 256;
 
 /// Pixels with lower alpha become empty cells (no stitch).
 const ALPHA_THRESHOLD: u8 = 128;
@@ -132,21 +145,26 @@ impl ImageImportSession {
     let palette: Vec<BrandPaletteItem> = borsh::from_slice(palette_bytes).map_err(to_js_error)?;
     let options: ImageImportOptions = borsh::from_slice(options_bytes).map_err(to_js_error)?;
 
-    let image = self.ensure_image(options);
+    let priority_cells = options.priority.as_ref().map(|priority| {
+      let crop = clamp_crop(&self.image, options.crop);
+      find_cells_in_areas(&priority.areas, crop, options.pattern_size)
+    });
+    let image = self.ensure_image(&options);
     // The resized image is small, so adjusting it on every request is cheaper than caching one more copy.
     let image = match options.adjustments {
       Some(adjustments) => Cow::Owned(adjust_image(image, adjustments)),
       None => Cow::Borrowed(image),
     };
     let palette = convert_palette_to_oklab(palette).ok_or_else(|| JsError::new("Failed to process target palette"))?;
-    let pattern = convert_image_into_pattern(&image, &palette, options).map_err(to_js_error)?;
+    let pattern =
+      convert_image_into_pattern(&image, &palette, &options, priority_cells.as_deref()).map_err(to_js_error)?;
 
     borsh::to_vec(&EmbroiderlyProject::new(pattern)).map_err(to_js_error)
   }
 }
 
 impl ImageImportSession {
-  fn ensure_image(&mut self, options: ImageImportOptions) -> &RgbaImage {
+  fn ensure_image(&mut self, options: &ImageImportOptions) -> &RgbaImage {
     let key: PrepareKey = (options.crop, options.background);
     let size = options.pattern_size;
 
@@ -165,14 +183,80 @@ impl ImageImportSession {
   }
 }
 
+/// Returns the used area of the image, which never exceeds the image bounds.
+fn clamp_crop(image: &RgbaImage, crop: Option<CropOptions>) -> CropOptions {
+  let (width, height) = image.dimensions();
+  let crop = crop.unwrap_or(CropOptions {
+    x: 0,
+    y: 0,
+    width,
+    height,
+  });
+  let x = crop.x.min(width.saturating_sub(1));
+  let y = crop.y.min(height.saturating_sub(1));
+  CropOptions {
+    x,
+    y,
+    width: crop.width.clamp(1, width - x),
+    height: crop.height.clamp(1, height - y),
+  }
+}
+
+/// Finds the pattern cells whose centers are inside the areas of the source image.
+/// An area too small to contain a cell center gets the cell in its middle, so small details are not ignored.
+fn find_cells_in_areas(areas: &[Vec<(f32, f32)>], crop: CropOptions, (width, height): (u16, u16)) -> Vec<bool> {
+  let (columns, rows) = (width as usize, height as usize);
+  let mut cells = vec![false; columns * rows];
+  let to_column = |x: f32| (x - crop.x as f32) / crop.width as f32 * f32::from(width);
+  let to_row = |y: f32| (y - crop.y as f32) / crop.height as f32 * f32::from(height);
+
+  for area in areas.iter().filter(|area| area.len() >= 3) {
+    let points: Vec<(f32, f32)> = area.iter().map(|&(x, y)| (to_column(x), to_row(y))).collect();
+    let mut found = false;
+
+    for row in 0..rows {
+      let center = row as f32 + 0.5;
+      // The columns where the polygon edges cross the horizontal line through the cell centers.
+      let mut crossings: Vec<f32> = points
+        .iter()
+        .zip(points.iter().cycle().skip(1))
+        .filter(|(a, b)| (a.1 > center) != (b.1 > center))
+        .map(|(a, b)| ((center - a.1) / (b.1 - a.1)).mul_add(b.0 - a.0, a.0))
+        .collect();
+      crossings.sort_by(f32::total_cmp);
+
+      for &[left, right] in crossings.as_chunks::<2>().0 {
+        // Float to integer casts saturate, so the parts outside the crop area are cut off.
+        let from = ((left - 0.5).ceil() as usize).min(columns);
+        let to = ((right - 0.5).ceil() as usize).min(columns);
+        if from < to {
+          cells[row * columns + from..row * columns + to].fill(true);
+          found = true;
+        }
+      }
+    }
+
+    if !found {
+      let middle = |values: &mut dyn Iterator<Item = f32>| {
+        let (min, max) = values.fold((f32::MAX, f32::MIN), |(min, max), v| (min.min(v), max.max(v)));
+        f32::midpoint(min, max)
+      };
+      let column = middle(&mut points.iter().map(|p| p.0));
+      let row = middle(&mut points.iter().map(|p| p.1));
+      if (0.0..f32::from(width)).contains(&column) && (0.0..f32::from(height)).contains(&row) {
+        cells[row as usize * columns + column as usize] = true;
+      }
+    }
+  }
+
+  cells
+}
+
 /// Crops the image and removes its background.
 fn prepare_image(image: &RgbaImage, crop: Option<CropOptions>, background: Option<BackgroundOptions>) -> RgbaImage {
   let mut image = match crop {
-    Some(crop) => {
-      let x = crop.x.min(image.width().saturating_sub(1));
-      let y = crop.y.min(image.height().saturating_sub(1));
-      let width = crop.width.clamp(1, image.width() - x);
-      let height = crop.height.clamp(1, image.height() - y);
+    Some(_) => {
+      let CropOptions { x, y, width, height } = clamp_crop(image, crop);
       image::imageops::crop_imm(image, x, y, width, height).to_image()
     }
     None => image.clone(),
@@ -323,10 +407,12 @@ fn convert_palette_to_oklab(palette: Vec<BrandPaletteItem>) -> Option<Vec<(Oklab
 
 /// This function processes the provided image and converts it into the cross-stitch pattern with the specified target palette and options.
 /// Transparent pixels become empty cells.
+/// The colors of the priority cells get their share of the palette first.
 fn convert_image_into_pattern(
   image: &RgbaImage,
   target_palette: &[(Oklab, BrandPaletteItem)],
-  options: ImageImportOptions,
+  options: &ImageImportOptions,
+  priority_cells: Option<&[bool]>,
 ) -> anyhow::Result<Pattern> {
   // Validate input parameters.
   let (width, height) = options.pattern_size;
@@ -342,7 +428,12 @@ fn convert_image_into_pattern(
   let opaque: Vec<bool> = image.pixels().map(|p| p[3] >= ALPHA_THRESHOLD).collect();
   let rgb = DynamicImage::ImageRgba8(image.clone()).to_rgb8();
 
-  if opaque.iter().all(|&o| o) {
+  // The transparent cells have no color to give priority to.
+  let priority_cells: Option<Vec<bool>> = priority_cells
+    .map(|cells| cells.iter().zip(&opaque).map(|(&cell, &o)| cell && o).collect())
+    .filter(|cells: &Vec<bool>| cells.contains(&true));
+
+  if priority_cells.is_none() && opaque.iter().all(|&o| o) {
     let image = quantette::ImageBuf::try_from(rgb)?;
     let image = quantette::Pipeline::new()
       .palette_size(quantette::PaletteSize::from_usize_clamped(palette_size))
@@ -355,19 +446,24 @@ fn convert_image_into_pattern(
 
   // Build the palette from the visible pixels only.
   let pixels: Vec<Srgb<u8>> = rgb.pixels().map(|p| Srgb::new(p[0], p[1], p[2])).collect();
-  let visible: Vec<Srgb<u8>> = pixels
-    .iter()
-    .zip(&opaque)
-    .filter(|&(_, &o)| o)
-    .map(|(&c, _)| c)
-    .collect();
+  let visible = select_pixels(&pixels, &opaque);
   anyhow::ensure!(!visible.is_empty(), "The whole image is transparent.");
 
-  let quant_palette = quantette::Pipeline::new()
-    .palette_size(quantette::PaletteSize::from_usize_clamped(palette_size))
-    .quantize_method(options.quantization)
-    .input_slice(&visible)?
-    .output_oklab_palette();
+  let quant_palette = match (&options.priority, priority_cells) {
+    (Some(priority), Some(cells)) => {
+      let prioritized = select_pixels(&pixels, &cells);
+      let palette_size = palette_size.min(MAX_QUANT_PALETTE_SIZE);
+      pick_priority_palette(
+        &visible,
+        &prioritized,
+        priority.share,
+        palette_size,
+        options.quantization,
+        target_palette,
+      )?
+    }
+    _ => pick_palette(&visible, palette_size, options.quantization)?,
+  };
 
   // Fill the transparent pixels with a palette color so they don't skew the dithering of the visible ones.
   let fill = quantette::color_space::oklab_to_srgb8(&quant_palette.as_slice()[..1])[0];
@@ -385,6 +481,64 @@ fn convert_image_into_pattern(
     .output_oklab_indexed_image();
 
   finalize_pattern(width, height, &image, Some(&opaque), target_palette)
+}
+
+fn select_pixels(pixels: &[Srgb<u8>], mask: &[bool]) -> Vec<Srgb<u8>> {
+  let selected = pixels.iter().zip(mask).filter(|&(_, &selected)| selected);
+  selected.map(|(&color, _)| color).collect()
+}
+
+/// Picks the colors that represent the pixels best.
+fn pick_palette(
+  pixels: &[Srgb<u8>],
+  palette_size: usize,
+  quantization: QuantizationOptions,
+) -> anyhow::Result<quantette::PaletteBuf<Oklab>> {
+  let palette = quantette::Pipeline::new()
+    .palette_size(quantette::PaletteSize::from_usize_clamped(palette_size))
+    .quantize_method(quantization)
+    .input_slice(pixels)?
+    .output_oklab_palette();
+  Ok(palette)
+}
+
+/// Picks the given share of the palette from the prioritized pixels, and the rest from all visible ones.
+fn pick_priority_palette(
+  visible: &[Srgb<u8>],
+  prioritized: &[Srgb<u8>],
+  share: f32,
+  palette_size: usize,
+  quantization: QuantizationOptions,
+  target_palette: &[(Oklab, BrandPaletteItem)],
+) -> anyhow::Result<quantette::PaletteBuf<Oklab>> {
+  let priority_size = (palette_size as f32 * share.clamp(0.0, 1.0)).round() as usize;
+  if priority_size == 0 {
+    return pick_palette(visible, palette_size, quantization);
+  }
+
+  let mut colors = pick_palette(prioritized, priority_size, quantization)?.into_vec();
+  if priority_size < palette_size {
+    // Similar colors end up as the same thread, so the areas may need less than their share.
+    // What they don't need goes to the rest of the image.
+    let threads: HashSet<usize> = colors
+      .iter()
+      .map(|&color| find_closest_color(color, target_palette))
+      .collect();
+    let rest_size = (palette_size - threads.len()).min(MAX_QUANT_PALETTE_SIZE - colors.len());
+    if rest_size > 0 {
+      colors.extend(pick_palette(visible, rest_size, quantization)?.into_vec());
+    }
+  }
+  quantette::PaletteBuf::new(colors).map_err(|_| anyhow::anyhow!("Failed to combine the palettes."))
+}
+
+/// Returns the index of the palette color closest to the given one. The palette must not be empty.
+fn find_closest_color(color: Oklab, target_palette: &[(Oklab, BrandPaletteItem)]) -> usize {
+  let distances = target_palette
+    .iter()
+    .map(|(palitem_color, _palitem)| color.distance_squared(*palitem_color));
+  // This unwrap is safe because the target palette is guaranteed to be non-empty.
+  distances.enumerate().min_by(|a, b| a.1.total_cmp(&b.1)).unwrap().0
 }
 
 /// Finalizes a pattern by mapping the image to the target palette and creating a pattern object.
@@ -414,15 +568,7 @@ fn finalize_pattern(
       if !used {
         return None;
       }
-      let (_best_color, best_palitem) = target_palette
-        .iter()
-        .min_by_key(|(palitem_color, _palitem)| {
-          let dist_sq = quant_color.distance_squared(*palitem_color);
-          // This unwrap is safe because `distance_squared` always returns valid floats.
-          ordered_float::NotNan::new(dist_sq).unwrap()
-        })
-        // This unwrap is safe because the target palette is guaranteed to be non-empty.
-        .unwrap();
+      let (_best_color, best_palitem) = &target_palette[find_closest_color(*quant_color, target_palette)];
       Some(
         *palitem_to_palindex
           .entry(best_palitem.clone())
