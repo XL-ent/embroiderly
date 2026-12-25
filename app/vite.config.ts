@@ -92,6 +92,7 @@ export default defineConfig({
             "./src/components/**/*.spec.ts",
             "./src/settings/components/**/*.spec.ts",
             "./src/fabric/components/**/*.spec.ts",
+            "./src/pdf-export/components/**/*.spec.ts",
           ],
         },
       },
@@ -103,6 +104,7 @@ export default defineConfig({
             "./src/components/**/*.spec.ts",
             "./src/settings/components/**/*.spec.ts",
             "./src/fabric/components/**/*.spec.ts",
+            "./src/pdf-export/components/**/*.spec.ts",
           ],
           setupFiles: ["vitest-browser-vue", "./tests/components/vitest.setup.ts"],
           browser: {

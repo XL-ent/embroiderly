@@ -17,7 +17,7 @@ describe("PDF file names", () => {
   test("add the paper size", () => {
     expect(pdfFileName("SG-01SP001", "a4")).toBe("SG-01SP001-A4.pdf");
     expect(pdfFileName("SG-01SP001", "us-letter")).toBe("SG-01SP001-US_Letter.pdf");
-    expect(pdfFileName("SG-01SP001", "fit")).toBe("SG-01SP001-Full_Chart_for_Pattern_Keeper.pdf");
+    expect(pdfFileName("SG-01SP001", "fit")).toBe("SG-01SP001-Full_Chart.pdf");
   });
 
   test("name the folder by the SKU and the title", () => {

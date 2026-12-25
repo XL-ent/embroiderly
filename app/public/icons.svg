@@ -105,6 +105,30 @@
       ></path>
     </symbol>
 
+    <symbol id="lock" viewBox="0 0 24 24">
+      <!-- A closed padlock. -->
+      <path
+        fill="none"
+        stroke="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="2"
+        d="M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3"
+      />
+    </symbol>
+
+    <symbol id="lock-open" viewBox="0 0 24 24">
+      <!-- An open padlock. -->
+      <path
+        fill="none"
+        stroke="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="2"
+        d="M6 11h12v9H6zM8 11V7a4 4 0 0 1 7.5-2"
+      />
+    </symbol>
+
     <symbol id="link-external" viewBox="0 0 24 24">
       <!-- https://icones.js.org/collection/material-symbols?icon=material-symbols:open-in-new-rounded -->
       <path

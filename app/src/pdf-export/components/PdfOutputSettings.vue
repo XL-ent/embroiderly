@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   Button,
+  ButtonIcon,
   Checkbox,
   FormField,
   FormFieldSet,
@@ -10,7 +11,7 @@ import {
   Select,
 } from "@embroiderly/ui";
 
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 
 import { useI18n } from "~/composables/";
 
@@ -56,6 +57,27 @@ function update<K extends keyof PdfOutputSettings>(key: K, value: PdfOutputSetti
   settings.value = { ...settings.value, [key]: value };
 }
 
+/** Whether changing one margin changes all of them. Locked at first when the margins of the paper are the same. */
+const marginsLocked = ref(false);
+const marginsEqual = computed(() => PDF_MARGIN_KEYS.every((key) => settings.value[key] === settings.value.marginTop));
+watch(
+  [() => settings.value.paper, marginsEqual],
+  ([paper, equal], [previousPaper]) => {
+    // Different margins may also come from a preset: they must not be overwritten by a change of one of them.
+    if (paper !== previousPaper || !equal) marginsLocked.value = equal;
+  },
+  { immediate: true },
+);
+
+function toggleMarginsLock() {
+  marginsLocked.value = !marginsLocked.value;
+}
+
+function updateMargin(key: (typeof PDF_MARGIN_KEYS)[number], value: number) {
+  const keys = marginsLocked.value ? PDF_MARGIN_KEYS : [key];
+  settings.value = { ...settings.value, ...Object.fromEntries(keys.map((k) => [k, value])) };
+}
+
 /** Every paper keeps its own page and scale values: switching the paper brings them back. */
 function updatePaper(paper: PdfPaper) {
   settings.value = switchPdfPaper(settings.value, paper);
@@ -82,9 +104,19 @@ function updatePaper(paper: PdfPaper) {
               :model-value="settings[key]"
               :min="5"
               :max="50"
-              @update:model-value="update(key, $event ?? DEFAULT_PDF_OUTPUT_SETTINGS[key])"
+              @update:model-value="updateMargin(key, $event ?? DEFAULT_PDF_OUTPUT_SETTINGS[key])"
             />
           </FormField>
+          <ButtonIcon
+            :icon="marginsLocked ? 'lock' : 'lock-open'"
+            :tooltip="$t(marginsLocked ? 'pdf-export-output-margins-unlock' : 'pdf-export-output-margins-lock')"
+            :color="marginsLocked ? 'primary' : 'neutral'"
+            variant="ghost"
+            :aria-pressed="marginsLocked"
+            :class="$style.marginsLock"
+            data-testid="pdf-margins-lock"
+            @click="toggleMarginsLock"
+          />
         </div>
       </FormField>
 
@@ -226,8 +258,14 @@ function updatePaper(paper: PdfPaper) {
 <style module>
 .margins {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr auto;
   gap: calc(var(--spacing) * 2);
+}
+
+.margins-lock {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  align-self: center;
 }
 
 .warning {

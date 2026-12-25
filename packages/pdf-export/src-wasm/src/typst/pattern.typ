@@ -17,7 +17,7 @@
 #let scale-percent = setting("scale", 150) // 100% = the real size of the stitched pattern.
 #let cell-size-mm = setting("cellSize", 2.5)
 #let show-color-chart = setting("colorChart", true)
-#let show-mono-chart = setting("monoChart", true)
+#let show-mono-chart = setting("monoChart", paper != "fit") // The one-page file is in color only by default.
 #let overlap = setting("overlap", 3)
 // Page margins around the content, in millimeters. Settings of older versions have one `margin` for all sides.
 #let margin-of(side) = setting("margin" + side, setting("margin", 25)) * 1mm
@@ -82,6 +82,9 @@
 
 // Thread use by fabric count, in two tables side by side under the legend: meters and yards.
 // Each row is keyed by the thread number.
+#let heading-size = 10pt // Titles of the tables and of the pattern details; their content is `content-size`.
+#let content-size = 9pt
+#let heading-text(body) = text(size: heading-size, weight: "bold", body)
 #let thread-table(title, key) = {
   // The column of the pattern's own fabric count is bold.
   let header(count) = if count == floss-usage.fabricCount { strong[#count] } else { [#count] }
@@ -91,7 +94,7 @@
     columns: (auto,) + (1fr,) * counts.len(),
     align: (left,) + (right,) * counts.len(),
     table.header(
-      table.cell(colspan: counts.len() + 1, inset: (x: 0pt, y: 4pt))[*#title*],
+      table.cell(colspan: counts.len() + 1, inset: (x: 0pt, y: 4pt), heading-text(title)),
       [*DMC*],
       ..counts.map(header),
     ),
@@ -104,7 +107,7 @@
 }
 
 #let thread-use = {
-  set text(size: 9pt)
+  set text(size: content-size)
   grid(
     columns: (1fr, 1fr),
     column-gutter: 2em,
@@ -113,33 +116,39 @@
 
   // The size of the finished design on each fabric count.
   v(1.5em)
-  let header(count) = if count == floss-usage.fabricCount { strong[#count] } else { [#count] }
-  let size(count, per-inch) = {
+  let size(count, per-inch, unit) = {
     let fmt(stitches) = str(calc.round(stitches / count * per-inch, digits: 1))
-    [#fmt(pattern.fabric.width) × #fmt(pattern.fabric.height)]
+    [#fmt(pattern.fabric.width) × #fmt(pattern.fabric.height) #unit]
   }
-  table(
-    stroke: none,
-    inset: (x: 4pt, y: 2pt),
-    columns: (auto,) + (1fr,) * counts.len(),
-    align: (left,) + (right,) * counts.len(),
-    table.header(
-      table.cell(colspan: counts.len() + 1, inset: (x: 0pt, y: 4pt))[*Design Size by Aida count* (#pattern.fabric.width × #pattern.fabric.height stitches)],
-      [],
-      ..counts.map(header),
-    ),
-    table.hline(stroke: 0.5pt),
-    [cm], ..counts.map(count => size(count, 2.54)),
-    [in], ..counts.map(count => size(count, 1)),
-  )
+  block(breakable: false, {
+    heading-text[Design Size by Aida count (#pattern.fabric.width × #pattern.fabric.height stitches)]
+    v(0.8em, weak: true)
+    table(
+      stroke: none,
+      inset: (x: 10pt, y: 5pt),
+      columns: 3,
+      table.vline(x: 0, stroke: 0.5pt),
+      table.vline(x: 3, stroke: 0.5pt),
+      table.hline(stroke: 0.5pt),
+      // The row of the pattern's own fabric count is bold.
+      ..for count in counts {
+        let row = ([Aida #count], size(count, 2.54, "cm"), size(count, 1, "in"))
+        if count == floss-usage.fabricCount { row.map(strong) } else { row }
+      },
+      table.hline(stroke: 0.5pt),
+    )
+  })
 }
 
 // The pattern details from the metadata: shown after the thread use, only the fields that are filled in.
+#let level-names = ("Beginner", "Easy", "Intermediate", "Advanced", "Expert")
 #let pattern-details = {
   let sku = meta-text("sku")
   let collection = meta-text("collection")
   let set-name = meta-text("set")
+  // The difficulty name: the pattern's own one or the usual name of the level.
   let level-label = meta-text("levelLabel")
+  if level-label == "" and meta-level > 0 { level-label = level-names.at(meta-level - 1, default: "") }
   let materials = meta-text("materials")
   let contacts = meta-text("contacts")
   // The QR code image is a file next to the metadata (`pattern-qr.png`, ...), if the pattern has one.
@@ -152,29 +161,35 @@
   ).filter(value => value != none)
   let level = (
     if level-label != "" { upper(level-label) },
-    if meta-level > 0 { "Level " + str(meta-level) + "/5" },
+    if meta-level > 0 { "LEVEL " + str(meta-level) + "/5" },
   ).filter(value => value != none)
 
   let text-details = product.len() + level.len() > 0 or materials != "" or contacts != ""
   if text-details or qr != "" {
     v(1.5em)
-    set text(size: 9pt)
+    set text(size: content-size)
     set par(spacing: 0.8em)
     grid(
       columns: (1fr, auto),
       column-gutter: 2em,
       {
-        if product.len() > 0 { text(weight: "bold", product.join(" | ")) + parbreak() }
-        if level.len() > 0 { level.join(" · ") + parbreak() }
+        if product.len() > 0 { heading-text(product.join(" | ")) + parbreak() }
+        if level.len() > 0 {
+          v(0.5em)
+          heading-text[Difficulty level]
+          parbreak()
+          level.join(" · ")
+          parbreak()
+        }
         if materials != "" {
           v(0.5em)
-          strong[Materials]
+          heading-text[Materials]
           parbreak()
           materials
         }
         if contacts != "" {
           v(0.5em)
-          strong[Contacts]
+          heading-text[Contacts]
           parbreak()
           contacts
         }
@@ -228,7 +243,8 @@
       at(1.2, y - 6.6, box(width: 8.45pt, height: 8.45pt, fill: palitem.color, stroke: 0.27pt + black))
       at(30.5, y - 6.96, box(width: 8.33pt, height: 8.33pt, fill: palitem.color, stroke: 0.24pt + black, align(
         center + horizon,
-        text(size: 8.8pt, top-edge: "cap-height", fill: black, symbol-cell(palitem)),
+        // The bounds of the glyph itself, because symbol fonts place their glyphs at different heights.
+        text(size: 8.8pt, top-edge: "bounds", bottom-edge: "bounds", fill: black, symbol-cell(palitem)),
       )))
       at(82, y)[#floss-usage.crossStrands]
       at(107, y)[#palitem.brand]

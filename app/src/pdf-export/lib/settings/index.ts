@@ -141,10 +141,18 @@ const DEFAULT_FLAT_SETTINGS = {
   design: {},
 } as const satisfies Omit<PdfOutputSettings, "profiles">;
 
+/** The one-page file is in color only by default. */
+function defaultMonoChart(paper: PdfPaper) {
+  return paper !== "fit";
+}
+
 export const DEFAULT_PDF_OUTPUT_SETTINGS: Readonly<PdfOutputSettings> = Object.freeze({
   ...DEFAULT_FLAT_SETTINGS,
   profiles: Object.fromEntries(
-    PDF_PAPERS.map((paper) => [paper, pickPdfPaperProfile(DEFAULT_FLAT_SETTINGS)]),
+    PDF_PAPERS.map((paper) => [
+      paper,
+      pickPdfPaperProfile({ ...DEFAULT_FLAT_SETTINGS, monoChart: defaultMonoChart(paper) }),
+    ]),
   ) as unknown as PdfPaperProfiles,
 });
 
@@ -197,16 +205,20 @@ function normalizeFlat(settings: object) {
 /**
  * Fills missing keys with defaults and drops unknown ones.
  * The top-level page and scale values win over the profile of the current paper;
- * papers without a profile (settings of older versions) get the top-level values.
+ * papers without a profile (settings of older versions) get the top-level values,
+ * except that the monochrome chart of the one-page file is off unless its own profile turns it on.
  */
 export function normalizePdfOutputSettings(settings: PdfOutputSettingsInput): PdfOutputSettings {
   if (typeof settings !== "object" || settings === null) return structuredClone(DEFAULT_PDF_OUTPUT_SETTINGS);
   const flat = normalizeFlat(settings);
+  flat.monoChart = settings.monoChart ?? defaultMonoChart(flat.paper);
   const stored = typeof settings.profiles === "object" && settings.profiles !== null ? settings.profiles : {};
   const profiles = Object.fromEntries(
     PDF_PAPERS.map((paper) => {
       const profile = paper === flat.paper ? {} : expandLegacyPdfMargin(stored[paper] ?? {});
-      return [paper, pickPdfPaperProfile(normalizeFlat({ ...flat, ...profile }))];
+      let { monoChart } = flat;
+      if (paper !== flat.paper) monoChart = defaultMonoChart(paper) && (settings.monoChart ?? true);
+      return [paper, pickPdfPaperProfile(normalizeFlat({ ...flat, monoChart, ...profile }))];
     }),
   ) as unknown as PdfPaperProfiles;
   return { ...flat, profiles };
