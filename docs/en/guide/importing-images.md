@@ -90,6 +90,7 @@ To prevent this, select such areas in the **Priority Colors** group:
 The **Undo Last Selection** button removes the area selected last.
 
 > If the areas need fewer colors than their share, the spare ones go to the rest of the image.
+> So on a plain area that needs just a few threads, the slider changes almost nothing.
 
 ## Advanced Options
 

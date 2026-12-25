@@ -293,3 +293,45 @@ fn small_area_takes_the_cell_in_its_middle() {
   let area = [(21.0, 31.0), (23.0, 31.0), (22.0, 33.0)];
   assert_eq!(cells_in_area(&area, whole(40), (4, 4)), [(2, 3)]);
 }
+
+#[test]
+fn priority_threads_are_not_repeated() {
+  let pixels: Vec<Srgb<u8>> = gradient_image().pixels().map(|p| Srgb::new(p[0], p[1], p[2])).collect();
+  // The area has many similar colors, whose averages would end up as the same few threads.
+  let area: Vec<Srgb<u8>> = (0..100).map(|i| Srgb::new(150 + i, 0, 0)).collect();
+  let quantization = QuantizationOptions { sampling_factor: 1.0 };
+  let palette = pick_priority_palette(&pixels, &area, 0.5, 10, quantization, &gradient_palette()).unwrap();
+
+  let threads: std::collections::HashSet<usize> = palette
+    .as_slice()
+    .iter()
+    .map(|&color| find_closest_color(color, &gradient_palette()))
+    .collect();
+  assert_eq!(threads.len(), 10);
+  // The reds follow the grays in the palette.
+  assert!(threads.iter().filter(|&&i| i >= 16).count() >= 5);
+}
+
+#[test]
+fn priority_prefers_hue_to_lightness() {
+  // Mostly dark pixels of different lightness and a few blue ones, as a berry in a shadow.
+  let area: Vec<Srgb<u8>> = (0..60)
+    .map(|i| match i {
+      0..15 => Srgb::new(70, 90, 130),
+      _ => Srgb::new(i, i, i),
+    })
+    .collect();
+  let colors = ["202020", "3C3C3C", "6A6A6A", "465A82"];
+  let items = colors.map(|color| BrandPaletteItem {
+    brand: "Test".into(),
+    number: color.into(),
+    name: color.into(),
+    color: color.into(),
+    blends: None,
+  });
+  let threads = convert_palette_to_oklab(items.to_vec()).unwrap();
+  let quantization = QuantizationOptions { sampling_factor: 1.0 };
+  let palette = pick_priority_palette(&area, &area, 1.0, 2, quantization, &threads).unwrap();
+  let picked = palette.as_slice().iter();
+  assert!(picked.map(|&color| find_closest_color(color, &threads)).any(|i| i == 3));
+}

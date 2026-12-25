@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::str::FromStr as _;
 
 use embroiderly_pattern::{
@@ -72,6 +72,16 @@ const MAX_BACKGROUND_DISTANCE: f32 = 0.3;
 
 /// The maximum number of colors the quantizer can handle.
 const MAX_QUANT_PALETTE_SIZE: usize = 256;
+
+/// The bounds of the number of pixels to pick the threads by.
+const MIN_THREAD_SAMPLES: usize = 256;
+const MAX_THREAD_SAMPLES: usize = 4096;
+
+/// More than the squared distance between any two colors, even with the scaled chroma.
+const MAX_DISTANCE_SQUARED: f32 = 16.0;
+
+/// How much more the hue and saturation matter in the priority areas. A power of two, so scaling back is exact.
+const PRIORITY_CHROMA: f32 = 2.0;
 
 /// Pixels with lower alpha become empty cells (no stitch).
 const ALPHA_THRESHOLD: u8 = 128;
@@ -503,6 +513,9 @@ fn pick_palette(
 }
 
 /// Picks the given share of the palette from the prioritized pixels, and the rest from all visible ones.
+///
+/// Threads are picked one by one, always the one that improves the result most, instead of clustering the colors:
+/// several clusters of similar colors may end up as the same thread, so the share would hardly matter.
 fn pick_priority_palette(
   visible: &[Srgb<u8>],
   prioritized: &[Srgb<u8>],
@@ -516,20 +529,132 @@ fn pick_priority_palette(
     return pick_palette(visible, palette_size, quantization);
   }
 
-  let mut colors = pick_palette(prioritized, priority_size, quantization)?.into_vec();
+  let threads: Vec<Oklab> = target_palette.iter().map(|&(color, _)| color).collect();
+  // In small details another hue is more noticeable than another lightness, so the hue differences count more.
+  let mut picked = Vec::with_capacity(palette_size);
+  let vivid_threads: Vec<Oklab> = threads
+    .iter()
+    .map(|&color| scale_chroma(color, PRIORITY_CHROMA))
+    .collect();
+  let vivid_pixels: Vec<Oklab> = sample_pixels(prioritized, quantization)
+    .into_iter()
+    .map(|color| scale_chroma(color, PRIORITY_CHROMA))
+    .collect();
+  pick_threads(&mut picked, &vivid_pixels, priority_size, &vivid_threads);
+  for color in &mut picked {
+    *color = scale_chroma(*color, PRIORITY_CHROMA.recip());
+  }
+
   if priority_size < palette_size {
-    // Similar colors end up as the same thread, so the areas may need less than their share.
-    // What they don't need goes to the rest of the image.
-    let threads: HashSet<usize> = colors
-      .iter()
-      .map(|&color| find_closest_color(color, target_palette))
-      .collect();
-    let rest_size = (palette_size - threads.len()).min(MAX_QUANT_PALETTE_SIZE - colors.len());
-    if rest_size > 0 {
-      colors.extend(pick_palette(visible, rest_size, quantization)?.into_vec());
+    // If the areas need fewer threads than their share, the spare ones go to the rest of the image.
+    pick_threads(
+      &mut picked,
+      &sample_pixels(visible, quantization),
+      palette_size,
+      &threads,
+    );
+  }
+  quantette::PaletteBuf::new(picked).map_err(|_| anyhow::anyhow!("Failed to pick the palette."))
+}
+
+fn scale_chroma(color: Oklab, factor: f32) -> Oklab {
+  Oklab::new(color.l, color.a * factor, color.b * factor)
+}
+
+/// Returns evenly spaced pixels, enough to pick the threads by.
+fn sample_pixels(pixels: &[Srgb<u8>], quantization: QuantizationOptions) -> Vec<Oklab> {
+  let samples = (pixels.len() as f32 * quantization.sampling_factor) as usize;
+  let samples = samples.clamp(MIN_THREAD_SAMPLES, MAX_THREAD_SAMPLES);
+  let step = pixels.len().div_ceil(samples).max(1);
+  let pixels: Vec<Srgb<u8>> = pixels.iter().copied().step_by(step).collect();
+  quantette::color_space::srgb8_to_oklab(&pixels)
+}
+
+/// Adds the threads that bring the pixels closest to their original colors to the already picked ones,
+/// until there are `size` of them or no thread improves the result.
+fn pick_threads(picked: &mut Vec<Oklab>, pixels: &[Oklab], size: usize, threads: &[Oklab]) {
+  let fixed = picked.len();
+  // The squared distance from every pixel to the closest of the picked threads.
+  let mut distances: Vec<f32> = pixels
+    .iter()
+    .map(|pixel| {
+      let distances = picked.iter().map(|thread| pixel.distance_squared(*thread));
+      distances.fold(MAX_DISTANCE_SQUARED, f32::min)
+    })
+    .collect();
+  let gain = |thread: Oklab, distances: &[f32]| -> f32 {
+    let distances = pixels.iter().zip(distances);
+    distances
+      .map(|(pixel, &d)| (d - pixel.distance_squared(thread)).max(0.0))
+      .sum()
+  };
+
+  // How much every thread improves the result. It only decreases as more threads are picked,
+  // so only the threads that seem to be the best need to be recalculated.
+  let mut gains: Vec<(f32, Oklab)> = threads.iter().map(|&t| (gain(t, &distances), t)).collect();
+  while picked.len() < size {
+    gains.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let mut best: (f32, Oklab) = (0.0, threads[0]);
+    for (value, thread) in &mut gains {
+      if *value <= best.0 {
+        break;
+      }
+      *value = gain(*thread, &distances);
+      if *value > best.0 {
+        best = (*value, *thread);
+      }
+    }
+    let (best_gain, thread) = best;
+    if best_gain <= 0.0 {
+      break;
+    }
+
+    for (pixel, distance) in pixels.iter().zip(&mut distances) {
+      *distance = pixel.distance_squared(thread).min(*distance);
+    }
+    picked.push(thread);
+  }
+
+  refine_threads(picked, fixed, pixels, threads);
+}
+
+/// Replaces the picked threads (except for the first `fixed` ones) with those closest to the average color
+/// of the pixels they are used for, as the first picks are too general once there are more of them.
+fn refine_threads(picked: &mut [Oklab], fixed: usize, pixels: &[Oklab], threads: &[Oklab]) {
+  const MAX_ITERATIONS: usize = 10;
+
+  let closest = |color: Oklab, colors: &[Oklab]| {
+    let distances = colors.iter().map(|other| color.distance_squared(*other)).enumerate();
+    distances.min_by(|a, b| a.1.total_cmp(&b.1)).map(|(i, _)| i)
+  };
+
+  for _ in 0..MAX_ITERATIONS {
+    let mut sums = vec![(Oklab::new(0.0, 0.0, 0.0), 0.0f32); picked.len()];
+    for &pixel in pixels {
+      if let Some(i) = closest(pixel, picked) {
+        sums[i].0 += pixel;
+        sums[i].1 += 1.0;
+      }
+    }
+
+    let mut changed = false;
+    for i in fixed..picked.len() {
+      let (sum, count) = sums[i];
+      if count == 0.0 {
+        continue;
+      }
+      let Some(thread) = closest(sum / count, threads).map(|i| threads[i]) else {
+        continue;
+      };
+      if !picked.contains(&thread) {
+        picked[i] = thread;
+        changed = true;
+      }
+    }
+    if !changed {
+      return;
     }
   }
-  quantette::PaletteBuf::new(colors).map_err(|_| anyhow::anyhow!("Failed to combine the palettes."))
 }
 
 /// Returns the index of the palette color closest to the given one. The palette must not be empty.
