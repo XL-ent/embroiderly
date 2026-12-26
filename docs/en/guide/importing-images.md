@@ -87,6 +87,13 @@ You can recolor an area of the pattern relative to another color the pattern alr
 2. With the **Eyedropper**, click a stitch of the color you want.
 3. Adjust the look of the area with the sliders. The pattern updates right away.
 
+Selecting works the same way as in the editor:
+
+- **Shift** adds to the area and **Alt** subtracts from it, even while the eyedropper is active.
+- **Ctrl** with the wand selects stitches of similar colors in the whole pattern, not only the adjacent ones.
+- **Ctrl+A** selects everything, **Alt+I** inverts the selection, and **Esc** or a click with the lasso drops it.
+- **Ctrl+Z** and **Ctrl+Y** undo and redo every change of the selection.
+
 The wand selects the adjacent stitches of similar colors.
 **Wand Tolerance** sets how much the colors may differ; you can change it after the click too, until you pick a color.
 The **−1** and **+1** buttons shrink and expand any area by one stitch along its border.

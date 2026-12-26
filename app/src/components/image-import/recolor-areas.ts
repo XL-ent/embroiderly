@@ -19,8 +19,9 @@ export interface RecolorArea extends Pick<RecolorOptions, "strength" | "shading"
   color: { hex: string; title: string } | null;
 }
 
+export type RecolorSelectionTool = "lasso" | "wand";
 /** The tools which work on the pattern preview. */
-export type RecolorTool = "lasso" | "wand" | "eyedropper";
+export type RecolorTool = RecolorSelectionTool | "eyedropper";
 
 export const MAX_RECOLOR_SHADES = 20;
 
@@ -60,10 +61,10 @@ export function toPatternMask(area: RecolorArea["area"], crop: CropOptions, widt
 }
 
 /**
- * Selects the connected cells with colors similar to the color of the given cell.
+ * Selects the cells with colors similar to the color of the given cell: only the connected ones or all of them.
  * Photos have many close shades, so unlike the magic wand of the editor, this one has a tolerance (`0..1`).
  */
-export function similarColorMask(pattern: Pattern, x: number, y: number, tolerance: number) {
+export function similarColorMask(pattern: Pattern, x: number, y: number, tolerance: number, contiguous = true) {
   const { width, height } = pattern.fabric;
   const threads = new Int32Array(width * height).fill(-1);
   for (const layer of pattern.layers.items) {
@@ -80,7 +81,13 @@ export function similarColorMask(pattern: Pattern, x: number, y: number, toleran
   const similar = colors.map(
     (color) => Math.hypot(...color.map((value, i) => value - colors[target]![i]!)) <= tolerance * MAX_WAND_DISTANCE,
   );
-  return floodMask(width, height, x, y, (index) => similar[threads[index]!] ?? false);
+  const matches = (index: number) => similar[threads[index]!] ?? false;
+  if (contiguous) return floodMask(width, height, x, y, matches);
+  return new SelectionMask(
+    width,
+    height,
+    Uint8Array.from(threads, (_, index) => Number(matches(index))),
+  );
 }
 
 /** Returns the import options of the areas which have a color. */

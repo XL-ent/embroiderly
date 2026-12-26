@@ -50,10 +50,13 @@ describe("recolor areas", () => {
         ],
       },
     } as unknown as Pattern;
-    const select = (x: number, tolerance: number) => [...similarColorMask(pattern, x, 0, tolerance).cells];
+    const select = (x: number, tolerance: number, contiguous?: boolean) => [
+      ...similarColorMask(pattern, x, 0, tolerance, contiguous).cells,
+    ];
 
     expect(select(0, 0)).toEqual([1, 0, 0, 0, 0]);
     expect(select(0, 0.4)).toEqual([1, 1, 0, 0, 0]);
+    expect(select(0, 0.4, false)).toEqual([1, 1, 0, 1, 0]);
     expect(select(4, 0.4)).toEqual([0, 0, 0, 0, 0]);
     expect(select(5, 0.4)).toEqual([0, 0, 0, 0, 0]);
   });

@@ -19,8 +19,15 @@ defineProps<{
   /** Whether the active area still follows the tolerance of the magic wand. */
   wandArea?: boolean;
 }>();
-/** The border of the active area is to be moved by one cell. */
-const emit = defineEmits<{ resize: [direction: "grow" | "shrink"] }>();
+const emit = defineEmits<{
+  /** The border of the active area is to be moved by one cell. */
+  resize: [direction: "grow" | "shrink"];
+  selectAll: [];
+  invert: [];
+  deselect: [];
+  /** The active area is to be removed. */
+  remove: [];
+}>();
 
 const activeArea = computed(() => (activeIndex.value === undefined ? undefined : areas.value[activeIndex.value]));
 
@@ -43,15 +50,29 @@ function toggleTool(value: RecolorTool) {
   tool.value = tool.value === value ? undefined : value;
 }
 
-function select(index: number | undefined) {
+function select(index: number) {
+  if (index === activeIndex.value) return emit("deselect");
   activeIndex.value = index;
   tool.value = undefined;
 }
 
-function remove() {
-  areas.value = areas.value.filter((_, i) => i !== activeIndex.value);
-  select(undefined);
-}
+const selectionActions = computed(() => [
+  {
+    icon: "select-all",
+    label: "selection-select-all",
+    shortcut: "Ctrl+A",
+    disabled: false,
+    run: () => emit("selectAll"),
+  },
+  { icon: "select-inverse", label: "selection-invert", shortcut: "Alt+I", disabled: false, run: () => emit("invert") },
+  {
+    icon: "select-off",
+    label: "selection-deselect",
+    shortcut: "Esc",
+    disabled: !activeArea.value,
+    run: () => emit("deselect"),
+  },
+]);
 </script>
 
 <template>
@@ -98,6 +119,24 @@ function remove() {
     </Button>
   </div>
 
+  <div :class="$style.row">
+    <Button
+      v-for="{ icon, label, shortcut, disabled: off, run } in selectionActions"
+      :key="icon"
+      square
+      size="sm"
+      color="neutral"
+      variant="outline"
+      :title="`${$t(label)} (${shortcut})`"
+      :aria-label="$t(label)"
+      :disabled="disabled || off"
+      @click="run"
+    >
+      <template #leading><Icon :name="icon" /></template>
+    </Button>
+  </div>
+  <div v-if="activeArea" :class="$style.hint">{{ $t("image-import-recolor-modifiers-hint") }}</div>
+
   <FormField v-if="tool === 'wand' || wandArea" :label="$t('image-import-recolor-tolerance')">
     <InputNumberSlider
       v-model="wandTolerance"
@@ -118,7 +157,7 @@ function remove() {
       :label="area.color?.title || $t('image-import-recolor-no-color')"
       :aria-pressed="i === activeIndex"
       data-testid="recolor-area"
-      @click="select(i === activeIndex ? undefined : i)"
+      @click="select(i)"
     >
       <template #leading>
         <span :class="$style.swatch" :style="{ backgroundColor: area.color?.hex }"></span>
@@ -180,9 +219,15 @@ function remove() {
         color="neutral"
         variant="outline"
         :label="$t('image-import-recolor-done')"
-        @click="select(undefined)"
+        @click="emit('deselect')"
       />
-      <Button size="sm" color="neutral" variant="ghost" :label="$t('image-import-recolor-remove')" @click="remove" />
+      <Button
+        size="sm"
+        color="neutral"
+        variant="ghost"
+        :label="$t('image-import-recolor-remove')"
+        @click="emit('remove')"
+      />
     </div>
   </template>
 </template>
