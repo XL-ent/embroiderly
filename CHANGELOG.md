@@ -3,6 +3,22 @@
 Changes in the fork XL-ent/embroiderly, made from the pull requests merged into `dev`.
 Do not edit by hand: run `pnpm fork:changelog`.
 
+## 0.11.2 (2026-12-26)
+
+### Нове (0.11.2)
+
+- feat(pdf-export): margins lock, clearer last page and grid numbers next to the center marks ([#73](https://github.com/XL-ent/embroiderly/pull/73))
+- feat(image-import): priority colors from selected areas ([#74](https://github.com/XL-ent/embroiderly/pull/74))
+- feat(image-import): recolor areas of the pattern ([#77](https://github.com/XL-ent/embroiderly/pull/77))
+- feat(image-import): magic wand for areas to recolor ([#78](https://github.com/XL-ent/embroiderly/pull/78))
+- feat(image-import): select areas to recolor as in the editor ([#79](https://github.com/XL-ent/embroiderly/pull/79))
+
+### Виправлення (0.11.2)
+
+- fix(editor): shortcuts in tooltips, selection undo and deselecting, crop of an imported image ([#72](https://github.com/XL-ent/embroiderly/pull/72))
+- fix(editor): undo every selection action together with the selection ([#75](https://github.com/XL-ent/embroiderly/pull/75))
+- fix(image-import): make the priority share pick real threads ([#76](https://github.com/XL-ent/embroiderly/pull/76))
+
 ## 0.11.1 (2026-12-24)
 
 ### Нове (0.11.1)
@@ -13,6 +29,10 @@ Do not edit by hand: run `pnpm fork:changelog`.
 ### Виправлення (0.11.1)
 
 - fix(image-import): keep a custom aspect ratio and show it on the image ([#68](https://github.com/XL-ent/embroiderly/pull/68))
+
+### Інше (0.11.1)
+
+- chore: bump version to 0.11.1 ([#71](https://github.com/XL-ent/embroiderly/pull/71))
 
 ## 0.11.0 (2026-12-23)
 
