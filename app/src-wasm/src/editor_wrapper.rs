@@ -127,6 +127,14 @@ impl EditorWrapper {
     self.save_pattern_impl(project_id, file_handle.map(Into::into)).await
   }
 
+  /// Returns the handle of the file the pattern was opened from or saved to, if there is one.
+  #[wasm_bindgen(js_name = "getFileHandle")]
+  pub async fn get_file_handle(&self, project_id: &str) -> Result<Option<web_sys::FileSystemFileHandle>, Error> {
+    let project_id = project_id.parse::<EmbroiderlyProjectId>()?;
+    let handle = self.persistence.get_handle(project_id).await?;
+    Ok(handle.map(opfs::FileHandle::into_inner))
+  }
+
   /// Encodes the pattern and returns the resulting buffer without updating the stored handle.
   /// Use this for one-off exports (e.g. OXS). Does not checkpoint.
   #[wasm_bindgen(js_name = "exportPattern")]

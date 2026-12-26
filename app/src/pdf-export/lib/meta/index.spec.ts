@@ -26,6 +26,7 @@ describe("Pattern metadata", () => {
   test("round-trips through a PDF asset", () => {
     const meta = {
       ...DEFAULT_PATTERN_META,
+      patternId: "0b5f3f0e-6d0c-4b5a-9d59-3f1c2a7e8d10",
       sku: "SG-01SP001-D",
       collection: "Quiet Landscapes",
       set: "Open Sky",

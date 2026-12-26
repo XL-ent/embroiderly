@@ -261,3 +261,79 @@ fn previews_page_without_background() {
   assert_eq!(alpha(false), (255, 255));
   assert_eq!(alpha(true), (255, 0));
 }
+
+/// Compiles the default template in the studio mode for the given paper and returns the roles of its pages.
+fn studio_page_roles(settings: &str) -> Vec<Option<String>> {
+  let pattern = load_pattern();
+  let settings = PdfAsset {
+    file_name: String::from("export-settings.json"),
+    content: settings.as_bytes().to_vec(),
+  };
+  // The cover is missing among the files, so the compilation fails if the template tries to use it.
+  let meta = pattern_meta(r#"{"sku":"SG04-LU","materials":"Threads: DMC","cover":"pattern-cover.png"}"#);
+  let mut exporter = PdfExporter::init(
+    pattern.clone(),
+    vec![settings, floss_usage(&pattern), meta],
+    vec![
+      load_fixel_normal_font(),
+      load_fixel_italic_font(),
+      load_ursasoftware_font(),
+    ]
+    .into_iter()
+    .chain(load_liberation_mono_fonts())
+    .collect::<Vec<_>>(),
+  );
+  let CompilationOutput { output, diagnostics } =
+    exporter.compile_document_impl(include_str!("./typst/pattern.typ").to_string());
+  assert!(diagnostics.is_empty(), "{diagnostics:?}");
+  exporter.doc = output;
+  exporter.page_roles_impl()
+}
+
+#[test]
+fn marks_pages_for_studio() {
+  let roles = studio_page_roles(r#"{"studio":true,"scaleMode":"fit"}"#);
+  let count = |role: &str| roles.iter().filter(|r| r.as_deref() == Some(role)).count();
+  assert!(count("chart-color") > 1);
+  assert_eq!(count("chart-color"), count("chart-bw"));
+  // The legend is always on a page of its own, after the chart.
+  assert_eq!(count("legend"), 1);
+  assert_eq!(roles.last().unwrap().as_deref(), Some("legend"));
+  assert_eq!(roles.len(), count("chart-color") * 2 + 1);
+
+  let one_page = studio_page_roles(r#"{"studio":true,"paper":"fit","monoChart":false}"#);
+  assert_eq!(
+    one_page,
+    [Some(String::from("chart-color")), Some(String::from("legend"))]
+  );
+}
+
+#[test]
+fn does_not_mark_pages_without_studio() {
+  let roles = studio_page_roles(r#"{"paper":"fit"}"#);
+  assert!(!roles.is_empty());
+  assert!(roles.iter().all(Option::is_none));
+}
+
+#[test]
+fn counts_only_visible_stitches() {
+  let mut embproj = load_pattern();
+  let usage = PdfExporter::init(embproj.clone(), vec![], vec![]).color_usage;
+  assert_eq!(usage.len(), embproj.pattern.palette.len());
+  let total: u32 = usage.iter().map(|color| color.counts.full).sum();
+  assert_eq!(
+    total as usize,
+    embproj.pattern.flatten_visible_layers().fullstitches.len()
+  );
+  assert!(total > 0);
+
+  for layer in embproj.pattern.layers.iter_mut() {
+    layer.visible = false;
+  }
+  let usage = PdfExporter::init(embproj, vec![], vec![]).color_usage;
+  assert!(
+    usage
+      .iter()
+      .all(|color| color.counts == stitch_counts::StitchCounts::default())
+  );
+}

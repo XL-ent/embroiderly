@@ -144,6 +144,8 @@ export const useFilePicker = createSharedComposable(() => ({
 interface FilePickerDirectoryOptions {
   id?: string;
   mode?: "read" | "readwrite";
+  /** Opens the picker in the folder of this file. */
+  startIn?: FileSystemHandle;
 }
 
 /** `showDirectoryPicker` isn't in the TypeScript DOM library yet. */

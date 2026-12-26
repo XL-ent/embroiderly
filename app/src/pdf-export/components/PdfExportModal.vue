@@ -29,12 +29,14 @@ import {
   ownPatternTitle,
   stripPatternExtension,
 } from "~/lib/pattern/";
+import { PatternImageRenderer } from "~/lib/pixi/";
 import { LoggerService, MetricsService } from "~/services/";
 import { useSettingsStore } from "~/settings/";
 import { usePatternFileStore, usePatternStore } from "~/stores/";
 import { openToolWindow } from "~/utils/tool-windows.ts";
 
 import { useScreenResolution } from "../composables/useScreenResolution.ts";
+import { useStudioFolder } from "../composables/useStudioFolder.ts";
 import { pdfDesignImageNames, readPdfDesignFields } from "../lib/design/";
 import type { PdfDesignValues } from "../lib/design/";
 import { pdfFileBaseName, pdfFileName, pdfFolderName } from "../lib/file-names/";
@@ -48,6 +50,7 @@ import {
   createPatternMetaAsset,
   readPatternMeta,
   suggestPatternMeta,
+  withPatternMeta,
 } from "../lib/meta/";
 import {
   CUSTOM_PDF_PRESET_VALUE,
@@ -84,6 +87,19 @@ import {
   templateUsesOutputSettings,
 } from "../lib/settings/";
 import type { PdfOutputSettings } from "../lib/settings/";
+import {
+  createStudioData,
+  readStudioPatternId,
+  sha256Hex,
+  studioDataFileName,
+  studioPages,
+  studioPdfFileName,
+  studioPdfSettings,
+  studioPreviewFileName,
+} from "../lib/studio/";
+import type { StudioPdfFile, StudioPreview } from "../lib/studio/";
+import { readTextFile, writeFilesInOrder } from "../lib/studio/files.ts";
+import type { FolderFile } from "../lib/studio/files.ts";
 import {
   useTypstEditorStateStore,
   TypstEditorViewMode,
@@ -339,9 +355,9 @@ async function exportDocument() {
 }
 
 /** Passes the output settings to the Typst world only, without changing the pattern. */
-async function loadOutputSettings(settings: PdfOutputSettings) {
+async function loadOutputSettings(settings: PdfOutputSettings, studio = false) {
   await service.removeFile(PDF_OUTPUT_SETTINGS_FILE_NAME);
-  await service.addFiles(PdfAsset.serialize([createPdfOutputSettingsAsset(settings)]));
+  await service.addFiles(PdfAsset.serialize([createPdfOutputSettingsAsset(settings, studio)]));
 }
 
 async function fileExists(dir: FileSystemDirectoryHandle, name: string) {
@@ -422,6 +438,141 @@ async function exportAll() {
       duration: 4000,
       title: fluent.$t("pdf-export-export-all-done", { count: files.length, folder: dir.name }),
     });
+  }
+}
+
+const studioFolder = useStudioFolder();
+const exportedForStudio = refAutoReset(false, 1000);
+// The export saves the pattern, which only the window of the pattern can do.
+const canExportForStudio = !detached && filePicker.canPickDirectory;
+
+/**
+ * Prepares the pattern for the studio: it must be saved in a file, and have a permanent ID.
+ * Returns the folder for the export, or `null` if the user has cancelled.
+ */
+async function prepareStudioExport(dataFileName: string) {
+  const { id } = patternStore.pattern;
+
+  let accepted = false;
+  if (!(await patternFileStore.getProjectFile(id))) {
+    accepted = (await confirm.open(fluent.$ta("pdf-export-studio-save-first")).result) ?? false;
+    if (!accepted || !(await patternFileStore.savePattern(id, true))) return null;
+  }
+  const file = await patternFileStore.getProjectFile(id);
+  if (!file) return null;
+
+  const isPatternDirty = () => patternFileStore.openedPatterns.find((p) => p.id === id)?.dirty ?? false;
+  if (!accepted && (isDirty.value || isPatternDirty())) {
+    accepted = (await confirm.open(fluent.$ta("pdf-export-studio-unsaved", { file: file.name })).result) ?? false;
+    if (!accepted) return null;
+  }
+
+  const folder = await studioFolder.open(file);
+  if (!folder) return null;
+
+  // The ID may be missing in the file, but known from the previous export (e.g. the change was undone).
+  const meta = readPatternMeta(pdf.value.files);
+  const exportedId = readStudioPatternId((await readTextFile(folder, dataFileName)) ?? "");
+  if (meta.patternId && exportedId && meta.patternId !== exportedId) {
+    const overwrite = await confirm.open(fluent.$ta("pdf-export-studio-other-pattern", { file: dataFileName })).result;
+    if (!overwrite) return null;
+  }
+  if (!meta.patternId) {
+    const patternId = exportedId || crypto.randomUUID();
+    pdf.value.files = withPatternMeta(pdf.value.files, { ...meta, patternId });
+  }
+
+  if (isDirty.value && !(await saveTemplate())) return null;
+  if (isPatternDirty() && !(await patternFileStore.savePattern(id))) return null;
+  return folder;
+}
+
+/** Draws the design on the fabric, without symbols, grid and rulers. */
+async function renderStudioPreview(name: string): Promise<{ data: Uint8Array; preview: StudioPreview }> {
+  const renderer = await PatternImageRenderer.create(patternStore.pattern, { designOnly: true });
+  try {
+    const canvas = await renderer.render();
+    const blob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve, "image/png");
+    });
+    if (!blob) throw new Error("The image of the pattern is too large");
+    const data = new Uint8Array(await blob.arrayBuffer());
+    return { data, preview: { name, sha256: await sha256Hex(data), width: canvas.width, height: canvas.height } };
+  } finally {
+    renderer.destroy();
+  }
+}
+
+/** Exports raw chart pages, a picture of the design and a data file for SoftGrid Studio, next to the pattern file. */
+async function exportForStudio() {
+  const base = fileBaseName();
+  const dataFileName = studioDataFileName(base);
+  const current = outputSettings.value;
+  let worldChanged = false;
+  try {
+    exportInProgress.value = true;
+    const folder = await prepareStudioExport(dataFileName);
+    if (!folder) return;
+
+    // Everything is rendered before the first file is written, so a failure leaves the previous export as it was.
+    const files: FolderFile[] = [];
+    const documents: StudioPdfFile[] = [];
+    worldChanged = true;
+    for (const paper of PDF_PAPERS) {
+      const name = studioPdfFileName(base, paper);
+      await loadOutputSettings(studioPdfSettings(current, paper), true);
+      // Always the default template: the studio adds the style of the collection on its own.
+      const { output, diagnostics } = await service.compileDocument(defaultTemplate);
+      if (output === null) throw new Error(`${name}: ${JSON.stringify(diagnostics)}`);
+      const data = await renderPdf(name);
+      if (data === null) throw new Error(`${name}: the PDF was not created`);
+      files.push({ name, data });
+      documents.push({ name, paper, sha256: await sha256Hex(data), pages: studioPages(await service.pageRoles()) });
+    }
+
+    const { data: previewData, preview } = await renderStudioPreview(studioPreviewFileName(base));
+    files.push({ name: preview.name, data: previewData });
+
+    const { sku, title } = exportNames();
+    const data = createStudioData({
+      meta: { ...readPatternMeta(pdf.value.files), sku },
+      title,
+      app: `embroiderly ${__APP_VERSION__}`,
+      exportedAt: new Date(),
+      fabric: patternStore.pattern.fabric,
+      colors: await service.colorUsage(),
+      files: documents,
+      preview,
+    });
+    // The data file goes last: it confirms the whole set.
+    files.push({ name: dataFileName, data: new TextEncoder().encode(JSON.stringify(data, null, 2)) });
+    await writeFilesInOrder(folder, files);
+
+    LoggerService.info(`Exported ${files.length} files for the studio (${base})`);
+    MetricsService.capturePatternExportedAsPdf();
+    exportedForStudio.value = true;
+    toast.add({
+      color: "success",
+      duration: 4000,
+      title: fluent.$t("pdf-export-export-all-done", { count: files.length, folder: folder.name }),
+    });
+  } catch (err) {
+    LoggerService.error(`Failed to export for the studio: ${err}`);
+    const message = fluent.$ta("pdf-export-studio-failed") as { title: string; description: string };
+    const reason = err instanceof Error ? err.message : String(err);
+    toast.add({
+      color: "error",
+      duration: 10000,
+      title: message.title,
+      description: `${message.description} ${reason}`,
+    });
+  } finally {
+    // The Typst world and the preview get the pattern's own settings back.
+    if (worldChanged) {
+      await loadOutputSettings(current).catch(() => undefined);
+      await updatePreview({ template: pdf.value.template, page: currentPage.value });
+    }
+    exportInProgress.value = false;
   }
 }
 
@@ -1301,6 +1452,17 @@ async function detach() {
           :title="$t('pdf-export-export-all-hint')"
           data-testid="pdf-export-all"
           @click="exportAll"
+        />
+
+        <Button
+          v-if="canExportForStudio"
+          :loading="exportInProgress"
+          variant="outline"
+          :icon="exportedForStudio ? 'check' : 'download'"
+          :label="$t('pdf-export-studio')"
+          :title="$t('pdf-export-studio-hint')"
+          data-testid="pdf-export-studio"
+          @click="exportForStudio"
         />
 
         <PdfImageExport

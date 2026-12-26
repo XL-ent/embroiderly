@@ -6,9 +6,18 @@ export class PdfExporter {
     [Symbol.dispose](): void;
     addFiles(files: Uint8Array): void;
     addFonts(fonts: Uint8Array): void;
+    /**
+     * Returns the palette in the order of the legend, with the stitches of the chart (i.e. the visible ones) counted.
+     */
+    colorUsage(): any;
     compileDocument(template: string): any;
     export(): any;
     constructor(embproj: Uint8Array, files: Uint8Array, fonts: Uint8Array);
+    /**
+     * Returns the role of every page of the last compiled document (e.g. `chart-color`, `legend`),
+     * or `null` for the pages the template has not marked with `metadata(role)<page-role>`.
+     */
+    pageRoles(): any;
     /**
      * Returns the width and the height of a page of the last compiled document, in typographic points.
      */
@@ -45,9 +54,11 @@ export interface InitOutput {
     readonly __wbg_set_renderedpage_width: (a: number, b: number) => void;
     readonly pdfexporter_addFiles: (a: number, b: number, c: number) => [number, number];
     readonly pdfexporter_addFonts: (a: number, b: number, c: number) => [number, number];
+    readonly pdfexporter_colorUsage: (a: number) => [number, number, number];
     readonly pdfexporter_compileDocument: (a: number, b: number, c: number) => [number, number, number];
     readonly pdfexporter_export: (a: number) => [number, number, number];
     readonly pdfexporter_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+    readonly pdfexporter_pageRoles: (a: number) => [number, number, number];
     readonly pdfexporter_pageSize: (a: number, b: number) => [number, number];
     readonly pdfexporter_preview: (a: number, b: number, c: number, d: number) => number;
     readonly pdfexporter_removeFile: (a: number, b: number, c: number) => void;

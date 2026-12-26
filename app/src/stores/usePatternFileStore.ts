@@ -248,6 +248,15 @@ export const usePatternFileStore = defineStore(
       }
     }
 
+    /**
+     * The `.embproj` file of the pattern. `undefined` if it isn't saved yet, or its file is of another format,
+     * which doesn't keep everything about the pattern.
+     */
+    async function getProjectFile(id: string): Promise<FileSystemFileHandle | undefined> {
+      const handle = await editor.getFileHandle(id);
+      return handle?.name.toLowerCase().endsWith(".embproj") ? handle : undefined;
+    }
+
     /** A pattern without its own title is shown under the name of its file, the same as when it is opened. */
     function nameTabAfterFile(id: string, handle: FileSystemFileHandle) {
       const pattern = openedPatterns.value.find((p) => p.id === id);
@@ -380,6 +389,7 @@ export const usePatternFileStore = defineStore(
       openPattern,
       createPattern,
       savePattern,
+      getProjectFile,
       closePattern,
       adoptPatterns,
       moveToNewWindow,
