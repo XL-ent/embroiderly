@@ -299,6 +299,9 @@ settings-autosave-interval =
 settings-show-open-demo-pattern-option = Show "Open demo pattern" option in the "File" menu
 
 settings-use-palitem-color-for-stitch-tools = Use palette item color for stitch tools
+settings-export-for-studio =
+  .label = Update the export for the studio after saving a pattern
+  .description = Only for patterns already exported with the “For Studio” button of the PDF export window.
 
 ## Telemetry prompt.
 
@@ -847,6 +850,13 @@ pdf-export-studio-other-pattern =
 pdf-export-studio-failed =
   .title = The export for the studio has failed
   .description = The data file was not updated.
+pdf-export-studio-on-save = After every save
+pdf-export-studio-on-save-hint = Every pattern already exported for the studio is exported again in the background when its changes are saved.
+pdf-export-studio-updated = The export for the studio is updated
+pdf-export-studio-finishing = Finishing the export for the studio…
+pdf-export-studio-renamed =
+  .title = The export for the studio was not updated
+  .description = The SKU or the title of the pattern has changed ({ $name }). Press “For Studio” in the PDF export window.
 pdf-export-export-document-failed =
   .title = Error
   .description = Failed to export the PDF document.

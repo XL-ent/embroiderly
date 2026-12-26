@@ -177,6 +177,8 @@ async function reset() {
               v-model="settingsStore.other.usePaletteItemColorForStitchTools"
               :label="$t('settings-use-palitem-color-for-stitch-tools')"
             />
+
+            <Checkbox v-model="settingsStore.other.exportForStudioOnSave" v-bind="$ta('settings-export-for-studio')" />
           </div>
         </template>
       </Tabs>
