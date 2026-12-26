@@ -39,6 +39,11 @@
   outline: grid-line("centerLine", "000000", 0.5),
 )
 
+// The export for SoftGrid Studio: only the chart and the legend, without the cover, the thread use and the pattern details.
+// Every page is marked with its role, and the app passes the roles to the studio (see `PdfExporter::page_roles`).
+#let studio = setting("studio", false)
+#let page-role(role) = if studio { [#metadata(role)<page-role>] }
+
 #let placement-alignment = {
   let (v, h) = if placement == "center" { ("center", "center") } else { placement.split("-") }
   let vertical = (top: top, center: horizon, bottom: bottom).at(v, default: top)
@@ -223,6 +228,7 @@
 
   for (chunk-index, chunk) in chunks.enumerate() {
     if chunk-index != 0 { pagebreak() }
+    page-role("legend")
     if chunk-index == 0 {
       at(0, 37.44, strong[Fabric:])
       at(53, 37.44)[#fabric.kind #fabric.count, #fabric.name]
@@ -255,13 +261,15 @@
     v((first-row + row-step * (chunk.len() - 1) + 4) * 1pt)
   }
 
-  // The thread use, under the legend, in the usual font.
-  v(2em)
-  set text(font: "Fixel", top-edge: "cap-height", bottom-edge: "baseline")
-  thread-use
+  if not studio {
+    // The thread use, under the legend, in the usual font.
+    v(2em)
+    set text(font: "Fixel", top-edge: "cap-height", bottom-edge: "baseline")
+    thread-use
 
-  // The pattern details, after the thread use.
-  pattern-details
+    // The pattern details, after the thread use.
+    pattern-details
+  }
 }
 
 // Chart frames.
@@ -315,17 +323,20 @@
 }
 
 #let render-chart(color) = context {
+  let role = page-role(if color { "chart-color" } else { "chart-bw" })
   if paper == "fit" {
     // The page grows to the size of the chart.
     set page(width: auto, height: auto)
     for frame in chart-frames(color) {
       pagebreak(weak: true)
+      role
       frame
     }
   } else {
     let frames = chart-frames(color)
     for frame in frames {
       pagebreak(weak: true)
+      role
       block(width: 100%, height: 100%, align(placement-alignment, box(frame)))
     }
   }
@@ -334,7 +345,7 @@
 // The cover: a ready image for the whole first page, picked in the "Pattern Information" dialog.
 // The one-page file (for Pattern Keeper) goes without it.
 #let cover = meta-text("cover")
-#if cover != "" and paper != "fit" {
+#if cover != "" and paper != "fit" and not studio {
   page(margin: 0pt, image(cover, width: 100%, height: 100%, fit: "cover"))
 }
 

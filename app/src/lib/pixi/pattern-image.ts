@@ -1,5 +1,6 @@
 import { Container, WebGLRenderer } from "pixi.js";
 
+import { DisplayMode } from "~/lib/pattern/";
 import type { Pattern } from "~/lib/pattern/";
 import type { LayerLayout } from "~/lib/types/";
 
@@ -16,6 +17,8 @@ export interface PatternImageOptions {
   showGaps?: boolean;
   /** Whether to leave out the fabric and the reference image. */
   transparent?: boolean;
+  /** Whether to draw stitches on the fabric only, whatever the display settings of the pattern are. */
+  designOnly?: boolean;
 }
 
 /** The image is rendered in tiles, since graphics cards limit the size of a texture. */
@@ -55,9 +58,14 @@ export class PatternImageRenderer {
     if (options.layerLayout) view.layerLayout = options.layerLayout;
     view.setHighlightedPaletteItem(options.highlightedPaletteItem);
     view.setShowGaps(options.showGaps ?? false);
+    if (options.designOnly) {
+      view.setDisplayMode(DisplayMode.Stitches);
+      view.showDesignOnly();
+    }
     if (options.transparent) view.hideBackground();
     // The view starts loading the image on its own, but doesn't tell when it's done.
-    else if (pattern.referenceImage) await view.setReferenceImage(pattern.referenceImage, { fit: false });
+    else if (pattern.referenceImage && !options.designOnly)
+      await view.setReferenceImage(pattern.referenceImage, { fit: false });
 
     return new PatternImageRenderer(renderer, textureManager, view);
   }

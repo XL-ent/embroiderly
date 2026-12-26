@@ -2,7 +2,7 @@ import * as Comlink from "comlink";
 
 import init, { PdfExporter } from "../src-wasm/pkg/";
 
-import type { CompilationOutput, PageImageOptions } from "./types.ts";
+import type { ColorUsage, CompilationOutput, PageImageOptions } from "./types.ts";
 
 const wasm = await init();
 
@@ -44,6 +44,15 @@ export class PdfExporterWrapper {
   pageSize(page: number) {
     const size = this.#exporter.pageSize(page);
     return size && { width: size[0]!, height: size[1]! };
+  }
+
+  pageRoles() {
+    // `None` is `undefined` in JavaScript.
+    return (this.#exporter.pageRoles() as (string | undefined)[]).map((role) => role ?? null);
+  }
+
+  colorUsage() {
+    return this.#exporter.colorUsage() as ColorUsage[];
   }
 
   /** Renders a page on the canvas; returns its size in pixels. `pixelPerPt` is the resolution, 2 by default. */

@@ -1,16 +1,18 @@
 use anyhow::Result;
 use embroiderly_pattern::{EmbroiderlyProject, PdfAsset};
 use indexmap::IndexMap;
-use typst::foundations::{Bytes, Dict};
+use typst::foundations::{Bytes, Dict, Label, Selector, Value};
+use typst::introspection::{Introspector as _, MetadataElem};
 use typst::syntax::FileId;
 use typst::text::{Font, FontBook};
-use typst::utils::LazyHash;
+use typst::utils::{LazyHash, PicoStr};
 use typst::{Library, LibraryExt as _};
 use typst_layout::PagedDocument;
 use wasm_bindgen::prelude::*;
 
 mod conversion;
 mod path;
+mod stitch_counts;
 mod symbol_fonts;
 mod world;
 
@@ -28,6 +30,9 @@ pub struct PdfExporter {
 
   /// The font families of the palette symbols (lowercase), whose fonts are embedded completely for Pattern Keeper.
   symbol_font_families: Vec<String>,
+
+  /// The palette in the order of the legend, with the stitches of the chart counted.
+  color_usage: Vec<stitch_counts::ColorUsage>,
 
   doc: Option<PagedDocument>,
 }
@@ -97,6 +102,19 @@ impl PdfExporter {
     Some(vec![size.x.to_pt(), size.y.to_pt()])
   }
 
+  /// Returns the role of every page of the last compiled document (e.g. `chart-color`, `legend`),
+  /// or `null` for the pages the template has not marked with `metadata(role)<page-role>`.
+  #[wasm_bindgen(js_name = "pageRoles")]
+  pub fn page_roles(&self) -> Result<JsValue, JsError> {
+    Ok(serde_wasm_bindgen::to_value(&self.page_roles_impl())?)
+  }
+
+  /// Returns the palette in the order of the legend, with the stitches of the chart (i.e. the visible ones) counted.
+  #[wasm_bindgen(js_name = "colorUsage")]
+  pub fn color_usage(&self) -> Result<JsValue, JsError> {
+    Ok(serde_wasm_bindgen::to_value(&self.color_usage)?)
+  }
+
   /// Renders a page of the last compiled document.
   /// `pixel_per_pt` is the resolution of the image (pixels per typographic point); 2 by default.
   /// `transparent` leaves out the background of the page; `false` by default.
@@ -133,6 +151,7 @@ impl PdfExporter {
       .collect();
     symbol_font_families.sort();
     symbol_font_families.dedup();
+    let color_usage = stitch_counts::count_stitches(&embproj.pattern);
     let library = Library::builder()
       .with_inputs({
         let mut inputs = Dict::new();
@@ -151,6 +170,7 @@ impl PdfExporter {
       library: LazyHash::new(library),
 
       symbol_font_families,
+      color_usage,
 
       doc: None,
     }
@@ -261,6 +281,25 @@ impl PdfExporter {
         diagnostics: Vec::new(),
       },
     }
+  }
+
+  fn page_roles_impl(&self) -> Vec<Option<String>> {
+    let Some(doc) = &self.doc else { return Vec::new() };
+    let mut roles = vec![None; doc.pages().len()];
+
+    let label = Label::new(PicoStr::intern("page-role")).expect("The label is not empty");
+    let introspector = doc.introspector();
+    for marker in introspector.query(&Selector::Label(label)) {
+      let page = marker.location().and_then(|location| introspector.page(location));
+      if let Some(page) = page
+        && let Some(metadata) = marker.to_packed::<MetadataElem>()
+        && let Value::Str(role) = &metadata.value
+        && let Some(slot) = roles.get_mut(page.get() - 1)
+      {
+        *slot = Some(role.to_string());
+      }
+    }
+    roles
   }
 
   fn preview_impl(&self, page: usize, pixel_per_pt: f32, transparent: bool) -> Option<RenderedPage> {

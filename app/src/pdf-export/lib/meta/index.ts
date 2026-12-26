@@ -34,6 +34,11 @@ export const PATTERN_MAX_LEVEL = 5;
 
 /** Publishing metadata of a pattern: what the final PDF needs besides the pattern itself. */
 export interface PatternMeta {
+  /**
+   * The permanent ID of the pattern: a UUID given on the first export for SoftGrid Studio, or empty before it.
+   * The studio recognizes the pattern by it, whatever the file is called. A copy of the file keeps the ID.
+   */
+  patternId: string;
   /** Product code (SKU), e.g. `SG-01SP001-D`. */
   sku: string;
   /** Collection the pattern belongs to, e.g. `Quiet Landscapes`. */
@@ -65,6 +70,7 @@ export interface PatternMeta {
 }
 
 export const DEFAULT_PATTERN_META: Readonly<PatternMeta> = Object.freeze({
+  patternId: "",
   sku: "",
   collection: "",
   set: "",
@@ -87,6 +93,7 @@ function normalize(data: Record<string, unknown>): PatternMeta {
   const text = (key: keyof PatternMeta) => (typeof data[key] === "string" ? (data[key] as string) : "");
   const level = Number(data.level);
   return {
+    patternId: text("patternId"),
     sku: text("sku"),
     collection: text("collection"),
     set: text("set"),

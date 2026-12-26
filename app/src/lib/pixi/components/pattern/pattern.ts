@@ -659,6 +659,14 @@ export class PatternView extends Container {
     this.#gaps.blendMode = "erase";
   }
 
+  /** Leaves only the design itself on the fabric: no symbols, grid, rulers and reference image. */
+  showDesignOnly() {
+    this.setShowSymbols(false);
+    this.setShowGrid(false);
+    this.setShowRulers(false);
+    this.#referenceImage.visible = false;
+  }
+
   /** The area taken by the pattern (in stitches) along with the rulers around it, if they are shown. */
   getContentArea() {
     const area = new Bounds(0, 0, this.#fabric.original.width, this.#fabric.original.height);

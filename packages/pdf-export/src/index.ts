@@ -79,6 +79,18 @@ export class PdfExportService {
     return await this.#exporter.pageSize(page);
   }
 
+  /** Returns the role the template has given to every page of the last compiled document, if any. */
+  async pageRoles() {
+    if (!this.#exporter) throw new Error("PDF Export service has been destroyed");
+    return await this.#exporter.pageRoles();
+  }
+
+  /** Returns the palette in the order of the legend, with the visible stitches counted. */
+  async colorUsage() {
+    if (!this.#exporter) throw new Error("PDF Export service has been destroyed");
+    return await this.#exporter.colorUsage();
+  }
+
   /** Renders a page as an encoded image. */
   async exportImage(page: number, options: PageImageOptions) {
     if (!this.#exporter) throw new Error("PDF Export service has been destroyed");

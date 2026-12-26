@@ -231,13 +231,16 @@ export function switchPdfPaper(settings: PdfOutputSettings, paper: PdfPaper): Pd
   return normalizePdfOutputSettings({ ...current, ...current.profiles[paper], paper });
 }
 
-/** Creates the PDF asset that carries the output settings into the Typst world. */
-export function createPdfOutputSettingsAsset(settings: PdfOutputSettings): PdfAsset {
+/**
+ * Creates the PDF asset that carries the output settings into the Typst world.
+ * @param studio Makes the default template leave only the chart and the legend, for SoftGrid Studio. Never saved.
+ */
+export function createPdfOutputSettingsAsset(settings: PdfOutputSettings, studio = false): PdfAsset {
   // Templates of older versions read a single `margin`: give them the largest one.
   const margin = Math.max(...PDF_MARGIN_KEYS.map((key) => settings[key]));
   return new PdfAsset({
     fileName: PDF_OUTPUT_SETTINGS_FILE_NAME,
-    content: encoder.encode(JSON.stringify({ ...settings, margin }, null, 2)),
+    content: encoder.encode(JSON.stringify({ ...settings, margin, ...(studio && { studio }) }, null, 2)),
   });
 }
 
