@@ -40,8 +40,9 @@ import ImageCropper from "./ImageCropper.vue";
 import {
   changeRecolorArea,
   createRecolorArea,
-  toImagePoints,
-  toPatternPoints,
+  similarColorMask,
+  toImageArea,
+  toPatternMask,
   toRecolorOptions,
 } from "./recolor-areas.ts";
 import type { Point, RecolorArea, RecolorTool } from "./recolor-areas.ts";
@@ -453,13 +454,14 @@ const recolorSelection = computed(() => {
   if (!preview.value || !activeRecolorArea.value) return undefined;
   const { pattern, crop } = preview.value;
   const { width, height } = pattern.fabric;
-  return SelectionMask.polygon(width, height, toPatternPoints(activeRecolorArea.value.area, crop, width, height));
+  return toPatternMask(activeRecolorArea.value.area, crop, width, height);
 });
 
 const recolorCursor = computedAsync(
   async () => {
     if (!recolorTool.value) return undefined;
-    return await loadToolCursor(recolorTool.value === "lasso" ? "select-lasso" : "eyedropper");
+    const icons = { lasso: "select-lasso", wand: "select-magic-wand", eyedropper: "eyedropper" };
+    return await loadToolCursor(icons[recolorTool.value]);
   },
   undefined,
   { onError: (error) => LoggerService.error(`Failed to load the tool cursor: ${error}`) },
@@ -476,6 +478,7 @@ function dropLasso() {
 function onPatternPress({ event, end }: ToolEventDetail) {
   const pressed = event.type === "pointerdown";
   if (recolorTool.value === "eyedropper" && pressed) pickRecolorColor(Math.floor(end.x), Math.floor(end.y));
+  if (recolorTool.value === "wand" && pressed) applyWand(end);
   if (recolorTool.value !== "lasso") return;
 
   if (pressed) lasso = [];
@@ -486,23 +489,64 @@ function onPatternPress({ event, end }: ToolEventDetail) {
   patternCanvas.value?.setSelectionPreview(lasso);
 }
 
-/** Adds the area the lasso went around. Then its color is to be picked. */
+/** Adds the area the lasso went around. */
 function onPatternRelease() {
   const points = lasso;
   dropLasso();
   if (!points || !preview.value) return;
 
-  const { pattern, crop } = preview.value;
-  const { width, height } = pattern.fabric;
+  const { width, height } = preview.value.pattern.fabric;
   // A click or an area outside the pattern.
   if (SelectionMask.polygon(width, height, points).isEmpty) return;
+  addRecolorArea([points]);
+}
 
-  const area = createRecolorArea(toImagePoints(points, crop, width, height));
+/** Adds an area given in pattern coordinates. Then its color is to be picked. */
+function addRecolorArea(polygons: Point[][]) {
+  const { pattern, crop } = preview.value!;
+  const { width, height } = pattern.fabric;
+  const area = createRecolorArea(toImageArea(polygons, crop, width, height));
   // An area without a color yet is just drawn anew.
   const areas = recolorAreas.value.filter(({ color }) => color);
   recolorAreas.value = [...areas, area];
   activeRecolorIndex.value = areas.length;
   recolorTool.value = "eyedropper";
+  return area;
+}
+
+const wandTolerance = ref(0.3);
+/** Where the wand was used last (in source image pixels) and the area it made. */
+const lastWand = shallowRef<{ point: [number, number]; area: RecolorArea }>();
+/** Whether the active area is still as the wand made it, so it can follow the tolerance. */
+const isWandArea = computed(() => !!lastWand.value && lastWand.value.area === activeRecolorArea.value);
+
+function applyWand({ x, y }: Point) {
+  if (!preview.value) return;
+  const { pattern, crop } = preview.value;
+  const mask = similarColorMask(pattern, Math.floor(x), Math.floor(y), wandTolerance.value);
+  if (mask.isEmpty) return;
+  const { width, height } = pattern.fabric;
+  const point = toImageArea([[{ x, y }]], crop, width, height)[0]![0]!;
+  lastWand.value = { point, area: addRecolorArea(mask.rows()) };
+}
+watch(wandTolerance, () => {
+  if (!isWandArea.value || !preview.value) return;
+  const { pattern, crop } = preview.value;
+  const [x, y] = lastWand.value!.point;
+  applyWand({
+    x: ((x - crop.x) * pattern.fabric.width) / crop.width,
+    y: ((y - crop.y) * pattern.fabric.height) / crop.height,
+  });
+});
+
+/** Moves the border of the active area by one cell. */
+function resizeRecolorArea(direction: "grow" | "shrink") {
+  if (!preview.value || !recolorSelection.value) return;
+  const mask = recolorSelection.value[direction]();
+  if (mask.isEmpty) return;
+  const { pattern, crop } = preview.value;
+  const area = toImageArea(mask.rows(), crop, pattern.fabric.width, pattern.fabric.height);
+  recolorAreas.value = changeRecolorArea(recolorAreas.value, activeRecolorIndex.value!, { area });
 }
 
 function pickRecolorColor(x: number, y: number) {
@@ -701,7 +745,10 @@ async function detach() {
               v-model:areas="recolorAreas"
               v-model:active-index="activeRecolorIndex"
               v-model:tool="recolorTool"
+              v-model:wand-tolerance="wandTolerance"
+              :wand-area="isWandArea"
               :disabled="!preview"
+              @resize="resizeRecolorArea"
             />
           </FormFieldSet>
 
@@ -760,11 +807,7 @@ async function detach() {
               {{ pickingBackground ? $t("image-import-background-pick-hint") : $t("image-import-crop-drag-hint") }}
             </span>
             <span v-else-if="recolorTool" :class="$style.hint">
-              {{
-                recolorTool === "lasso"
-                  ? $t("image-import-recolor-lasso-hint")
-                  : $t("image-import-recolor-eyedropper-hint")
-              }}
+              {{ $t(`image-import-recolor-${recolorTool}-hint`) }}
             </span>
           </div>
 

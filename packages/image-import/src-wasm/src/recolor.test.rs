@@ -11,7 +11,7 @@ fn whole(size: u32) -> CropOptions {
 
 fn coordinates(area: &[(f32, f32)], crop: CropOptions, size: (u16, u16)) -> Vec<(usize, usize)> {
   let width = size.0 as usize;
-  let cells = find_cells_in_area(area, crop, size).into_iter();
+  let cells = find_cells_in_area(&[area.to_vec()], crop, size).into_iter();
   cells.map(|i| (i % width, i / width)).collect()
 }
 
@@ -30,7 +30,7 @@ const LEFT_HALF: [(f32, f32); 4] = [(0.0, 0.0), (4.0, 0.0), (4.0, 8.0), (0.0, 8.
 /// Recolors the left half of an 8x8 image, which gets lighter from top to bottom.
 fn recolored(change: impl FnOnce(&mut RecolorOptions)) -> Cells {
   let mut options = RecolorOptions {
-    area: LEFT_HALF.to_vec(),
+    area: vec![LEFT_HALF.to_vec()],
     color: BLUE,
     strength: 1.0,
     shading: 1.0,
@@ -116,7 +116,7 @@ fn keeps_empty_cells() {
   let mut cells = gradient();
   cells.threads[0] = None;
   let options = RecolorOptions {
-    area: LEFT_HALF.to_vec(),
+    area: vec![LEFT_HALF.to_vec()],
     color: BLUE,
     strength: 1.0,
     shading: 0.0,
@@ -147,6 +147,15 @@ fn finds_cells_in_areas() {
   // A triangle.
   let area = [(0.0, 0.0), (40.0, 0.0), (0.0, 40.0)];
   assert_eq!(coordinates(&area, whole(40), (2, 2)).len(), 1);
+}
+
+#[test]
+fn area_consists_of_several_polygons() {
+  let row = |y: f32, from: f32, to: f32| vec![(from, y), (to, y), (to, y + 10.0), (from, y + 10.0)];
+  let area = [row(0.0, 0.0, 20.0), row(10.0, 0.0, 10.0), row(10.0, 20.0, 30.0)];
+  assert_eq!(find_cells_in_area(&area, whole(40), (4, 4)), [0, 1, 4, 6]);
+  // The rows stay adjacent in a larger pattern.
+  assert_eq!(find_cells_in_area(&area, whole(40), (12, 12)).len(), 4 * 9);
 }
 
 #[test]

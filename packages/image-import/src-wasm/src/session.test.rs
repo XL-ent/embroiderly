@@ -187,7 +187,7 @@ fn session_recolors_areas() {
     colors
   };
   let blue = RecolorOptions {
-    area: vec![(4.0, 4.0), (16.0, 4.0), (16.0, 16.0), (4.0, 16.0)],
+    area: vec![vec![(4.0, 4.0), (16.0, 4.0), (16.0, 16.0), (4.0, 16.0)]],
     color: (0, 0, 255),
     strength: 1.0,
     shading: 0.0,

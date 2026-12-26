@@ -57,17 +57,24 @@ export class SelectionMask {
    * Uses the even-odd rule, so a self-intersecting lasso works like in graphic editors.
    */
   static polygon(width: number, height: number, points: { x: number; y: number }[]) {
+    return SelectionMask.polygons(width, height, [points]);
+  }
+
+  /** The same as `polygon`, but for a shape which consists of several polygons. */
+  static polygons(width: number, height: number, polygons: { x: number; y: number }[][]) {
     const mask = new SelectionMask(width, height);
-    if (points.length < 3) return mask;
 
     for (let y = 0; y < height; y++) {
       const cy = y + 0.5;
       // The x coordinates where the polygon edges cross the horizontal line through the cell centers.
       const crossings: number[] = [];
-      for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-        const a = points[i]!;
-        const b = points[j]!;
-        if (a.y > cy !== b.y > cy) crossings.push(a.x + ((cy - a.y) / (b.y - a.y)) * (b.x - a.x));
+      for (const points of polygons) {
+        if (points.length < 3) continue;
+        for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+          const a = points[i]!;
+          const b = points[j]!;
+          if (a.y > cy !== b.y > cy) crossings.push(a.x + ((cy - a.y) / (b.y - a.y)) * (b.x - a.x));
+        }
       }
       crossings.sort((a, b) => a - b);
       for (let k = 0; k + 1 < crossings.length; k += 2) {
@@ -123,6 +130,24 @@ export class SelectionMask {
     );
   }
 
+  /** Returns a new mask with the cells next to the selected ones (by sides) selected too. */
+  grow() {
+    const mask = new SelectionMask(this.width, this.height);
+    for (let y = 0; y < this.height; y++) {
+      for (let x = 0; x < this.width; x++) {
+        const selected =
+          this.has(x, y) || this.has(x - 1, y) || this.has(x + 1, y) || this.has(x, y - 1) || this.has(x, y + 1);
+        if (selected) mask.cells[y * this.width + x] = 1;
+      }
+    }
+    return mask;
+  }
+
+  /** Returns a new mask without the cells on the border of the selection. The edge of the pattern isn't a border. */
+  shrink() {
+    return this.invert().grow().invert();
+  }
+
   /** Returns a new mask which combines this one with another one of the same size. */
   combine(other: SelectionMask, mode: SelectionCombineMode) {
     if (mode === SelectionCombineMode.Replace) return other;
@@ -145,6 +170,25 @@ export class SelectionMask {
       }
     }
     return mask;
+  }
+
+  /** Returns the runs of adjacent selected cells in every row as rectangles, to pass to `polygons`. */
+  rows() {
+    const rows: { x: number; y: number }[][] = [];
+    for (let y = 0; y < this.height; y++) {
+      for (let x = 0; x < this.width; x++) {
+        if (!this.has(x, y)) continue;
+        const from = x;
+        while (this.has(x + 1, y)) x++;
+        rows.push([
+          { x: from, y },
+          { x: x + 1, y },
+          { x: x + 1, y: y + 1 },
+          { x: from, y: y + 1 },
+        ]);
+      }
+    }
+    return rows;
   }
 
   /**

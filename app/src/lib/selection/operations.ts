@@ -222,11 +222,14 @@ export function magicWandMask(
   }
 
   const target = colors[y * width + x]!;
-  if (!contiguous) {
-    for (let i = 0; i < colors.length; i++) if (colors[i] === target) mask.cells[i] = 1;
-    return mask;
-  }
+  if (contiguous) return floodMask(width, height, x, y, (index) => colors[index] === target);
+  for (let i = 0; i < colors.length; i++) if (colors[i] === target) mask.cells[i] = 1;
+  return mask;
+}
 
+/** Selects the given cell and the matching cells connected to it (by sides). */
+export function floodMask(width: number, height: number, x: number, y: number, matches: (index: number) => boolean) {
+  const mask = new SelectionMask(width, height);
   const stack = [y * width + x];
   mask.cells[y * width + x] = 1;
   while (stack.length) {
@@ -240,7 +243,7 @@ export function magicWandMask(
       cy < height - 1 ? index + width : -1,
     ];
     for (const n of neighbors) {
-      if (n === -1 || mask.cells[n] === 1 || colors[n] !== target) continue;
+      if (n === -1 || mask.cells[n] === 1 || !matches(n)) continue;
       mask.cells[n] = 1;
       stack.push(n);
     }

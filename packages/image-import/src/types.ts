@@ -42,8 +42,8 @@ export type AdjustmentOptions = b.infer<typeof AdjustmentOptionsSchema>;
 
 /** Changes the colors of an area towards the chosen color. */
 export const RecolorOptionsSchema = b.struct({
-  /** The polygon that encloses the area, in source image pixels (regardless of the crop). */
-  area: b.vec(b.tuple(b.f32(), b.f32())),
+  /** The polygons that make up the area by the even-odd rule, in source image pixels (regardless of the crop). */
+  area: b.vec(b.vec(b.tuple(b.f32(), b.f32()))),
   /** The chosen color as sRGB components. */
   color: b.tuple(b.u8(), b.u8(), b.u8()),
   /** How far (`0..1`) the colors go towards the chosen one. `0` leaves the area as is. */
