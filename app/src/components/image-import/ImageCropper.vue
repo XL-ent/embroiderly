@@ -18,16 +18,12 @@ const props = withDefaults(
     stretch?: number;
     /** Whether a click picks a color instead of editing the crop area. */
     picking?: boolean;
-    /** Whether the crop area is only shown, since the image is used for something else (see the slot). */
-    readonly?: boolean;
     /** The CSS filter to preview the color adjustments. */
     filter?: string;
   }>(),
   { stretch: 1, filter: undefined },
 );
 const emit = defineEmits<{ pick: [x: number, y: number] }>();
-/** An overlay of the image size. */
-defineSlots<{ default?: () => unknown }>();
 
 /** The smallest crop side in source pixels. */
 const MIN_SIZE = 1;
@@ -176,7 +172,7 @@ function onPointerUp(e: PointerEvent) {
         :style="cropStyle"
         @pointerdown.stop="onPointerDown($event, 'move')"
       >
-        <template v-if="!picking && !readonly">
+        <template v-if="!picking">
           <span
             v-for="handle in HANDLES"
             :key="handle"
@@ -185,7 +181,6 @@ function onPointerUp(e: PointerEvent) {
           />
         </template>
       </div>
-      <slot />
     </div>
   </div>
 </template>

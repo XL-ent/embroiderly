@@ -45,7 +45,7 @@ export class SelectionView extends Container {
     this.addChild(this.#floating, this.#area, this.#outlineBase, this.#ants, this.#preview);
   }
 
-  setSelection(mask: SelectionMask | undefined) {
+  setSelection(mask: SelectionMask | undefined, { tint = true }: { tint?: boolean } = {}) {
     this.#area.clear();
     this.#outlineBase.clear();
     this.#segments = [];
@@ -68,7 +68,7 @@ export class SelectionView extends Container {
       }
     }
     // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type -- `Graphics.fill`, not `Array.fill`.
-    this.#area.fill({ color: SELECTION_COLOR, alpha: 0.12 });
+    this.#area.fill({ color: SELECTION_COLOR, alpha: tint ? 0.12 : 0 });
 
     this.#segments = mask.outline();
     for (const [x1, y1, x2, y2] of this.#segments) this.#outlineBase.moveTo(x1, y1).lineTo(x2, y2);

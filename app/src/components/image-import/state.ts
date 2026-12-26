@@ -1,9 +1,6 @@
 import type { AdjustmentOptions, CropOptions, ImageImportOptions } from "@embroiderly/image-import";
 
-/** A point in source image pixels. */
-export type AreaPoint = [x: number, y: number];
-/** A polygon that encloses an area of the source image. */
-export type PriorityArea = AreaPoint[];
+import type { RecolorArea } from "./recolor-areas.ts";
 
 /** All settings the user can change in the import dialog, except for the palette choice. */
 export interface ImageImportSettings {
@@ -14,10 +11,9 @@ export interface ImageImportSettings {
   removeBackground: boolean;
   background: { color: string; tolerance: number; contiguous: boolean };
   adjustments: AdjustmentOptions;
-  /** The areas whose colors are given priority, and the share of the palette for them. */
-  priority: { areas: PriorityArea[]; share: number };
-  options: Omit<Required<ImageImportOptions>, "crop" | "background" | "adjustments" | "priority">;
+  options: Omit<Required<ImageImportOptions>, "crop" | "background" | "adjustments" | "recolors">;
   applyDithering: boolean;
+  recolorAreas: RecolorArea[];
 }
 
 /** The state of the import dialog, to continue in another window. */

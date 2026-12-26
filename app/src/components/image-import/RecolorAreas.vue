@@ -1,0 +1,163 @@
+<script setup lang="ts">
+import { Button, Checkbox, FormField, Icon, InputNumberSlider } from "@embroiderly/ui";
+
+import { computed } from "vue";
+
+import { MAX_RECOLOR_SHADES, changeRecolorArea } from "./recolor-areas.ts";
+import type { RecolorArea, RecolorTool } from "./recolor-areas.ts";
+
+const areas = defineModel<RecolorArea[]>("areas", { required: true });
+
+/** The index of the area being changed. */
+const activeIndex = defineModel<number | undefined>("activeIndex", { required: true });
+
+const tool = defineModel<RecolorTool | undefined>("tool", { required: true });
+
+defineProps<{ disabled?: boolean }>();
+
+const activeArea = computed(() => (activeIndex.value === undefined ? undefined : areas.value[activeIndex.value]));
+
+/** Returns a model of the active area's property. */
+function property<K extends "strength" | "shading" | "shades" | "paletteOnly">(key: K) {
+  return computed({
+    get: () => activeArea.value?.[key],
+    set: (value) => {
+      if (value === undefined || !activeArea.value) return;
+      areas.value = changeRecolorArea(areas.value, activeIndex.value!, { [key]: value });
+    },
+  });
+}
+const strength = property("strength");
+const shading = property("shading");
+const shades = property("shades");
+const paletteOnly = property("paletteOnly");
+
+function toggleTool(value: RecolorTool) {
+  tool.value = tool.value === value ? undefined : value;
+}
+
+function select(index: number | undefined) {
+  activeIndex.value = index;
+  tool.value = undefined;
+}
+
+function remove() {
+  areas.value = areas.value.filter((_, i) => i !== activeIndex.value);
+  select(undefined);
+}
+</script>
+
+<template>
+  <div :class="$style.hint">
+    {{
+      !activeArea
+        ? $t("image-import-recolor-hint")
+        : activeArea.color
+          ? $t("image-import-recolor-adjust-hint")
+          : $t("image-import-recolor-color-hint")
+    }}
+  </div>
+
+  <div :class="$style.row">
+    <Button
+      size="sm"
+      color="neutral"
+      :variant="tool === 'lasso' ? 'solid' : 'outline'"
+      :label="$t('image-import-recolor-lasso')"
+      :disabled="disabled"
+      @click="toggleTool('lasso')"
+    >
+      <template #leading><Icon name="select-lasso" /></template>
+    </Button>
+    <Button
+      size="sm"
+      color="neutral"
+      :variant="tool === 'eyedropper' ? 'solid' : 'outline'"
+      :label="$t('image-import-recolor-eyedropper')"
+      :disabled="disabled || !activeArea"
+      @click="toggleTool('eyedropper')"
+    >
+      <template #leading><Icon name="eyedropper" /></template>
+    </Button>
+  </div>
+
+  <div v-if="areas.length" :class="$style.areas">
+    <Button
+      v-for="(area, i) in areas"
+      :key="i"
+      size="sm"
+      color="neutral"
+      :variant="i === activeIndex ? 'solid' : 'outline'"
+      :label="area.color?.title || $t('image-import-recolor-no-color')"
+      :aria-pressed="i === activeIndex"
+      data-testid="recolor-area"
+      @click="select(i === activeIndex ? undefined : i)"
+    >
+      <template #leading>
+        <span :class="$style.swatch" :style="{ backgroundColor: area.color?.hex }"></span>
+      </template>
+    </Button>
+  </div>
+
+  <template v-if="activeArea">
+    <FormField :label="$t('image-import-recolor-strength')">
+      <InputNumberSlider
+        v-model="strength"
+        :min="0"
+        :max="1"
+        :step="0.01"
+        :disabled="!activeArea.color"
+        :format-options="{ style: 'percent', maximumFractionDigits: 0 }"
+      />
+    </FormField>
+    <FormField :label="$t('image-import-recolor-shading')">
+      <InputNumberSlider
+        v-model="shading"
+        :min="0"
+        :max="1"
+        :step="0.01"
+        :disabled="!activeArea.color"
+        :format-options="{ style: 'percent', maximumFractionDigits: 0 }"
+      />
+    </FormField>
+    <FormField :label="$t('image-import-recolor-shades')">
+      <InputNumberSlider v-model="shades" :min="1" :max="MAX_RECOLOR_SHADES" :disabled="!activeArea.color" />
+    </FormField>
+    <Checkbox v-model="paletteOnly" :disabled="!activeArea.color" :label="$t('image-import-recolor-palette-only')" />
+
+    <div :class="$style.row">
+      <Button
+        size="sm"
+        color="neutral"
+        variant="outline"
+        :label="$t('image-import-recolor-done')"
+        @click="select(undefined)"
+      />
+      <Button size="sm" color="neutral" variant="ghost" :label="$t('image-import-recolor-remove')" @click="remove" />
+    </div>
+  </template>
+</template>
+
+<style module>
+.hint {
+  font-size: var(--text-sm);
+  color: var(--text-color-muted);
+}
+
+.row,
+.areas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--spacing) * 2);
+  align-items: center;
+}
+
+.swatch {
+  flex-shrink: 0;
+
+  width: 1em;
+  height: 1em;
+  border: 1px solid var(--border-color-default);
+  border-radius: 2px;
+}
+</style>
