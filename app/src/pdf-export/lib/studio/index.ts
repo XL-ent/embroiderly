@@ -38,6 +38,11 @@ export interface StudioPreview {
   height: number;
 }
 
+export interface ThreadLength {
+  meters: number;
+  yards: number;
+}
+
 /** The content of `<SKU>-data.json`. */
 export interface StudioData {
   format: number;
@@ -52,6 +57,8 @@ export interface StudioData {
   fabric: { count: number; kind: string; color: string; rgb: string };
   /** Visible stitches by type. */
   stitches: StitchCounts;
+  /** How the thread use was calculated: strands for crosses and the reserve in percent. */
+  thread: { strands: number; reserve: number };
   /** The threads in the order of the legend. */
   colors: {
     brand: string;
@@ -61,6 +68,8 @@ export interface StudioData {
     /** All crosses of the color: full, petite, half and quarter ones. */
     stitches: number;
     counts: StitchCounts;
+    /** The thread use on the fabric of the pattern. */
+    thread: ThreadLength;
   }[];
   files: StudioPdfFile[];
   preview: StudioPreview;
@@ -125,10 +134,12 @@ export function createStudioData(source: {
   exportedAt: Date;
   fabric: Fabric;
   colors: ColorUsage[];
+  /** `colors` are in the order of the legend, too. */
+  thread: { strands: number; reserve: number; colors: ThreadLength[] };
   files: StudioPdfFile[];
   preview: StudioPreview;
 }): StudioData {
-  const { meta, fabric, colors } = source;
+  const { meta, fabric, colors, thread } = source;
   const { patternId, sku, collection, set, level, levelLabel, materials } = meta;
   return {
     format: STUDIO_DATA_FORMAT,
@@ -139,13 +150,15 @@ export function createStudioData(source: {
     grid: { width: fabric.width, height: fabric.height },
     fabric: { count: fabric.count, kind: fabric.kind, color: fabric.name, rgb: fabric.color.toHex().toUpperCase() },
     stitches: sumCounts(colors),
-    colors: colors.map(({ brand, number, name, color, counts }) => ({
+    thread: { strands: thread.strands, reserve: thread.reserve },
+    colors: colors.map(({ brand, number, name, color, counts }, index) => ({
       brand,
       code: number,
       name,
       rgb: `#${color.toUpperCase()}`,
       stitches: counts.full + counts.petite + counts.half + counts.quarter,
       counts,
+      thread: { meters: thread.colors[index]!.meters, yards: thread.colors[index]!.yards },
     })),
     files: source.files,
     preview: source.preview,

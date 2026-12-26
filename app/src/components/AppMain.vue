@@ -10,6 +10,7 @@ import { useI18n, useEditor } from "~/composables/";
 import { useAppStartup, useCloseGuard, useToolWindowHost } from "~/composables/core/";
 import { usePercentOfContainer } from "~/composables/utils/";
 import { ownPatternTitle } from "~/lib/pattern/";
+import { useStudioAutoExport } from "~/pdf-export/composables/useStudioAutoExport.ts";
 import { useSettingsStore } from "~/settings/";
 import { PaletteMode, WorkspaceLayout, useEditorStateStore, usePatternFileStore, usePatternStore } from "~/stores/";
 
@@ -103,6 +104,8 @@ const tiledPatternIds = computed(() => {
   const ids = patternFileStore.openedPatterns.map((p) => p.id);
   return ids.length > 1 ? ids : [];
 });
+
+useStudioAutoExport();
 
 events.on("app:pattern-saved", (patternId) => {
   if (patternId === patternStore.pattern.id) {

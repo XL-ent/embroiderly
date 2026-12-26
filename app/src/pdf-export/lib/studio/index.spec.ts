@@ -80,6 +80,14 @@ describe("Export for the studio", () => {
       exportedAt: new Date("2026-12-26T10:00:00Z"),
       fabric: new Fabric(),
       colors,
+      thread: {
+        strands: 2,
+        reserve: 20,
+        colors: [
+          { meters: 1.2, yards: 1.3 },
+          { meters: 0.5, yards: 0.6 },
+        ],
+      },
       files: [],
       preview: { name: "SG04-LU-preview.png", sha256: "00", width: 10, height: 10 },
     });
@@ -92,9 +100,10 @@ describe("Export for the studio", () => {
       grid: { width: 100, height: 100 },
       fabric: { count: 14, kind: "Aida", color: "White", rgb: "#FFFFFF" },
       stitches: { full: 15, half: 2, back: 3 },
+      thread: { strands: 2, reserve: 20 },
     });
     expect(data.colors[0]).toMatchObject({ code: "310", rgb: "#2C3225", stitches: 12 });
-    expect(data.colors[1]).toMatchObject({ code: "B5200", stitches: 5 });
+    expect(data.colors[1]).toMatchObject({ code: "B5200", stitches: 5, thread: { meters: 0.5, yards: 0.6 } });
     expect(readStudioPatternId(JSON.stringify(data))).toBe("id");
   });
 

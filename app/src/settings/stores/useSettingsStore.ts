@@ -99,6 +99,12 @@ export interface OtherOptions {
    * @default true
    */
   usePaletteItemColorForStitchTools: boolean;
+
+  /**
+   * Whether to repeat the export for the studio after a pattern is saved.
+   * @default false
+   */
+  exportForStudioOnSave: boolean;
 }
 
 export const useSettingsStore = defineStore(
@@ -164,6 +170,7 @@ export const useSettingsStore = defineStore(
       autoSaveInterval: 15,
       showOpenDemoPatternOption: true,
       usePaletteItemColorForStitchTools: true,
+      exportForStudioOnSave: false,
     });
 
     const toolbar = ref<ToolbarOptions>({ hiddenItems: [], layout: normalizeToolbarLayout() });
@@ -287,6 +294,7 @@ export const useSettingsStore = defineStore(
         autoSaveInterval: 15,
         showOpenDemoPatternOption: true,
         usePaletteItemColorForStitchTools: true,
+        exportForStudioOnSave: false,
       };
       toolbar.value = { hiddenItems: [], layout: normalizeToolbarLayout() };
       flossEstimate.value = { ...DEFAULT_FLOSS_ESTIMATE_SETTINGS };

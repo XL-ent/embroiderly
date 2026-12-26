@@ -1,4 +1,4 @@
-import { STUDIO_FOLDER_NAME } from "./index.ts";
+import { STUDIO_FOLDER_NAME, readStudioPatternId, studioDataFileName } from "./index.ts";
 
 /** A file to write into a folder. */
 export interface FolderFile {
@@ -62,6 +62,26 @@ export async function findParentFolder(
 /** Opens (or creates) the export folder next to the pattern file. */
 export function openStudioFolder(patternFolder: FileSystemDirectoryHandle) {
   return patternFolder.getDirectoryHandle(STUDIO_FOLDER_NAME, { create: true });
+}
+
+/** Finds the previous export of the pattern next to its file, and the names of its data files. */
+export async function findStudioExport(
+  patternFolder: FileSystemDirectoryHandle,
+  patternId: string,
+): Promise<{ folder: FileSystemDirectoryHandle; names: string[] } | undefined> {
+  let folder;
+  try {
+    folder = await patternFolder.getDirectoryHandle(STUDIO_FOLDER_NAME);
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "NotFoundError") return undefined;
+    throw error;
+  }
+  const names: string[] = [];
+  for await (const name of folder.keys()) {
+    if (!name.endsWith(studioDataFileName(""))) continue;
+    if (readStudioPatternId((await readTextFile(folder, name)) ?? "") === patternId) names.push(name);
+  }
+  return names.length ? { folder, names } : undefined;
 }
 
 // === Folders the user has let the app write to ===

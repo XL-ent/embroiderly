@@ -4,6 +4,7 @@ import defaultTemplate from "@embroiderly/pdf-export/template.typ?raw";
 import {
   BlockUI,
   Button,
+  Checkbox,
   Dialog,
   Pagination,
   Progress,
@@ -22,14 +23,7 @@ import { ref, computed, onMounted, onUnmounted, shallowRef, toRaw, watch, useTem
 
 import DialogWindowControls from "~/components/DialogWindowControls.vue";
 import { useEditor, useFilePicker, useI18n } from "~/composables/";
-import {
-  DEFAULT_FLOSS_ESTIMATE_SETTINGS,
-  PatternPdf,
-  PdfAsset,
-  ownPatternTitle,
-  stripPatternExtension,
-} from "~/lib/pattern/";
-import { PatternImageRenderer } from "~/lib/pixi/";
+import { DEFAULT_FLOSS_ESTIMATE_SETTINGS, PatternPdf, PdfAsset } from "~/lib/pattern/";
 import { LoggerService, MetricsService } from "~/services/";
 import { useSettingsStore } from "~/settings/";
 import { usePatternFileStore, usePatternStore } from "~/stores/";
@@ -39,8 +33,9 @@ import { useScreenResolution } from "../composables/useScreenResolution.ts";
 import { useStudioFolder } from "../composables/useStudioFolder.ts";
 import { pdfDesignImageNames, readPdfDesignFields } from "../lib/design/";
 import type { PdfDesignValues } from "../lib/design/";
-import { pdfFileBaseName, pdfFileName, pdfFolderName } from "../lib/file-names/";
+import { pdfFileName, pdfFolderName } from "../lib/file-names/";
 import { createPdfFlossUsageAsset } from "../lib/floss-usage/";
+import { loadPdfFonts } from "../lib/fonts.ts";
 import { dpiToPixelPerPt, pageImageDpi, pageImageFileName, withImageDpi } from "../lib/image-export/";
 import type { PageImageFormat } from "../lib/image-export/";
 import type { PdfExportState } from "../lib/merge/";
@@ -48,8 +43,8 @@ import {
   DEFAULT_PATTERN_META,
   PATTERN_META_FILE_NAME,
   createPatternMetaAsset,
+  patternExportNames,
   readPatternMeta,
-  suggestPatternMeta,
   withPatternMeta,
 } from "../lib/meta/";
 import {
@@ -87,19 +82,9 @@ import {
   templateUsesOutputSettings,
 } from "../lib/settings/";
 import type { PdfOutputSettings } from "../lib/settings/";
-import {
-  createStudioData,
-  readStudioPatternId,
-  sha256Hex,
-  studioDataFileName,
-  studioPages,
-  studioPdfFileName,
-  studioPdfSettings,
-  studioPreviewFileName,
-} from "../lib/studio/";
-import type { StudioPdfFile, StudioPreview } from "../lib/studio/";
+import { createStudioFiles } from "../lib/studio/export.ts";
 import { readTextFile, writeFilesInOrder } from "../lib/studio/files.ts";
-import type { FolderFile } from "../lib/studio/files.ts";
+import { readStudioPatternId, studioDataFileName } from "../lib/studio/index.ts";
 import {
   useTypstEditorStateStore,
   TypstEditorViewMode,
@@ -293,23 +278,15 @@ const exportInProgress = ref(false);
 const documentExported = refAutoReset(false, 1000);
 const allExported = refAutoReset(false, 1000);
 
-/**
- * The SKU and the title for the PDF file names.
- * Without a saved SKU, the one the pattern info suggests from the names; without a title, the tab (file) name.
- */
+/** The SKU, the title and the base of the PDF file names. */
 function exportNames() {
   const { id, info } = patternStore.pattern;
   const tabTitle = patternFileStore.openedPatterns.find((p) => p.id === id)?.title ?? "";
-  const title = ownPatternTitle(info.title) || stripPatternExtension(tabTitle);
-  const { meta } = suggestPatternMeta(readPatternMeta(pdf.value.files), tabTitle, info.title);
-  return { sku: meta.sku, title };
+  return patternExportNames(pdf.value.files, tabTitle, info.title);
 }
 
 /** The base of the PDF file names: the SKU, or the pattern title. */
-function fileBaseName() {
-  const { sku, title } = exportNames();
-  return pdfFileBaseName(sku, title);
-}
+const fileBaseName = () => exportNames().base;
 
 /** Exports the last compiled document as PDF bytes, or reports the failure and returns `null`. */
 async function renderPdf(label: string) {
@@ -354,10 +331,12 @@ async function exportDocument() {
   }
 }
 
+const flossEstimate = () => ({ ...DEFAULT_FLOSS_ESTIMATE_SETTINGS, ...settingsStore.flossEstimate });
+
 /** Passes the output settings to the Typst world only, without changing the pattern. */
-async function loadOutputSettings(settings: PdfOutputSettings, studio = false) {
+async function loadOutputSettings(settings: PdfOutputSettings) {
   await service.removeFile(PDF_OUTPUT_SETTINGS_FILE_NAME);
-  await service.addFiles(PdfAsset.serialize([createPdfOutputSettingsAsset(settings, studio)]));
+  await service.addFiles(PdfAsset.serialize([createPdfOutputSettingsAsset(settings)]));
 }
 
 async function fileExists(dir: FileSystemDirectoryHandle, name: string) {
@@ -456,7 +435,7 @@ async function prepareStudioExport(dataFileName: string) {
   let accepted = false;
   if (!(await patternFileStore.getProjectFile(id))) {
     accepted = (await confirm.open(fluent.$ta("pdf-export-studio-save-first")).result) ?? false;
-    if (!accepted || !(await patternFileStore.savePattern(id, true))) return null;
+    if (!accepted || !(await patternFileStore.savePattern(id, true, { quiet: true }))) return null;
   }
   const file = await patternFileStore.getProjectFile(id);
   if (!file) return null;
@@ -483,24 +462,8 @@ async function prepareStudioExport(dataFileName: string) {
   }
 
   if (isDirty.value && !(await saveTemplate())) return null;
-  if (isPatternDirty() && !(await patternFileStore.savePattern(id))) return null;
+  if (isPatternDirty() && !(await patternFileStore.savePattern(id, false, { quiet: true }))) return null;
   return folder;
-}
-
-/** Draws the design on the fabric, without symbols, grid and rulers. */
-async function renderStudioPreview(name: string): Promise<{ data: Uint8Array; preview: StudioPreview }> {
-  const renderer = await PatternImageRenderer.create(patternStore.pattern, { designOnly: true });
-  try {
-    const canvas = await renderer.render();
-    const blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(resolve, "image/png");
-    });
-    if (!blob) throw new Error("The image of the pattern is too large");
-    const data = new Uint8Array(await blob.arrayBuffer());
-    return { data, preview: { name, sha256: await sha256Hex(data), width: canvas.width, height: canvas.height } };
-  } finally {
-    renderer.destroy();
-  }
 }
 
 /** Exports raw chart pages, a picture of the design and a data file for SoftGrid Studio, next to the pattern file. */
@@ -514,38 +477,17 @@ async function exportForStudio() {
     const folder = await prepareStudioExport(dataFileName);
     if (!folder) return;
 
-    // Everything is rendered before the first file is written, so a failure leaves the previous export as it was.
-    const files: FolderFile[] = [];
-    const documents: StudioPdfFile[] = [];
-    worldChanged = true;
-    for (const paper of PDF_PAPERS) {
-      const name = studioPdfFileName(base, paper);
-      await loadOutputSettings(studioPdfSettings(current, paper), true);
-      // Always the default template: the studio adds the style of the collection on its own.
-      const { output, diagnostics } = await service.compileDocument(defaultTemplate);
-      if (output === null) throw new Error(`${name}: ${JSON.stringify(diagnostics)}`);
-      const data = await renderPdf(name);
-      if (data === null) throw new Error(`${name}: the PDF was not created`);
-      files.push({ name, data });
-      documents.push({ name, paper, sha256: await sha256Hex(data), pages: studioPages(await service.pageRoles()) });
-    }
-
-    const { data: previewData, preview } = await renderStudioPreview(studioPreviewFileName(base));
-    files.push({ name: preview.name, data: previewData });
-
     const { sku, title } = exportNames();
-    const data = createStudioData({
+    worldChanged = true;
+    const files = await createStudioFiles({
+      service,
+      pattern: patternStore.pattern,
+      settings: current,
       meta: { ...readPatternMeta(pdf.value.files), sku },
       title,
-      app: `embroiderly ${__APP_VERSION__}`,
-      exportedAt: new Date(),
-      fabric: patternStore.pattern.fabric,
-      colors: await service.colorUsage(),
-      files: documents,
-      preview,
+      base,
+      flossEstimate: flossEstimate(),
     });
-    // The data file goes last: it confirms the whole set.
-    files.push({ name: dataFileName, data: new TextEncoder().encode(JSON.stringify(data, null, 2)) });
     await writeFilesInOrder(folder, files);
 
     LoggerService.info(`Exported ${files.length} files for the studio (${base})`);
@@ -1093,49 +1035,18 @@ async function saveTemplate() {
   }
 }
 
-async function loadFonts(fonts: string[]) {
-  const results = await Promise.allSettled(
-    fonts.map(async (resource) => {
-      // Text fonts bundled within the app.
-      if (resource.startsWith("/fonts/")) {
-        return new PdfAsset({
-          fileName: resource.slice(7),
-          content: new Uint8Array((await fetch(resource).then((r) => r.arrayBuffer())) as ArrayBuffer),
-        });
-      }
-
-      // Symbol fonts uploaded into the app by the user.
-      return new PdfAsset({
-        fileName: `${resource}.ttf`,
-        content: await patternFiles.loadFontContent(resource),
-      });
-    }),
+async function loadFonts() {
+  const { fonts, failed } = await loadPdfFonts(patternStore.pattern.palette.usedSymbolFonts, (name) =>
+    patternFiles.loadFontContent(name),
   );
-
-  const { succeededFonts, failedFonts } = results.reduce<{ succeededFonts: PdfAsset[]; failedFonts: string[] }>(
-    (acc, result, index) => {
-      if (result.status === "fulfilled") {
-        acc.succeededFonts.push(result.value);
-        return acc;
-      }
-
-      const fontName = fonts[index]!;
-
-      acc.failedFonts.push(fontName);
-      LoggerService.error(`Failed to load symbol font "${fontName}": ${result.reason}`);
-
-      return acc;
-    },
-    { succeededFonts: [], failedFonts: [] },
-  );
-
-  if (failedFonts.length) {
-    const failedFontsMessage = fluent.$ta("canvas-symbol-fonts-load-failure", { fonts: failedFonts.join(", ") });
+  for (const { name, reason } of failed) LoggerService.error(`Failed to load font "${name}": ${reason}`);
+  if (failed.length) {
+    const names = failed.map(({ name }) => name).join(", ");
+    const failedFontsMessage = fluent.$ta("canvas-symbol-fonts-load-failure", { fonts: names });
     const { title, description } = failedFontsMessage as { title: string; description: string };
     toast.add({ title, description, color: "error" });
   }
-
-  return succeededFonts;
+  return fonts;
 }
 
 async function addAssets(type: TypstAssetType, assets: PdfAsset[]) {
@@ -1207,15 +1118,7 @@ onMounted(async () => {
   };
 
   const pattern = await patternEditor.loadPattern(patternStore.pattern.id);
-  const baseFonts = await loadFonts([
-    "/fonts/FixelVariable.ttf",
-    "/fonts/FixelVariableItalic.ttf",
-    // A monospaced font (metrically compatible with Courier New) for the legend, as in Pattern Maker's charts:
-    // Pattern Keeper reads thread numbers from the legend by the columns of this layout.
-    "/fonts/LiberationMono-Regular.ttf",
-    "/fonts/LiberationMono-Bold.ttf",
-    ...patternStore.pattern.palette.usedSymbolFonts,
-  ]);
+  const baseFonts = await loadFonts();
 
   await service.init(
     canvas.value!.transferControlToOffscreen(),
@@ -1229,10 +1132,7 @@ onMounted(async () => {
       ...pdf.value.files,
       ...pdf.value.images,
       // The thread use is always calculated from the current pattern and the floss usage window settings.
-      createPdfFlossUsageAsset(patternStore.pattern, {
-        ...DEFAULT_FLOSS_ESTIMATE_SETTINGS,
-        ...settingsStore.flossEstimate,
-      }),
+      createPdfFlossUsageAsset(patternStore.pattern, flossEstimate()),
       // The template always expects the output settings, so provide the defaults if they have not been saved yet.
       ...(pdf.value.files.some((file) => file.fileName === PDF_OUTPUT_SETTINGS_FILE_NAME)
         ? []
@@ -1463,6 +1363,13 @@ async function detach() {
           :title="$t('pdf-export-studio-hint')"
           data-testid="pdf-export-studio"
           @click="exportForStudio"
+        />
+        <Checkbox
+          v-if="canExportForStudio"
+          v-model="settingsStore.other.exportForStudioOnSave"
+          :label="$t('pdf-export-studio-on-save')"
+          :title="$t('pdf-export-studio-on-save-hint')"
+          data-testid="pdf-export-studio-on-save"
         />
 
         <PdfImageExport

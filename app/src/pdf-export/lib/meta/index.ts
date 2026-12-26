@@ -1,4 +1,6 @@
-import { PdfAsset } from "~/lib/pattern/";
+import { PdfAsset, ownPatternTitle, stripPatternExtension } from "~/lib/pattern/";
+
+import { pdfFileBaseName } from "../file-names/";
 
 /**
  * The name of the file through which the publishing metadata of a pattern is passed to the Typst template.
@@ -207,4 +209,14 @@ export function suggestPatternMeta(
   }
 
   return { meta: result, suggested };
+}
+
+/**
+ * The SKU, the title and the base of the file names for an export.
+ * Without a saved SKU, the one suggested from the names; without a title, the tab (file) name.
+ */
+export function patternExportNames(files: PdfAsset[], tabTitle: string, infoTitle: string) {
+  const title = ownPatternTitle(infoTitle) || stripPatternExtension(tabTitle);
+  const { sku } = suggestPatternMeta(readPatternMeta(files), tabTitle, infoTitle).meta;
+  return { sku, title, base: pdfFileBaseName(sku, title) };
 }

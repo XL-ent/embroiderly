@@ -1,6 +1,7 @@
 import { useConfirm, useToast } from "@embroiderly/ui";
 import { readFile } from "@tauri-apps/plugin-fs";
 
+import { createEventHook } from "@vueuse/core";
 import { defineStore } from "pinia";
 import { markRaw, ref, shallowReactive } from "vue";
 
@@ -31,6 +32,9 @@ export const usePatternFileStore = defineStore(
     const openedPatterns = ref<OpenPattern[]>([]);
 
     const loading = ref(false);
+
+    /** Listeners get the pattern while it is still open: saving waits for them, so they must be quick. */
+    const patternSaved = createEventHook<{ id: string; changed: boolean }>();
 
     /**
      * Patterns already loaded into the frontend, by ID.
@@ -192,9 +196,18 @@ export const usePatternFileStore = defineStore(
      * Saves the pattern to a file.
      * @param id - The pattern ID to save.
      * @param as - If true, always show the save picker (Save As).
+     * @param options.quiet - Don't call the listeners of `onPatternSaved`.
      * @returns `true` if the pattern was saved successfully, `false` if cancelled or failed.
      */
-    async function savePattern(id: string, as = false) {
+    async function savePattern(id: string, as = false, options?: { quiet?: boolean }) {
+      // Saving resets the flag.
+      const changed = openedPatterns.value.find((p) => p.id === id)?.dirty ?? false;
+      const saved = await writePattern(id, as);
+      if (saved && !options?.quiet) await patternSaved.trigger({ id, changed });
+      return saved;
+    }
+
+    async function writePattern(id: string, as: boolean) {
       let handle: FileSystemFileHandle | null = null;
       if (as) {
         handle = await pickSaveHandle(id);
@@ -389,6 +402,7 @@ export const usePatternFileStore = defineStore(
       openPattern,
       createPattern,
       savePattern,
+      onPatternSaved: patternSaved.on,
       getProjectFile,
       closePattern,
       adoptPatterns,

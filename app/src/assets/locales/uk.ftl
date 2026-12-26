@@ -299,6 +299,9 @@ settings-autosave-interval =
 settings-show-open-demo-pattern-option = Показати опцію "Відкрити демо-схему" у меню "Файл"
 
 settings-use-palitem-color-for-stitch-tools = Використовувати колір елементу палітри для інструментів стібків
+settings-export-for-studio =
+  .label = Оновлювати експорт для студії після збереження схеми
+  .description = Лише для схем, які вже експортувалися кнопкою «Для студії» у вікні експорту PDF.
 
 ## Telemetry prompt.
 
@@ -852,6 +855,13 @@ pdf-export-studio-other-pattern =
 pdf-export-studio-failed =
   .title = Експорт для студії не вдався
   .description = Файл даних не оновлено.
+pdf-export-studio-on-save = Після кожного збереження
+pdf-export-studio-on-save-hint = Кожна схема, яку вже експортовано для студії, експортуватиметься знову сама, у фоні, щойно її збережено зі змінами.
+pdf-export-studio-updated = Експорт для студії оновлено
+pdf-export-studio-finishing = Завершую експорт для студії…
+pdf-export-studio-renamed =
+  .title = Експорт для студії не оновлено
+  .description = Артикул або назва схеми змінились ({ $name }). Натисніть «Для студії» у вікні експорту PDF.
 pdf-export-export-document-failed =
   .title = Помилка
   .description = Не вдалося експортувати документ PDF.

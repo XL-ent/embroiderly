@@ -1,8 +1,9 @@
-import { useConfirm } from "@embroiderly/ui";
+import { useConfirm, useToast } from "@embroiderly/ui";
 
 import { toRaw } from "vue";
 
 import { useI18n } from "~/composables/";
+import { pendingStudioExports } from "~/pdf-export/lib/studio/queue.ts";
 import { usePatternFileStore } from "~/stores/";
 
 /**
@@ -17,6 +18,7 @@ import { usePatternFileStore } from "~/stores/";
  */
 export function useCloseAllPatterns() {
   const confirm = useConfirm();
+  const toast = useToast();
   const { fluent } = useI18n();
 
   const patternFileStore = usePatternFileStore();
@@ -35,6 +37,11 @@ export function useCloseAllPatterns() {
         }
       }
       await patternFileStore.closePattern(pattern.id, { force: true });
+    }
+    const exports = pendingStudioExports();
+    if (exports) {
+      toast.add({ color: "info", title: fluent.$t("pdf-export-studio-finishing") });
+      await exports;
     }
     return true;
   }
