@@ -19,7 +19,15 @@ import {
   useToast,
 } from "@embroiderly/ui";
 
-import { computedAsync, useDebounceFn, useDropZone, useManualRefHistory, useMediaQuery } from "@vueuse/core";
+import {
+  computedAsync,
+  useDebounceFn,
+  useDropZone,
+  useEventListener,
+  useKeyModifier,
+  useManualRefHistory,
+  useMediaQuery,
+} from "@vueuse/core";
 import { isEqual } from "es-toolkit";
 import { ref, reactive, onMounted, onUnmounted, computed, nextTick, shallowRef, useTemplateRef, watch } from "vue";
 
@@ -27,7 +35,7 @@ import { PatternCanvas } from "~/components/canvas/";
 import DialogWindowControls from "~/components/DialogWindowControls.vue";
 import { useEditor, useI18n } from "~/composables/";
 import { DisplayMode, DisplaySettings, Pattern } from "~/lib/pattern/";
-import { SelectionMask } from "~/lib/selection/";
+import { SelectionCombineMode, SelectionMask } from "~/lib/selection/";
 import { loadToolCursor } from "~/lib/tools/cursors.ts";
 import type { ToolEventDetail } from "~/lib/types/";
 import { LoggerService } from "~/services/";
@@ -45,7 +53,7 @@ import {
   toPatternMask,
   toRecolorOptions,
 } from "./recolor-areas.ts";
-import type { Point, RecolorArea, RecolorTool } from "./recolor-areas.ts";
+import type { Point, RecolorArea, RecolorSelectionTool, RecolorTool } from "./recolor-areas.ts";
 import RecolorAreas from "./RecolorAreas.vue";
 import type { ImageImportSettings, ImageImportState } from "./state.ts";
 
@@ -134,7 +142,7 @@ function resetAdjustments() {
 
 /** The areas of the pattern to recolor. */
 const recolorAreas = shallowRef<RecolorArea[]>([]);
-/** The area being changed. Undo may remove it, then there is just no such area. */
+/** The area being changed (selected). */
 const activeRecolorIndex = ref<number>();
 const recolorTool = ref<RecolorTool>();
 
@@ -310,6 +318,7 @@ const settingsSnapshot = computed<ImageImportSettings>({
     options: JSON.parse(JSON.stringify(imageImportOptions)) as typeof imageImportOptions,
     applyDithering: applyDithering.value,
     recolorAreas: recolorAreas.value,
+    activeRecolorArea: activeRecolorIndex.value ?? null,
   }),
   set: (snapshot) => {
     restoringHistory = true;
@@ -322,6 +331,8 @@ const settingsSnapshot = computed<ImageImportSettings>({
     Object.assign(imageImportOptions, JSON.parse(JSON.stringify(snapshot.options)));
     applyDithering.value = snapshot.applyDithering;
     recolorAreas.value = snapshot.recolorAreas;
+    activeRecolorIndex.value = snapshot.activeRecolorArea ?? undefined;
+    if (activeRecolorIndex.value === undefined && recolorTool.value === "eyedropper") recolorTool.value = undefined;
     // Let the watchers see the restored values before reacting to changes again.
     void nextTick(() => (restoringHistory = false));
   },
@@ -348,6 +359,13 @@ const commitHistory = useDebounceFn(() => {
 }, 300);
 watch(settingsSnapshot, () => void commitHistory(), { deep: true });
 
+/** Makes a change a step of its own, however quickly it follows the previous one. */
+function asOneStep(change: () => void) {
+  if (historyChanged()) history.commit();
+  change();
+  if (historyChanged()) history.commit();
+}
+
 function undo() {
   // Commit a pending change first, so undo returns to the state before it.
   if (historyChanged()) history.commit();
@@ -361,6 +379,7 @@ useShortcuts(
     "Control+Z": () => undo(),
     "Control+Shift+Z": () => history.redo(),
     "Control+Y": () => history.redo(),
+    "Alt+I": () => invertSelection(),
   },
   { target: () => dialogRef.value?.contentRef?.$el ?? null },
 );
@@ -370,7 +389,8 @@ const preview = shallowRef<{ bytes: Uint8Array; pattern: Pattern; crop: CropOpti
 const importing = ref(false);
 /** Whether the whole image is being converted, not just its areas recolored. */
 const converting = ref(false);
-let conversionNeeded = false;
+/** What the image was converted with last. */
+let lastConversion: unknown[] = [];
 
 let currentRequest: Promise<Uint8Array> | null = null;
 const updatePreview = useDebounceFn(
@@ -392,8 +412,9 @@ const updatePreview = useDebounceFn(
     const shownCrop = { ...crop.value };
 
     importing.value = true;
-    converting.value ||= conversionNeeded;
-    conversionNeeded = false;
+    const conversion = [imageFile.value, selectedPaletteBytes.value, JSON.stringify({ ...options, recolors: [] })];
+    converting.value ||= conversion.some((value, i) => value !== lastConversion[i]);
+    lastConversion = conversion;
 
     const request = service.getPreview(selectedPaletteBytes.value!, options);
     currentRequest = request;
@@ -430,10 +451,7 @@ watch(
     background,
     adjustments,
   ],
-  () => {
-    conversionNeeded = true;
-    return updatePreview();
-  },
+  () => updatePreview(),
   { flush: "post", deep: true },
 );
 
@@ -457,97 +475,200 @@ const recolorSelection = computed(() => {
   return toPatternMask(activeRecolorArea.value.area, crop, width, height);
 });
 
+/** The selection tool used last: `Shift` and `Alt` change the selected area with it, whatever tool is active. */
+const lastSelectionTool = ref<RecolorSelectionTool>("lasso");
+watch(recolorTool, (tool) => {
+  if (tool && tool !== "eyedropper") lastSelectionTool.value = tool;
+});
+
+const isShiftPressed = useKeyModifier("Shift", { initial: false });
+const isAltPressed = useKeyModifier("Alt", { initial: false });
 const recolorCursor = computedAsync(
   async () => {
-    if (!recolorTool.value) return undefined;
+    const changing = activeRecolorArea.value && (isShiftPressed.value || isAltPressed.value);
+    const tool = changing ? lastSelectionTool.value : recolorTool.value;
+    if (!tool) return undefined;
     const icons = { lasso: "select-lasso", wand: "select-magic-wand", eyedropper: "eyedropper" };
-    return await loadToolCursor(icons[recolorTool.value]);
+    return await loadToolCursor(icons[tool]);
   },
   undefined,
   { onError: (error) => LoggerService.error(`Failed to load the tool cursor: ${error}`) },
 );
 
 const patternCanvas = useTemplateRef("pattern-canvas");
-/** The points of the lasso being drawn, in pattern coordinates. */
-let lasso: Point[] | undefined;
+/** The lasso being drawn, in pattern coordinates. */
+let lasso: { points: Point[]; mode: SelectionCombineMode } | undefined;
 function dropLasso() {
   lasso = undefined;
   patternCanvas.value?.setSelectionPreview(undefined);
 }
 
-function onPatternPress({ event, end }: ToolEventDetail) {
-  const pressed = event.type === "pointerdown";
-  if (recolorTool.value === "eyedropper" && pressed) pickRecolorColor(Math.floor(end.x), Math.floor(end.y));
-  if (recolorTool.value === "wand" && pressed) applyWand(end);
-  if (recolorTool.value !== "lasso") return;
+/** Handles the left button (with `Alt` it comes as the "anti" action). The right button does nothing here. */
+function onPatternPress({ event, modifiers, end }: ToolEventDetail) {
+  if (event.type === "pointerdown") {
+    dropLasso();
+    if (event.button !== 0) return;
 
-  if (pressed) lasso = [];
+    const changing = activeRecolorArea.value && (modifiers.mod2 || modifiers.mod3);
+    const tool = changing ? lastSelectionTool.value : recolorTool.value;
+    const mode = modifiers.mod3
+      ? SelectionCombineMode.Subtract
+      : modifiers.mod2
+        ? SelectionCombineMode.Add
+        : SelectionCombineMode.Replace;
+    if (tool === "eyedropper") pickRecolorColor(Math.floor(end.x), Math.floor(end.y));
+    if (tool === "wand") asOneStep(() => applyWand(end, { mode, contiguous: !modifiers.mod1 }));
+    if (tool === "lasso") lasso = { points: [], mode };
+  }
+
   if (!lasso) return;
-  const last = lasso.at(-1);
+  const last = lasso.points.at(-1);
   // Skip points closer than a fifth of a cell to keep the polygon small.
-  if (!last || Math.hypot(last.x - end.x, last.y - end.y) > 0.2) lasso.push({ x: end.x, y: end.y });
-  patternCanvas.value?.setSelectionPreview(lasso);
+  if (!last || Math.hypot(last.x - end.x, last.y - end.y) > 0.2) lasso.points.push({ x: end.x, y: end.y });
+  patternCanvas.value?.setSelectionPreview(lasso.points);
 }
 
-/** Adds the area the lasso went around. */
 function onPatternRelease() {
-  const points = lasso;
+  if (!lasso || !preview.value) return;
+  const { points, mode } = lasso;
   dropLasso();
-  if (!points || !preview.value) return;
 
   const { width, height } = preview.value.pattern.fabric;
-  // A click or an area outside the pattern.
-  if (SelectionMask.polygon(width, height, points).isEmpty) return;
-  addRecolorArea([points]);
+  const mask = SelectionMask.polygon(width, height, points);
+  asOneStep(() => {
+    if (!mask.isEmpty) changeSelection(mask, mode, { polygons: [points] });
+    // A click drops the selection.
+    else if (mode === SelectionCombineMode.Replace) deselect();
+  });
 }
 
-/** Adds an area given in pattern coordinates. Then its color is to be picked. */
-function addRecolorArea(polygons: Point[][]) {
+function toSourceArea(polygons: Point[][]) {
   const { pattern, crop } = preview.value!;
-  const { width, height } = pattern.fabric;
-  const area = createRecolorArea(toImageArea(polygons, crop, width, height));
-  // An area without a color yet is just drawn anew.
-  const areas = recolorAreas.value.filter(({ color }) => color);
-  recolorAreas.value = [...areas, area];
-  activeRecolorIndex.value = areas.length;
-  recolorTool.value = "eyedropper";
-  return area;
+  return toImageArea(polygons, crop, pattern.fabric.width, pattern.fabric.height);
 }
 
-const wandTolerance = ref(0.3);
-/** Where the wand was used last (in source image pixels) and the area it made. */
-const lastWand = shallowRef<{ point: [number, number]; area: RecolorArea }>();
-/** Whether the active area is still as the wand made it, so it can follow the tolerance. */
-const isWandArea = computed(() => !!lastWand.value && lastWand.value.area === activeRecolorArea.value);
+/**
+ * Selects a new area, or adds cells to the selected one, or subtracts them from it.
+ * An area without a color yet is replaced with the new one.
+ * @param options.polygons The exact shape of the new cells.
+ * @param options.current The cells of the selected area to combine the new ones with.
+ */
+function changeSelection(
+  mask: SelectionMask,
+  mode: SelectionCombineMode,
+  { polygons = mask.rows(), current = recolorSelection.value }: { polygons?: Point[][]; current?: SelectionMask } = {},
+) {
+  if (mode !== SelectionCombineMode.Replace && activeRecolorArea.value && current) {
+    setSelectedCells(current.combine(mask, mode));
+  } else if (mode !== SelectionCombineMode.Subtract) {
+    const areas = recolorAreas.value.filter(({ color }) => color);
+    recolorAreas.value = [...areas, createRecolorArea(toSourceArea(polygons))];
+    activeRecolorIndex.value = areas.length;
+  }
+  if (activeRecolorArea.value && !activeRecolorArea.value.color) recolorTool.value = "eyedropper";
+}
 
-function applyWand({ x, y }: Point) {
+/** Changes the shape of the selected area. Without any cells, there is nothing to recolor, so the area is removed. */
+function setSelectedCells(mask: SelectionMask) {
+  if (mask.isEmpty) return removeSelectedArea();
+  const area = toSourceArea(mask.rows());
+  recolorAreas.value = changeRecolorArea(recolorAreas.value, activeRecolorIndex.value!, { area });
+}
+
+function removeSelectedArea() {
+  recolorAreas.value = recolorAreas.value.filter((_, i) => i !== activeRecolorIndex.value);
+  activeRecolorIndex.value = undefined;
+  // There is nothing to pick a color for anymore.
+  if (recolorTool.value === "eyedropper") recolorTool.value = undefined;
+}
+
+/** Drops the selection. The area stays recolored, but if it has no color yet, there is nothing to keep. */
+function deselect() {
+  if (activeRecolorArea.value && !activeRecolorArea.value.color) return removeSelectedArea();
+  activeRecolorIndex.value = undefined;
+  if (recolorTool.value === "eyedropper") recolorTool.value = undefined;
+}
+
+function selectAll() {
+  if (!preview.value) return;
+  showView("pattern");
+  const { width, height } = preview.value.pattern.fabric;
+  asOneStep(() => changeSelection(SelectionMask.all(width, height), SelectionCombineMode.Replace));
+}
+
+/** Inverts the selected area. Without one, selects everything. */
+function invertSelection() {
+  const selection = recolorSelection.value;
+  if (selection) asOneStep(() => setSelectedCells(selection.invert()));
+  else selectAll();
+}
+
+/** Moves the border of the selected area by one cell. */
+function resizeSelection(direction: "grow" | "shrink") {
+  const mask = recolorSelection.value?.[direction]();
+  if (mask && !mask.isEmpty) asOneStep(() => setSelectedCells(mask));
+}
+
+// Outside text fields `Control+A` selects the whole pattern, as in the editor.
+useEventListener<KeyboardEvent>(
+  () => dialogRef.value?.contentRef?.$el as HTMLElement | undefined,
+  "keydown",
+  (e) => {
+    if (e.defaultPrevented || previewView.value !== "pattern") return;
+    if (e.key === "Escape") {
+      if (lasso) dropLasso();
+      else if (activeRecolorArea.value) asOneStep(deselect);
+      else recolorTool.value = undefined;
+    } else if (e.code === "KeyA" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+      if ((e.target as HTMLElement).closest("input, textarea, select")) return;
+      e.preventDefault();
+      selectAll();
+    }
+  },
+);
+
+interface WandOptions {
+  mode: SelectionCombineMode;
+  /** Whether to select only the connected cells, or all cells of similar colors. */
+  contiguous: boolean;
+}
+const wandTolerance = ref(0.3);
+/** How the wand was used last. The point and the area it was applied to are in source image pixels. */
+const lastWand = shallowRef<{
+  point: [number, number];
+  options: WandOptions;
+  before: RecolorArea["area"] | undefined;
+  /** The area the wand made. */
+  area: RecolorArea | undefined;
+}>();
+/** Whether the selected area is still as the wand made it, so it can follow the tolerance. */
+const isWandArea = computed(() => {
+  const area = activeRecolorArea.value;
+  return !!area && !area.color && lastWand.value?.area === area;
+});
+
+function applyWand({ x, y }: Point, options: WandOptions, before = activeRecolorArea.value?.area) {
   if (!preview.value) return;
   const { pattern, crop } = preview.value;
-  const mask = similarColorMask(pattern, Math.floor(x), Math.floor(y), wandTolerance.value);
-  if (mask.isEmpty) return;
   const { width, height } = pattern.fabric;
-  const point = toImageArea([[{ x, y }]], crop, width, height)[0]![0]!;
-  lastWand.value = { point, area: addRecolorArea(mask.rows()) };
+  const mask = similarColorMask(pattern, Math.floor(x), Math.floor(y), wandTolerance.value, options.contiguous);
+  if (mask.isEmpty) {
+    if (options.mode === SelectionCombineMode.Replace) deselect();
+    return;
+  }
+
+  changeSelection(mask, options.mode, { current: before && toPatternMask(before, crop, width, height) });
+  const point = toSourceArea([[{ x, y }]])[0]![0]!;
+  lastWand.value = { point, options, before, area: activeRecolorArea.value };
 }
 watch(wandTolerance, () => {
   if (!isWandArea.value || !preview.value) return;
   const { pattern, crop } = preview.value;
-  const [x, y] = lastWand.value!.point;
-  applyWand({
-    x: ((x - crop.x) * pattern.fabric.width) / crop.width,
-    y: ((y - crop.y) * pattern.fabric.height) / crop.height,
-  });
+  const { point, options, before } = lastWand.value!;
+  const x = ((point[0] - crop.x) * pattern.fabric.width) / crop.width;
+  const y = ((point[1] - crop.y) * pattern.fabric.height) / crop.height;
+  applyWand({ x, y }, options, before);
 });
-
-/** Moves the border of the active area by one cell. */
-function resizeRecolorArea(direction: "grow" | "shrink") {
-  if (!preview.value || !recolorSelection.value) return;
-  const mask = recolorSelection.value[direction]();
-  if (mask.isEmpty) return;
-  const { pattern, crop } = preview.value;
-  const area = toImageArea(mask.rows(), crop, pattern.fabric.width, pattern.fabric.height);
-  recolorAreas.value = changeRecolorArea(recolorAreas.value, activeRecolorIndex.value!, { area });
-}
 
 function pickRecolorColor(x: number, y: number) {
   if (!preview.value || !activeRecolorArea.value) return;
@@ -557,7 +678,9 @@ function pickRecolorColor(x: number, y: number) {
   if (!item) return;
 
   const color = { hex: item.hex, title: item.getTitle() };
-  recolorAreas.value = changeRecolorArea(recolorAreas.value, activeRecolorIndex.value!, { color });
+  asOneStep(() => {
+    recolorAreas.value = changeRecolorArea(recolorAreas.value, activeRecolorIndex.value!, { color });
+  });
   recolorTool.value = undefined;
 }
 
@@ -748,7 +871,11 @@ async function detach() {
               v-model:wand-tolerance="wandTolerance"
               :wand-area="isWandArea"
               :disabled="!preview"
-              @resize="resizeRecolorArea"
+              @resize="resizeSelection"
+              @select-all="selectAll"
+              @invert="invertSelection"
+              @deselect="asOneStep(deselect)"
+              @remove="asOneStep(removeSelectedArea)"
             />
           </FormFieldSet>
 
@@ -838,6 +965,7 @@ async function detach() {
             ]"
             :style="{ '--tool-cursor': recolorCursor }"
             @tool-main-action="onPatternPress"
+            @tool-anti-action="onPatternPress"
             @tool-release="onPatternRelease"
           />
 

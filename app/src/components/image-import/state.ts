@@ -14,6 +14,8 @@ export interface ImageImportSettings {
   options: Omit<Required<ImageImportOptions>, "crop" | "background" | "adjustments" | "recolors">;
   applyDithering: boolean;
   recolorAreas: RecolorArea[];
+  /** The index of the selected area, so undo brings back its outline too. */
+  activeRecolorArea: number | null;
 }
 
 /** The state of the import dialog, to continue in another window. */
