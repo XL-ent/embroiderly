@@ -79,18 +79,23 @@ More colors preserve details and smooth gradients but make the pattern more comp
 
 > You can use up to 256 colors from the selected palette, though patterns with that many colors are extremely time-consuming to complete.
 
-## Priority Colors
+## Recoloring an Area
 
-Small but important details (eyes, lips, a flower on a large background) take up little space, so their colors may get lost.
-To prevent this, select such areas in the **Priority Colors** group:
+You can recolor an area of the pattern relative to another color the pattern already has:
 
-1. Click the rectangle or lasso button and outline an area on the image. You can select several areas.
-2. Use the **Palette Share for Priority Colors** slider to set how many palette colors are picked from the selected areas. The rest are picked from the whole image.
+1. Press **Lasso** and draw around an area of the pattern.
+2. With the **Eyedropper**, click a stitch of the color you want.
+3. Adjust the look of the area with the sliders. The pattern updates right away.
 
-The **Undo Last Selection** button removes the area selected last.
+- **Strength** --- how far the colors of the area go towards the chosen one: 0% leaves the area as is, 100% turns it into this color completely.
+- **Light and Shadow** --- how much light and shadow to keep: 0% makes the area flat, 100% keeps its volume.
+- **Shades** --- the maximum number of threads in the area.
+- **Only colors from the palette** --- use only the threads the pattern already has.
+  Without it, new threads may be added to the pattern beyond the maximum palette size.
 
-> If the areas need fewer colors than their share, the spare ones go to the rest of the image.
-> So on a plain area that needs just a few threads, the slider changes almost nothing.
+The **Done** button hides the outline of the area.
+To change the area again, press its color in the list.
+There can be several areas, and they stay in place when you change the crop, the pattern size, or the palette.
 
 ## Advanced Options
 

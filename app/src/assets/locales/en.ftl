@@ -708,6 +708,22 @@ image-import-close = Close Import
 image-import-palette = Palette
 image-import-palette-size = Max. Palette Size
 
+image-import-recolor = Recolor an Area
+image-import-recolor-hint = Draw around an area of the pattern, then pick a color for it from the pattern.
+image-import-recolor-color-hint = Pick a color from the pattern with the eyedropper.
+image-import-recolor-adjust-hint = Adjust the look of the area with the sliders.
+image-import-recolor-lasso = Lasso
+image-import-recolor-lasso-hint = Draw around the area with the mouse.
+image-import-recolor-eyedropper = Eyedropper
+image-import-recolor-eyedropper-hint = Click a stitch of the color you want.
+image-import-recolor-no-color = No color
+image-import-recolor-strength = Strength
+image-import-recolor-shading = Light and Shadow
+image-import-recolor-shades = Shades
+image-import-recolor-palette-only = Only colors from the palette
+image-import-recolor-done = Done
+image-import-recolor-remove = Remove Area
+
 image-import-crop = Crop
 image-import-crop-hint = The whole image is used.
 image-import-crop-area = Area: { $width } × { $height } px.
@@ -728,15 +744,6 @@ image-import-background-tolerance = Tolerance
 image-import-background-contiguous = Only background touching the edges
 image-import-view-image = Image
 image-import-view-pattern = Pattern
-
-image-import-priority = Priority Colors
-image-import-priority-hint = Select the areas of the image whose colors matter most.
-image-import-priority-areas = Areas selected: { $count }.
-image-import-priority-rect = Select a rectangle
-image-import-priority-lasso = Select with a lasso
-image-import-priority-undo = Undo Last Selection
-image-import-priority-share = Palette Share for Priority Colors
-image-import-priority-drag-hint = Outline an area with the mouse. You can select several, then open “Pattern”.
 
 image-import-quant = Colors Reduction
 image-import-quant-sampling = Sampling Precision

@@ -713,6 +713,22 @@ image-import-close = Закрити імпорт
 image-import-palette = Палітра
 image-import-palette-size = Макс. розмір палітри
 
+image-import-recolor = Перефарбування ділянки
+image-import-recolor-hint = Обведіть ділянку на схемі, а потім візьміть для неї колір зі схеми.
+image-import-recolor-color-hint = Візьміть піпеткою колір зі схеми.
+image-import-recolor-adjust-hint = Підберіть вигляд ділянки повзунками.
+image-import-recolor-lasso = Ласо
+image-import-recolor-lasso-hint = Обведіть ділянку мишею.
+image-import-recolor-eyedropper = Піпетка
+image-import-recolor-eyedropper-hint = Клацніть по хрестику потрібного кольору.
+image-import-recolor-no-color = Без кольору
+image-import-recolor-strength = Сила
+image-import-recolor-shading = Світлотінь
+image-import-recolor-shades = Відтінків
+image-import-recolor-palette-only = Лише кольори з палітри
+image-import-recolor-done = Готово
+image-import-recolor-remove = Прибрати ділянку
+
 image-import-crop = Обрізка
 image-import-crop-hint = Використовується все зображення.
 image-import-crop-area = Область: { $width } × { $height } px.
@@ -733,15 +749,6 @@ image-import-background-tolerance = Допуск
 image-import-background-contiguous = Лише фон, що торкається країв
 image-import-view-image = Зображення
 image-import-view-pattern = Схема
-
-image-import-priority = Пріоритетні кольори
-image-import-priority-hint = Виділіть на зображенні ділянки, кольори яких найважливіші.
-image-import-priority-areas = Виділено ділянок: { $count }.
-image-import-priority-rect = Виділити прямокутником
-image-import-priority-lasso = Виділити ласо
-image-import-priority-undo = Скасувати останнє виділення
-image-import-priority-share = Частка палітри для пріоритетних кольорів
-image-import-priority-drag-hint = Обведіть ділянку мишею. Можна виділити кілька, потім відкрийте «Схема».
 
 image-import-quant = Зменшення кольорів
 image-import-quant-sampling = Точність вибірки

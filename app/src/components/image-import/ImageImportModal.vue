@@ -19,25 +19,17 @@ import {
   useToast,
 } from "@embroiderly/ui";
 
-import { useDebounceFn, useDropZone, useManualRefHistory, useMediaQuery } from "@vueuse/core";
+import { computedAsync, useDebounceFn, useDropZone, useManualRefHistory, useMediaQuery } from "@vueuse/core";
 import { isEqual } from "es-toolkit";
-import {
-  ref,
-  reactive,
-  onMounted,
-  onUnmounted,
-  computed,
-  nextTick,
-  shallowReactive,
-  shallowRef,
-  useTemplateRef,
-  watch,
-} from "vue";
+import { ref, reactive, onMounted, onUnmounted, computed, nextTick, shallowRef, useTemplateRef, watch } from "vue";
 
 import { PatternCanvas } from "~/components/canvas/";
 import DialogWindowControls from "~/components/DialogWindowControls.vue";
 import { useEditor, useI18n } from "~/composables/";
 import { DisplayMode, DisplaySettings, Pattern } from "~/lib/pattern/";
+import { SelectionMask } from "~/lib/selection/";
+import { loadToolCursor } from "~/lib/tools/cursors.ts";
+import type { ToolEventDetail } from "~/lib/types/";
 import { LoggerService } from "~/services/";
 import { openToolWindow } from "~/utils/tool-windows.ts";
 
@@ -45,8 +37,16 @@ import { PaletteSelect } from "../palette/";
 
 import { detectBackgroundColor, hexToRgb, loadImagePixels, pickPixelColor, rgbToHex } from "./image-pixels.ts";
 import ImageCropper from "./ImageCropper.vue";
-import PriorityAreas from "./PriorityAreas.vue";
-import type { ImageImportSettings, ImageImportState, PriorityArea } from "./state.ts";
+import {
+  changeRecolorArea,
+  createRecolorArea,
+  toImagePoints,
+  toPatternPoints,
+  toRecolorOptions,
+} from "./recolor-areas.ts";
+import type { Point, RecolorArea, RecolorTool } from "./recolor-areas.ts";
+import RecolorAreas from "./RecolorAreas.vue";
+import type { ImageImportSettings, ImageImportState } from "./state.ts";
 
 interface ValueBounds {
   min: number;
@@ -115,37 +115,7 @@ const background = reactive({
   tolerance: 0.15,
   contiguous: true,
 });
-
-/** What the pointer does on the source image. */
-const imageTool = ref<"crop" | "pick-background" | "priority-rect" | "priority-lasso">("crop");
-const pickingBackground = computed(() => imageTool.value === "pick-background");
-const priorityShape = computed(() => {
-  if (imageTool.value === "priority-rect") return "rect";
-  return imageTool.value === "priority-lasso" ? "lasso" : undefined;
-});
-
-const DEFAULT_PRIORITY_SHARE = 0.6;
-/**
- * The areas whose colors are given priority, and the share of the palette for them.
- * The areas are replaced as a whole.
- */
-const priority = shallowReactive<{ areas: PriorityArea[]; share: number }>({
-  areas: [],
-  share: DEFAULT_PRIORITY_SHARE,
-});
-const PRIORITY_TOOLS = [
-  { tool: "priority-rect", icon: "select-rectangle", label: "image-import-priority-rect" },
-  { tool: "priority-lasso", icon: "select-lasso", label: "image-import-priority-lasso" },
-] as const;
-/** Turns an area selection tool on, or off if it is already in use. */
-function togglePriorityTool(tool: (typeof PRIORITY_TOOLS)[number]["tool"]) {
-  const active = previewView.value === "image" && imageTool.value === tool;
-  imageTool.value = active ? "crop" : tool;
-  previewView.value = "image";
-}
-function removeLastPriorityArea() {
-  priority.areas = priority.areas.slice(0, -1);
-}
+const pickingBackground = ref(false);
 
 const ADJUSTMENTS = ["brightness", "contrast", "saturation"] as const;
 /** The color adjustments of the source image. */
@@ -161,31 +131,32 @@ function resetAdjustments() {
   for (const key of ADJUSTMENTS) adjustments[key] = 0;
 }
 
-const imageHint = computed(() => {
-  if (pickingBackground.value) return "image-import-background-pick-hint";
-  return priorityShape.value ? "image-import-priority-drag-hint" : "image-import-crop-drag-hint";
-});
+/** The areas of the pattern to recolor. */
+const recolorAreas = shallowRef<RecolorArea[]>([]);
+/** The area being changed. Undo may remove it, then there is just no such area. */
+const activeRecolorIndex = ref<number>();
+const recolorTool = ref<RecolorTool>();
 
 function showView(view: "image" | "pattern") {
   previewView.value = view;
-  // The area selection tools stay on, so more areas can be added after looking at the pattern.
-  if (view === "pattern" && pickingBackground.value) imageTool.value = "crop";
+  if (view === "pattern") pickingBackground.value = false;
+  else recolorTool.value = undefined;
 }
 
 /** Shows the image to crop it; pressed again after the area is selected, shows the cropped pattern. */
 function toggleCropping() {
-  const finished = previewView.value === "image" && imageTool.value === "crop" && isCropped.value;
-  imageTool.value = "crop";
+  const finished = previewView.value === "image" && !pickingBackground.value && isCropped.value;
+  pickingBackground.value = false;
   showView(finished ? "pattern" : "image");
 }
 
 function startPickingBackground() {
-  imageTool.value = pickingBackground.value ? "crop" : "pick-background";
-  if (pickingBackground.value) previewView.value = "image";
+  pickingBackground.value = !pickingBackground.value;
+  if (pickingBackground.value) showView("image");
 }
 
 function onImagePick(x: number, y: number) {
-  imageTool.value = "crop";
+  pickingBackground.value = false;
   if (!imagePixels.value) return;
   const color = pickPixelColor(imagePixels.value, x, y);
   if (!color) return;
@@ -216,8 +187,9 @@ async function loadImageFile(file: File) {
     imageDimensions.value = [width, height];
     crop.value = { x: 0, y: 0, width, height };
     resetAdjustments();
-    priority.areas = [];
-    priority.share = DEFAULT_PRIORITY_SHARE;
+    recolorAreas.value = [];
+    activeRecolorIndex.value = undefined;
+    recolorTool.value = undefined;
     stretch.value = 1;
     aspectRatioLocked.value = true;
 
@@ -314,9 +286,6 @@ const imageImportOptionsValid = computed(() => {
   // Validate background options.
   if (removeBackground.value && !checkValueInBounds(background.tolerance, { min: 0, max: 1 })) return false;
 
-  // Validate priority options.
-  if (!checkValueInBounds(priority.share, { min: 0, max: 1 })) return false;
-
   // Validate quantization options.
   if (!checkValueInBounds(quantization.samplingFactor, { min: 0, max: 1 })) return false;
 
@@ -337,9 +306,9 @@ const settingsSnapshot = computed<ImageImportSettings>({
     removeBackground: removeBackground.value,
     background: { ...background },
     adjustments: { ...adjustments },
-    priority: { ...priority },
     options: JSON.parse(JSON.stringify(imageImportOptions)) as typeof imageImportOptions,
     applyDithering: applyDithering.value,
+    recolorAreas: recolorAreas.value,
   }),
   set: (snapshot) => {
     restoringHistory = true;
@@ -349,9 +318,9 @@ const settingsSnapshot = computed<ImageImportSettings>({
     removeBackground.value = snapshot.removeBackground;
     Object.assign(background, snapshot.background);
     Object.assign(adjustments, snapshot.adjustments);
-    Object.assign(priority, snapshot.priority);
     Object.assign(imageImportOptions, JSON.parse(JSON.stringify(snapshot.options)));
     applyDithering.value = snapshot.applyDithering;
+    recolorAreas.value = snapshot.recolorAreas;
     // Let the watchers see the restored values before reacting to changes again.
     void nextTick(() => (restoringHistory = false));
   },
@@ -395,8 +364,12 @@ useShortcuts(
   { target: () => dialogRef.value?.contentRef?.$el ?? null },
 );
 
-const preview = shallowRef<{ bytes: Uint8Array; pattern: Pattern } | null>(null);
+/** The resulting pattern along with the part of the image it shows. */
+const preview = shallowRef<{ bytes: Uint8Array; pattern: Pattern; crop: CropOptions } | null>(null);
 const importing = ref(false);
+/** Whether the whole image is being converted, not just its areas recolored. */
+const converting = ref(false);
+let conversionNeeded = false;
 
 let currentRequest: Promise<Uint8Array> | null = null;
 const updatePreview = useDebounceFn(
@@ -413,10 +386,13 @@ const updatePreview = useDebounceFn(
       crop: isCropped.value ? { ...crop.value } : null,
       background: backgroundOptions,
       adjustments: isAdjusted.value ? { ...adjustments } : null,
-      priority: priority.areas.length > 0 ? { ...priority } : null,
+      recolors: toRecolorOptions(recolorAreas.value),
     };
+    const shownCrop = { ...crop.value };
 
     importing.value = true;
+    converting.value ||= conversionNeeded;
+    conversionNeeded = false;
 
     const request = service.getPreview(selectedPaletteBytes.value!, options);
     currentRequest = request;
@@ -425,16 +401,17 @@ const updatePreview = useDebounceFn(
       const bytes = await request;
       if (request !== currentRequest) return;
 
-      preview.value = { bytes, pattern: Pattern.deserialize(bytes) };
-      preview.value.pattern.displaySettings = new DisplaySettings({
-        grid: preview.value.pattern.displaySettings.grid,
+      const pattern = Pattern.deserialize(bytes);
+      pattern.displaySettings = new DisplaySettings({
+        grid: pattern.displaySettings.grid,
         displayMode: DisplayMode.Solid,
         showSymbols: false,
         showGrid: false,
         showRulers: false,
       });
+      preview.value = { bytes, pattern, crop: shownCrop };
     } finally {
-      if (request === currentRequest) importing.value = false;
+      if (request === currentRequest) importing.value = converting.value = false;
     }
   },
   100,
@@ -451,11 +428,94 @@ watch(
     removeBackground,
     background,
     adjustments,
-    priority,
   ],
-  () => updatePreview(),
+  () => {
+    conversionNeeded = true;
+    return updatePreview();
+  },
   { flush: "post", deep: true },
 );
+
+// === Recoloring of areas ===
+
+watch(recolorAreas, () => updatePreview());
+
+const activeRecolorArea = computed(() =>
+  activeRecolorIndex.value === undefined ? undefined : recolorAreas.value[activeRecolorIndex.value],
+);
+watch(recolorTool, (tool) => {
+  if (tool) showView("pattern");
+  dropLasso();
+});
+
+/** The cells of the active area in the shown pattern. */
+const recolorSelection = computed(() => {
+  if (!preview.value || !activeRecolorArea.value) return undefined;
+  const { pattern, crop } = preview.value;
+  const { width, height } = pattern.fabric;
+  return SelectionMask.polygon(width, height, toPatternPoints(activeRecolorArea.value.area, crop, width, height));
+});
+
+const recolorCursor = computedAsync(
+  async () => {
+    if (!recolorTool.value) return undefined;
+    return await loadToolCursor(recolorTool.value === "lasso" ? "select-lasso" : "eyedropper");
+  },
+  undefined,
+  { onError: (error) => LoggerService.error(`Failed to load the tool cursor: ${error}`) },
+);
+
+const patternCanvas = useTemplateRef("pattern-canvas");
+/** The points of the lasso being drawn, in pattern coordinates. */
+let lasso: Point[] | undefined;
+function dropLasso() {
+  lasso = undefined;
+  patternCanvas.value?.setSelectionPreview(undefined);
+}
+
+function onPatternPress({ event, end }: ToolEventDetail) {
+  const pressed = event.type === "pointerdown";
+  if (recolorTool.value === "eyedropper" && pressed) pickRecolorColor(Math.floor(end.x), Math.floor(end.y));
+  if (recolorTool.value !== "lasso") return;
+
+  if (pressed) lasso = [];
+  if (!lasso) return;
+  const last = lasso.at(-1);
+  // Skip points closer than a fifth of a cell to keep the polygon small.
+  if (!last || Math.hypot(last.x - end.x, last.y - end.y) > 0.2) lasso.push({ x: end.x, y: end.y });
+  patternCanvas.value?.setSelectionPreview(lasso);
+}
+
+/** Adds the area the lasso went around. Then its color is to be picked. */
+function onPatternRelease() {
+  const points = lasso;
+  dropLasso();
+  if (!points || !preview.value) return;
+
+  const { pattern, crop } = preview.value;
+  const { width, height } = pattern.fabric;
+  // A click or an area outside the pattern.
+  if (SelectionMask.polygon(width, height, points).isEmpty) return;
+
+  const area = createRecolorArea(toImagePoints(points, crop, width, height));
+  // An area without a color yet is just drawn anew.
+  const areas = recolorAreas.value.filter(({ color }) => color);
+  recolorAreas.value = [...areas, area];
+  activeRecolorIndex.value = areas.length;
+  recolorTool.value = "eyedropper";
+}
+
+function pickRecolorColor(x: number, y: number) {
+  if (!preview.value || !activeRecolorArea.value) return;
+  const { palette, layers } = preview.value.pattern;
+  const stitch = layers.items.flatMap((layer) => layer.fullstitches).find((stitch) => stitch.x === x && stitch.y === y);
+  const item = stitch && palette.get(stitch.palindex);
+  if (!item) return;
+
+  const color = { hex: item.hex, title: item.getTitle() };
+  recolorAreas.value = changeRecolorArea(recolorAreas.value, activeRecolorIndex.value!, { color });
+  recolorTool.value = undefined;
+}
 
 onUnmounted(() => service.destroy());
 
@@ -636,50 +696,13 @@ async function detach() {
             <InputNumberSlider v-model="imageImportOptions.paletteSize" v-bind="paletteSizeBounds" />
           </FormField>
 
-          <FormFieldSet :legend="$t('image-import-priority')" :class="$style.fieldset">
-            <div :class="$style.hint">
-              {{
-                priority.areas.length > 0
-                  ? $t("image-import-priority-areas", { count: priority.areas.length })
-                  : $t("image-import-priority-hint")
-              }}
-            </div>
-            <div :class="$style.row">
-              <Button
-                v-for="{ tool, icon, label } in PRIORITY_TOOLS"
-                :key="tool"
-                square
-                size="md"
-                :variant="previewView === 'image' && imageTool === tool ? 'solid' : 'outline'"
-                color="neutral"
-                :disabled="!imageFile"
-                :title="$t(label)"
-                :aria-label="$t(label)"
-                :aria-pressed="previewView === 'image' && imageTool === tool"
-                @click="togglePriorityTool(tool)"
-              >
-                <template #leading><Icon :name="icon" /></template>
-              </Button>
-              <Button
-                :label="$t('image-import-priority-undo')"
-                size="sm"
-                variant="ghost"
-                color="neutral"
-                :disabled="priority.areas.length === 0"
-                @click="removeLastPriorityArea"
-              />
-            </div>
-
-            <FormField :label="$t('image-import-priority-share')">
-              <InputNumberSlider
-                v-model="priority.share"
-                :min="0"
-                :max="1"
-                :step="0.01"
-                :disabled="priority.areas.length === 0"
-                :format-options="{ style: 'percent', maximumFractionDigits: 0 }"
-              />
-            </FormField>
+          <FormFieldSet :legend="$t('image-import-recolor')" :class="$style.fieldset">
+            <RecolorAreas
+              v-model:areas="recolorAreas"
+              v-model:active-index="activeRecolorIndex"
+              v-model:tool="recolorTool"
+              :disabled="!preview"
+            />
           </FormFieldSet>
 
           <FormFieldSet :legend="$t('image-import-quant')" :class="$style.fieldset">
@@ -713,7 +736,7 @@ async function detach() {
 
         <BlockUI
           ref="drop-zone"
-          :blocked="(importing && previewView === 'pattern') || isOverDropZone"
+          :blocked="(converting && previewView === 'pattern') || isOverDropZone"
           :class="$style.preview"
         >
           <Progress v-if="importing" size="sm" :class="$style.progress" />
@@ -734,7 +757,14 @@ async function detach() {
               @click="showView('pattern')"
             />
             <span v-if="previewView === 'image'" :class="$style.hint">
-              {{ $t(imageHint) }}
+              {{ pickingBackground ? $t("image-import-background-pick-hint") : $t("image-import-crop-drag-hint") }}
+            </span>
+            <span v-else-if="recolorTool" :class="$style.hint">
+              {{
+                recolorTool === "lasso"
+                  ? $t("image-import-recolor-lasso-hint")
+                  : $t("image-import-recolor-eyedropper-hint")
+              }}
             </span>
           </div>
 
@@ -747,18 +777,25 @@ async function detach() {
             :stretch="stretch"
             :picking="pickingBackground"
             :filter="adjustmentsFilter"
-            :readonly="!!priorityShape"
             :class="$style.cropper"
             @pick="onImagePick"
-          >
-            <PriorityAreas v-model:areas="priority.areas" :image-size="imageDimensions" :shape="priorityShape" />
-          </ImageCropper>
+          />
 
           <PatternCanvas
             v-show="previewView === 'pattern' || !imageUrl"
+            ref="pattern-canvas"
             :pattern="preview?.pattern"
             :texture-manager-options="{ outlineStitches: false }"
-            :class="[$style.canvas, { [$style.hidden]: !imageImportOptionsValid }]"
+            :selection="recolorSelection"
+            selection-outline-only
+            keep-zoom
+            :class="[
+              $style.canvas,
+              { [$style.hidden]: !imageImportOptionsValid, [$style['tool-cursor']]: recolorCursor },
+            ]"
+            :style="{ '--tool-cursor': recolorCursor }"
+            @tool-main-action="onPatternPress"
+            @tool-release="onPatternRelease"
           />
 
           <div v-if="preview" :class="$style.properties">
@@ -856,6 +893,11 @@ async function detach() {
 
   &.hidden {
     display: none;
+  }
+
+  &.tool-cursor {
+    /* The canvas sets its own cursor in the inline styles. */
+    cursor: var(--tool-cursor) !important;
   }
 }
 

@@ -40,13 +40,22 @@ export const AdjustmentOptionsSchema = b.struct({
 });
 export type AdjustmentOptions = b.infer<typeof AdjustmentOptionsSchema>;
 
-export const PriorityOptionsSchema = b.struct({
-  /** The polygons that enclose the areas, in source image pixels (regardless of the crop). */
-  areas: b.vec(b.vec(b.tuple(b.f32(), b.f32()))),
-  /** The share (`0..1`) of the palette to pick from the areas. The rest is picked from the whole image. */
-  share: b.f32(),
+/** Changes the colors of an area towards the chosen color. */
+export const RecolorOptionsSchema = b.struct({
+  /** The polygon that encloses the area, in source image pixels (regardless of the crop). */
+  area: b.vec(b.tuple(b.f32(), b.f32())),
+  /** The chosen color as sRGB components. */
+  color: b.tuple(b.u8(), b.u8(), b.u8()),
+  /** How far (`0..1`) the colors go towards the chosen one. `0` leaves the area as is. */
+  strength: b.f32(),
+  /** How much (`0..1`) of the light and shadow to keep. `0` makes the area flat. */
+  shading: b.f32(),
+  /** The maximum number of threads in the area. */
+  shades: b.u32(),
+  /** Whether to use only the threads the pattern already has (and the chosen one). */
+  paletteOnly: b.bool(),
 });
-export type PriorityOptions = b.infer<typeof PriorityOptionsSchema>;
+export type RecolorOptions = b.infer<typeof RecolorOptionsSchema>;
 
 export const ImageImportOptionsSchema = b.struct({
   patternSize: b.tuple(b.u16(), b.u16()),
@@ -56,6 +65,7 @@ export const ImageImportOptionsSchema = b.struct({
   crop: b.option(CropOptionsSchema),
   background: b.option(BackgroundOptionsSchema),
   adjustments: b.option(AdjustmentOptionsSchema),
-  priority: b.option(PriorityOptionsSchema),
+  /** The areas to recolor in the converted image, in order. */
+  recolors: b.vec(RecolorOptionsSchema),
 });
 export type ImageImportOptions = b.infer<typeof ImageImportOptionsSchema>;

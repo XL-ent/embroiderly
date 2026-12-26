@@ -30,10 +30,14 @@ export interface PatternCanvasProps {
   showGaps?: boolean;
   /** The selected cells to outline. */
   selection?: SelectionMask;
+  /** Whether to draw only the outline of the selection, so it doesn't tint the colors. */
+  selectionOutlineOnly?: boolean;
   /** The fragment floating over the pattern (being moved or pasted). */
   floating?: FloatingPreview;
   /** Whether the pattern is edited here: guides can be placed on the rulers, and `Ctrl` + wheel emits `wheel-step`. */
   editable?: boolean;
+  /** Whether to keep the zoom and position when the pattern is replaced with another one of the same size. */
+  keepZoom?: boolean;
 }
 
 export interface PatternCanvasEmits {
@@ -67,7 +71,7 @@ function updatePatternView(pattern: Pattern, { fit = true }: { fit?: boolean } =
   patternView.setShowGaps(props.showGaps ?? false);
   patternView.setGuides(pattern.guides);
   if (currentTransform) patternView.adjustZoom(currentTransform.scale, currentTransform.bounds);
-  patternView.setSelection(props.selection);
+  patternView.setSelection(props.selection, { tint: !props.selectionOutlineOnly });
   patternView.setFloatingPreview(props.floating);
 
   const { signal } = patternAbortController;
@@ -191,7 +195,9 @@ watch(
   () => props.pattern,
   (pattern, oldPattern) => {
     if (!pattern || pattern.id === oldPattern?.id) return;
-    updatePatternView(pattern);
+    const sameSize =
+      pattern.fabric.width === oldPattern?.fabric.width && pattern.fabric.height === oldPattern.fabric.height;
+    updatePatternView(pattern, { fit: !(props.keepZoom && sameSize) });
   },
 );
 
@@ -209,7 +215,7 @@ watch(
 );
 watch(
   () => props.selection,
-  (mask) => patternApplication.view?.setSelection(mask),
+  (mask) => patternApplication.view?.setSelection(mask, { tint: !props.selectionOutlineOnly }),
 );
 watch(
   () => props.floating,

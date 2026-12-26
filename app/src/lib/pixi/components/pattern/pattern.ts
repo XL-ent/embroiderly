@@ -680,8 +680,8 @@ export class PatternView extends Container {
     this.#stitchesHint.clear();
   }
 
-  setSelection(mask: SelectionMask | undefined) {
-    this.#selection.setSelection(mask);
+  setSelection(mask: SelectionMask | undefined, options?: { tint?: boolean }) {
+    this.#selection.setSelection(mask, options);
   }
 
   setFloatingPreview(preview: FloatingPreview | undefined) {
