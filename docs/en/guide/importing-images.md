@@ -83,9 +83,13 @@ More colors preserve details and smooth gradients but make the pattern more comp
 
 You can recolor an area of the pattern relative to another color the pattern already has:
 
-1. Press **Lasso** and draw around an area of the pattern.
+1. Press **Lasso** and draw around an area of the pattern, or press **Wand** and click a detail.
 2. With the **Eyedropper**, click a stitch of the color you want.
 3. Adjust the look of the area with the sliders. The pattern updates right away.
+
+The wand selects the adjacent stitches of similar colors.
+**Wand Tolerance** sets how much the colors may differ; you can change it after the click too, until you pick a color.
+The **−1** and **+1** buttons shrink and expand any area by one stitch along its border.
 
 - **Strength** --- how far the colors of the area go towards the chosen one: 0% leaves the area as is, 100% turns it into this color completely.
 - **Light and Shadow** --- how much light and shadow to keep: 0% makes the area flat, 100% keeps its volume.

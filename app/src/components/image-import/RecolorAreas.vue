@@ -12,8 +12,15 @@ const areas = defineModel<RecolorArea[]>("areas", { required: true });
 const activeIndex = defineModel<number | undefined>("activeIndex", { required: true });
 
 const tool = defineModel<RecolorTool | undefined>("tool", { required: true });
+const wandTolerance = defineModel<number>("wandTolerance", { required: true });
 
-defineProps<{ disabled?: boolean }>();
+defineProps<{
+  disabled?: boolean;
+  /** Whether the active area still follows the tolerance of the magic wand. */
+  wandArea?: boolean;
+}>();
+/** The border of the active area is to be moved by one cell. */
+const emit = defineEmits<{ resize: [direction: "grow" | "shrink"] }>();
 
 const activeArea = computed(() => (activeIndex.value === undefined ? undefined : areas.value[activeIndex.value]));
 
@@ -72,6 +79,16 @@ function remove() {
     <Button
       size="sm"
       color="neutral"
+      :variant="tool === 'wand' ? 'solid' : 'outline'"
+      :label="$t('image-import-recolor-wand')"
+      :disabled="disabled"
+      @click="toggleTool('wand')"
+    >
+      <template #leading><Icon name="select-magic-wand" /></template>
+    </Button>
+    <Button
+      size="sm"
+      color="neutral"
       :variant="tool === 'eyedropper' ? 'solid' : 'outline'"
       :label="$t('image-import-recolor-eyedropper')"
       :disabled="disabled || !activeArea"
@@ -80,6 +97,16 @@ function remove() {
       <template #leading><Icon name="eyedropper" /></template>
     </Button>
   </div>
+
+  <FormField v-if="tool === 'wand' || wandArea" :label="$t('image-import-recolor-tolerance')">
+    <InputNumberSlider
+      v-model="wandTolerance"
+      :min="0"
+      :max="1"
+      :step="0.01"
+      :format-options="{ style: 'percent', maximumFractionDigits: 0 }"
+    />
+  </FormField>
 
   <div v-if="areas.length" :class="$style.areas">
     <Button
@@ -100,6 +127,28 @@ function remove() {
   </div>
 
   <template v-if="activeArea">
+    <div :class="$style.row">
+      <span :class="$style.hint">{{ $t("image-import-recolor-border") }}</span>
+      <Button
+        size="sm"
+        color="neutral"
+        variant="outline"
+        label="−1"
+        :title="$t('image-import-recolor-shrink')"
+        :aria-label="$t('image-import-recolor-shrink')"
+        @click="emit('resize', 'shrink')"
+      />
+      <Button
+        size="sm"
+        color="neutral"
+        variant="outline"
+        label="+1"
+        :title="$t('image-import-recolor-grow')"
+        :aria-label="$t('image-import-recolor-grow')"
+        @click="emit('resize', 'grow')"
+      />
+    </div>
+
     <FormField :label="$t('image-import-recolor-strength')">
       <InputNumberSlider
         v-model="strength"

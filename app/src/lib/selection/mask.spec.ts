@@ -32,6 +32,25 @@ describe("SelectionMask", () => {
     expect(SelectionMask.polygon(3, 3, [{ x: 0, y: 0 }]).isEmpty).toBe(true);
   });
 
+  test("grow and shrink move the border by one cell", () => {
+    const mask = SelectionMask.rect(5, 4, 0, 1, 1, 2);
+    const grown = mask.grow();
+    expect(cells(grown)).toEqual(["##...", "###..", "###..", "##..."]);
+    // The edge of the pattern isn't a border.
+    expect(cells(mask.shrink())).toEqual([".....", ".....", ".....", "....."]);
+    expect(cells(SelectionMask.rect(5, 4, 0, 0, 2, 3).shrink())).toEqual(["##...", "##...", "##...", "##..."]);
+    expect(cells(grown.shrink())).toEqual(["#....", "##...", "##...", "#...."]);
+  });
+
+  test("rows describe the same shape", () => {
+    const mask = SelectionMask.rect(4, 3, 0, 0, 3, 2).combine(
+      SelectionMask.rect(4, 3, 1, 1, 1, 1),
+      SelectionCombineMode.Subtract,
+    );
+    expect(mask.rows()).toHaveLength(4);
+    expect(SelectionMask.polygons(4, 3, mask.rows())).toEqual(mask);
+  });
+
   test("invert, combine and bounds", () => {
     const a = SelectionMask.rect(3, 1, 0, 0, 1, 0);
     const b = SelectionMask.rect(3, 1, 1, 0, 2, 0);

@@ -6,8 +6,8 @@ use crate::session::{CropOptions, srgb8_to_oklab_single};
 /// Changes the colors of an area towards the chosen color.
 #[derive(Debug, Clone, PartialEq, borsh::BorshSerialize, borsh::BorshDeserialize)]
 pub struct RecolorOptions {
-  /// The polygon that encloses the area (in source image pixels, regardless of the crop).
-  pub area: Vec<(f32, f32)>,
+  /// The polygons that make up the area by the even-odd rule (in source image pixels, regardless of the crop).
+  pub area: Vec<Vec<(f32, f32)>>,
   /// The chosen color in sRGB.
   pub color: (u8, u8, u8),
   /// How far (`0.0..=1.0`) the colors go towards the chosen one. `0.0` leaves the area as is.
@@ -115,24 +115,24 @@ fn shade(color: Oklab, difference: f32) -> Oklab {
 
 /// Returns the indexes of the pattern cells whose centers are inside the area of the source image.
 /// An area too small to contain a cell center gets the cell in its middle, so small details are not ignored.
-fn find_cells_in_area(area: &[(f32, f32)], crop: CropOptions, (width, height): (u16, u16)) -> Vec<usize> {
-  if area.len() < 3 {
-    return Vec::new();
-  }
-
+fn find_cells_in_area(area: &[Vec<(f32, f32)>], crop: CropOptions, (width, height): (u16, u16)) -> Vec<usize> {
   let (columns, rows) = (width as usize, height as usize);
   let mut cells = Vec::new();
   let to_column = |x: f32| (x - crop.x as f32) / crop.width as f32 * f32::from(width);
   let to_row = |y: f32| (y - crop.y as f32) / crop.height as f32 * f32::from(height);
 
-  let points: Vec<(f32, f32)> = area.iter().map(|&(x, y)| (to_column(x), to_row(y))).collect();
+  let polygons: Vec<Vec<(f32, f32)>> = area
+    .iter()
+    .filter(|polygon| polygon.len() >= 3)
+    .map(|polygon| polygon.iter().map(|&(x, y)| (to_column(x), to_row(y))).collect())
+    .collect();
 
   for row in 0..rows {
     let center = row as f32 + 0.5;
     // The columns where the polygon edges cross the horizontal line through the cell centers.
-    let mut crossings: Vec<f32> = points
+    let mut crossings: Vec<f32> = polygons
       .iter()
-      .zip(points.iter().cycle().skip(1))
+      .flat_map(|points| points.iter().zip(points.iter().cycle().skip(1)))
       .filter(|(a, b)| (a.1 > center) != (b.1 > center))
       .map(|(a, b)| ((center - a.1) / (b.1 - a.1)).mul_add(b.0 - a.0, a.0))
       .collect();
@@ -153,8 +153,8 @@ fn find_cells_in_area(area: &[(f32, f32)], crop: CropOptions, (width, height): (
       let (min, max) = values.fold((f32::MAX, f32::MIN), |(min, max), v| (min.min(v), max.max(v)));
       f32::midpoint(min, max)
     };
-    let column = middle(&mut points.iter().map(|p| p.0));
-    let row = middle(&mut points.iter().map(|p| p.1));
+    let column = middle(&mut polygons.iter().flatten().map(|p| p.0));
+    let row = middle(&mut polygons.iter().flatten().map(|p| p.1));
     if (0.0..f32::from(width)).contains(&column) && (0.0..f32::from(height)).contains(&row) {
       cells.push(row as usize * columns + column as usize);
     }
