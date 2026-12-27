@@ -69,6 +69,7 @@ describe("Export for the studio", () => {
   });
 
   test("describes the pattern", () => {
+    const use = (meters: number, yards: number) => ({ meters, yards, skeins: 1 });
     const colors: ColorUsage[] = [
       { brand: "DMC", number: "310", name: "Black", color: "2c3225", counts: counts({ full: 10, half: 2 }) },
       { brand: "DMC", number: "B5200", name: "Snow White", color: "FFFFFF", counts: counts({ full: 5, back: 3 }) },
@@ -83,9 +84,10 @@ describe("Export for the studio", () => {
       thread: {
         strands: 2,
         reserve: 20,
+        counts: [11, 14],
         colors: [
-          { meters: 1.2, yards: 1.3 },
-          { meters: 0.5, yards: 0.6 },
+          { meters: 1.2, yards: 1.3, byCount: [use(1.5, 1.7), use(1.2, 1.3)] },
+          { meters: 0.5, yards: 0.6, byCount: [use(0.7, 0.7), use(0.5, 0.6)] },
         ],
       },
       files: [],
@@ -100,10 +102,19 @@ describe("Export for the studio", () => {
       grid: { width: 100, height: 100 },
       fabric: { count: 14, kind: "Aida", color: "White", rgb: "#FFFFFF" },
       stitches: { full: 15, half: 2, back: 3 },
-      thread: { strands: 2, reserve: 20 },
+      thread: { strands: 2, reserve: 20, counts: [11, 14] },
     });
     expect(data.colors[0]).toMatchObject({ code: "310", rgb: "#2C3225", stitches: 12 });
-    expect(data.colors[1]).toMatchObject({ code: "B5200", stitches: 5, thread: { meters: 0.5, yards: 0.6 } });
+    expect(data.colors[1]).toMatchObject({ code: "B5200", stitches: 5 });
+    // Only lengths go to the studio, without the skeins.
+    expect(data.colors[1]!.thread).toEqual({
+      meters: 0.5,
+      yards: 0.6,
+      byCount: [
+        { meters: 0.7, yards: 0.7 },
+        { meters: 0.5, yards: 0.6 },
+      ],
+    });
     expect(readStudioPatternId(JSON.stringify(data))).toBe("id");
   });
 
