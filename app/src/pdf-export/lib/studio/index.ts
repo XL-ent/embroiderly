@@ -43,6 +43,12 @@ export interface ThreadLength {
   yards: number;
 }
 
+/** The thread use of a color. */
+export interface StudioThreadUse extends ThreadLength {
+  /** The same for every fabric count in `thread.counts`, in the same order. */
+  byCount: ThreadLength[];
+}
+
 /** The content of `<SKU>-data.json`. */
 export interface StudioData {
   format: number;
@@ -57,8 +63,11 @@ export interface StudioData {
   fabric: { count: number; kind: string; color: string; rgb: string };
   /** Visible stitches by type. */
   stitches: StitchCounts;
-  /** How the thread use was calculated: strands for crosses and the reserve in percent. */
-  thread: { strands: number; reserve: number };
+  /**
+   * How the thread use was calculated: strands for crosses, the reserve in percent,
+   * and the Aida counts it is compared for. The studio only shows the numbers and never calculates them.
+   */
+  thread: { strands: number; reserve: number; counts: number[] };
   /** The threads in the order of the legend. */
   colors: {
     brand: string;
@@ -68,8 +77,8 @@ export interface StudioData {
     /** All crosses of the color: full, petite, half and quarter ones. */
     stitches: number;
     counts: StitchCounts;
-    /** The thread use on the fabric of the pattern. */
-    thread: ThreadLength;
+    /** The thread use on the fabric of the pattern and on every fabric count. */
+    thread: StudioThreadUse;
   }[];
   files: StudioPdfFile[];
   preview: StudioPreview;
@@ -127,6 +136,8 @@ function sumCounts(colors: ColorUsage[]): StitchCounts {
   return total;
 }
 
+const toLength = ({ meters, yards }: ThreadLength): ThreadLength => ({ meters, yards });
+
 export function createStudioData(source: {
   meta: PatternMeta;
   title: string;
@@ -135,7 +146,7 @@ export function createStudioData(source: {
   fabric: Fabric;
   colors: ColorUsage[];
   /** `colors` are in the order of the legend, too. */
-  thread: { strands: number; reserve: number; colors: ThreadLength[] };
+  thread: StudioData["thread"] & { colors: StudioThreadUse[] };
   files: StudioPdfFile[];
   preview: StudioPreview;
 }): StudioData {
@@ -150,7 +161,7 @@ export function createStudioData(source: {
     grid: { width: fabric.width, height: fabric.height },
     fabric: { count: fabric.count, kind: fabric.kind, color: fabric.name, rgb: fabric.color.toHex().toUpperCase() },
     stitches: sumCounts(colors),
-    thread: { strands: thread.strands, reserve: thread.reserve },
+    thread: { strands: thread.strands, reserve: thread.reserve, counts: thread.counts },
     colors: colors.map(({ brand, number, name, color, counts }, index) => ({
       brand,
       code: number,
@@ -158,7 +169,7 @@ export function createStudioData(source: {
       rgb: `#${color.toUpperCase()}`,
       stitches: counts.full + counts.petite + counts.half + counts.quarter,
       counts,
-      thread: { meters: thread.colors[index]!.meters, yards: thread.colors[index]!.yards },
+      thread: { ...toLength(thread.colors[index]!), byCount: thread.colors[index]!.byCount.map(toLength) },
     })),
     files: source.files,
     preview: source.preview,

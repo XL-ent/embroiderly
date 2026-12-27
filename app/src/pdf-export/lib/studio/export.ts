@@ -88,6 +88,7 @@ export async function createStudioFiles(source: {
     thread: {
       strands: usage.crossStrands,
       reserve: usage.reserve,
+      counts: usage.counts,
       colors: pattern.palette.positions.map((index) => usage.colors[index]!),
     },
     files: documents,
