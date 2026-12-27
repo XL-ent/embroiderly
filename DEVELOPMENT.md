@@ -34,6 +34,7 @@ Build it via `pnpm app:build`.
 
 - The watcher rebuilds `app/src-wasm` only. After changing `packages/pdf-export` (e.g. `draw.typ` or the PDF post-processing),
   rebuild it manually: `pnpm -F @embroiderly/pdf-export wasm:build-dev`.
+  Its dependencies are optimized even in this build, so the first one takes several minutes; the next ones are quick.
 - WebAssembly builds update tracked files in `pkg/` directories (e.g. `*.d.ts`). Commit only the files you meant to change.
 
 ## Available Commands
