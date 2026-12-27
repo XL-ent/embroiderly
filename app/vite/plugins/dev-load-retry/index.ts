@@ -1,3 +1,5 @@
+/// <reference lib="dom" />
+
 import type { Plugin } from "vite";
 
 /** Runs in the page as is, so it must not use anything from the outside. */
