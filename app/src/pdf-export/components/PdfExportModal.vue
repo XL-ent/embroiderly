@@ -19,7 +19,7 @@ import {
 
 import { refAutoReset, useDebounceFn, useDevicePixelRatio, useElementSize, useThrottleFn } from "@vueuse/core";
 import { isEqual } from "es-toolkit";
-import { ref, computed, onMounted, onUnmounted, shallowRef, toRaw, watch, useTemplateRef } from "vue";
+import { ref, computed, onMounted, onUnmounted, toRaw, watch, useTemplateRef } from "vue";
 
 import DialogWindowControls from "~/components/DialogWindowControls.vue";
 import { useEditor, useFilePicker, useI18n } from "~/composables/";
@@ -31,13 +31,12 @@ import { openToolWindow } from "~/utils/tool-windows.ts";
 
 import { useScreenResolution } from "../composables/useScreenResolution.ts";
 import { useStudioFolder } from "../composables/useStudioFolder.ts";
-import { pdfDesignImageNames, readPdfDesignFields } from "../lib/design/";
-import type { PdfDesignValues } from "../lib/design/";
 import { pdfFileName, pdfFolderName } from "../lib/file-names/";
 import { createPdfFlossUsageAsset } from "../lib/floss-usage/";
 import { loadPdfFonts } from "../lib/fonts.ts";
 import { dpiToPixelPerPt, pageImageDpi, pageImageFileName, withImageDpi } from "../lib/image-export/";
 import type { PageImageFormat } from "../lib/image-export/";
+import { withoutPdfPreset } from "../lib/legacy-preset/";
 import type { PdfExportState } from "../lib/merge/";
 import {
   DEFAULT_PATTERN_META,
@@ -47,38 +46,14 @@ import {
   readPatternMeta,
   withPatternMeta,
 } from "../lib/meta/";
-import {
-  CUSTOM_PDF_PRESET_VALUE,
-  InvalidPdfPresetError,
-  PDF_PRESET_FILE_EXTENSION,
-  applyPdfOverrides,
-  countPdfOverrides,
-  pickPdfPresetBySize,
-  createBuiltinPdfPreset,
-  createPdfPresetRefAsset,
-  diffPdfSettings,
-  isGeneratedPdfFile,
-  mergePdfAssets,
-  packPdfPreset,
-  pdfPresetMatches,
-  readPdfPresetRef,
-  replacePdfFile,
-  sortPdfPresets,
-  PDF_PRESET_REF_FILE_NAME,
-} from "../lib/presets/";
-import type { PdfPreset, PdfPresetRef, PdfPresetRule } from "../lib/presets/";
-import { OpfsPdfPresetStorage, PdfPresetLibrary } from "../lib/presets/library.ts";
-import type { PdfPresetVersionInfo } from "../lib/presets/library.ts";
 import { POINTS_PER_INCH, pdfPreviewPixelPerPt, pdfPreviewScale, wheelPdfPreviewZoom } from "../lib/preview-zoom/";
 import type { PdfPreviewZoom } from "../lib/preview-zoom/";
 import {
   PDF_OUTPUT_SETTINGS_FILE_NAME,
   DEFAULT_PDF_OUTPUT_SETTINGS,
   createPdfOutputSettingsAsset,
-  PDF_PAPERS,
   normalizePdfOutputSettings,
   readPdfOutputSettings,
-  switchPdfPaper,
   templateUsesOutputSettings,
 } from "../lib/settings/";
 import type { PdfOutputSettings } from "../lib/settings/";
@@ -91,10 +66,8 @@ import {
   TypstEditorAsideBlock,
 } from "../stores/useTypstEditorStateStore.ts";
 
-import PdfDesignSettings from "./PdfDesignSettings.vue";
 import PdfImageExport from "./PdfImageExport.vue";
 import PdfOutputSettingsBlock from "./PdfOutputSettings.vue";
-import PdfPresetPanel from "./PdfPresetPanel.vue";
 import PdfPreviewZoomControls from "./PdfPreviewZoom.vue";
 import PdfScreenCalibration from "./PdfScreenCalibration.vue";
 import TypstAssets from "./TypstAssets.vue";
@@ -145,8 +118,8 @@ const canvas = useTemplateRef("canvas");
 
 const pdf = ref(clonePdf(initialState?.pdf ?? patternStore.pattern.pdf));
 /**
- * The state of the PDF as it was saved in the pattern, or as it was resolved from the preset when the dialog opened.
- * Picking up a newer preset version on open is not a change the user has to save.
+ * The state of the PDF as it was saved in the pattern, or as it was when the dialog opened.
+ * Getting rid of a preset on open is not a change the user has to save.
  */
 const savedPdf = ref(clonePdf(pdf.value));
 const isDirty = computed(() => !isEqual(savedPdf.value, clonePdf(pdf.value)));
@@ -276,7 +249,6 @@ async function updatePreview(options?: { template?: string; page?: number }) {
 
 const exportInProgress = ref(false);
 const documentExported = refAutoReset(false, 1000);
-const allExported = refAutoReset(false, 1000);
 
 /** The SKU, the title and the base of the PDF file names. */
 function exportNames() {
@@ -367,57 +339,6 @@ async function openExportFolder(fileNames: string[]) {
     if (!accepted) return null;
   }
   return dir;
-}
-
-/** Exports the document for every paper size (A4, US Letter, one page) into a folder, named by the SKU. */
-async function exportAll() {
-  const base = fileBaseName();
-  const files = PDF_PAPERS.map((paper) => ({ paper, name: pdfFileName(base, paper) }));
-  const dir = await openExportFolder(files.map((file) => file.name));
-  if (!dir) return;
-
-  const current = outputSettings.value;
-  const failed: string[] = [];
-  try {
-    exportInProgress.value = true;
-    for (const file of files) {
-      await loadOutputSettings(switchPdfPaper(current, file.paper));
-      // The export takes the last compiled document, so compile it with the settings of this paper first.
-      const compiled = await service.compileDocument(pdf.value.template);
-      const output = compiled.output === null ? null : await renderPdf(file.name);
-      if (compiled.output === null)
-        LoggerService.error(`Failed to compile ${file.name}: ${JSON.stringify(compiled.diagnostics)}`);
-      if (output === null) {
-        failed.push(file.name);
-        continue;
-      }
-      await writeFile(await dir.getFileHandle(file.name, { create: true }), output);
-      LoggerService.info(`Exported ${file.name} (${output.length} bytes) to ${dir.name}`);
-      MetricsService.capturePatternExportedAsPdf();
-    }
-  } catch (err) {
-    LoggerService.error(
-      `Failed to export all PDF files: ${err}${err instanceof Error && err.stack ? `\n${err.stack}` : ""}`,
-    );
-    failed.push(String(err));
-  } finally {
-    // The Typst world and the preview get the pattern's own settings back.
-    await loadOutputSettings(current).catch(() => undefined);
-    await updatePreview({ template: pdf.value.template, page: currentPage.value });
-    exportInProgress.value = false;
-  }
-
-  if (failed.length) {
-    const { title, description } = fluent.$ta("pdf-export-export-all-failed") as { title: string; description: string };
-    toast.add({ color: "error", duration: 10000, title, description: `${description} ${failed.join(", ")}` });
-  } else {
-    allExported.value = true;
-    toast.add({
-      color: "success",
-      duration: 4000,
-      title: fluent.$t("pdf-export-export-all-done", { count: files.length, folder: dir.name }),
-    });
-  }
 }
 
 const studioFolder = useStudioFolder();
@@ -589,23 +510,6 @@ const outputSettings = computed({
 });
 const templateUsesSettings = computed(() => templateUsesOutputSettings(pdf.value.template));
 
-// Design fields of the template (`template-fields.json`): the pattern's own file wins over the preset's.
-const designGroups = computed(() => readPdfDesignFields(pdf.value.files, activePreset.value?.files ?? []));
-const designImages = computed(() =>
-  pdfDesignImageNames(
-    activePreset.value?.files ?? [],
-    activePreset.value?.images ?? [],
-    pdf.value.files,
-    pdf.value.images,
-  ),
-);
-const designValues = computed({
-  get: () => outputSettings.value.design,
-  set: (design: PdfDesignValues) => {
-    outputSettings.value = { ...outputSettings.value, design };
-  },
-});
-
 /** Stores the output settings as a PDF asset and passes them to the Typst world. */
 async function applyOutputSettings(value: PdfOutputSettings) {
   // Keeps the profile of the current paper in step with the changed page and scale values.
@@ -619,11 +523,6 @@ async function applyOutputSettings(value: PdfOutputSettings) {
   await service.removeFile(PDF_OUTPUT_SETTINGS_FILE_NAME);
   await service.addFiles(PdfAsset.serialize([asset]));
 
-  if (activePreset.value && presetRef.value) {
-    presetRef.value = { ...presetRef.value, overrides: diffPdfSettings(activePreset.value.settings, settings) };
-    writePresetRef();
-  }
-
   await updatePreviewDebounced();
 }
 const updatePreviewDebounced = useDebounceFn(
@@ -631,407 +530,31 @@ const updatePreviewDebounced = useDebounceFn(
   500,
 );
 
-// Presets: templates with their assets and settings, kept in the app library and shared by patterns.
-const builtinPreset = createBuiltinPdfPreset(defaultTemplate);
-const library = new PdfPresetLibrary(new OpfsPdfPresetStorage(), builtinPreset);
-
-const presets = ref<PdfPreset[]>([builtinPreset]);
-/** The preset of the pattern; `undefined` when the pattern has its own template. */
-const activePreset = shallowRef<PdfPreset>();
-const presetRef = ref<PdfPresetRef>();
-/** The preset version the pattern was saved with, when the library has a newer one. */
-const outdatedPresetVersion = ref<number>();
-const presetVersions = ref<PdfPresetVersionInfo[]>([]);
-const presetBusy = ref(false);
-/** The preset assets currently loaded into the Typst world (the pattern's own assets with the same names win). */
-let loadedPresetAssets = { files: [] as string[], fonts: [] as string[] };
-
-const fabric = computed(() => patternStore.pattern.fabric);
-const sortedPresets = computed(() => sortPdfPresets(presets.value, fabric.value.width, fabric.value.height));
-const matchingPresetIds = computed(() =>
-  presets.value
-    .filter((preset) => preset.rule.minSize > 0 || preset.rule.maxSize > 0)
-    .filter((preset) => pdfPresetMatches(preset.rule, fabric.value.width, fabric.value.height))
-    .map((preset) => preset.id),
-);
-const overridesCount = computed(() => countPdfOverrides(presetRef.value?.overrides ?? {}));
-
-watch(
-  () => pdf.value.template,
-  (template) => {
-    if (!activePreset.value || !presetRef.value) return;
-    const templateOverride = template !== activePreset.value.template;
-    if (templateOverride === presetRef.value.templateOverride) return;
-    presetRef.value = { ...presetRef.value, templateOverride };
-    writePresetRef();
-  },
-);
-
-/** Stores the preset reference in the pattern's PDF assets. */
-function writePresetRef() {
-  const asset = activePreset.value && presetRef.value ? createPdfPresetRefAsset(presetRef.value) : undefined;
-  pdf.value.files = replacePdfFile(pdf.value.files, PDF_PRESET_REF_FILE_NAME, asset);
-}
-
-/** Sets the output settings without touching the preset reference. */
-async function setOutputSettings(value: PdfOutputSettings) {
-  const settings = normalizePdfOutputSettings(value);
-  const asset = createPdfOutputSettingsAsset(settings);
-  pdf.value.files = replacePdfFile(pdf.value.files, PDF_OUTPUT_SETTINGS_FILE_NAME, asset);
-  await service.removeFile(PDF_OUTPUT_SETTINGS_FILE_NAME);
-  await service.addFiles(PdfAsset.serialize([asset]));
-}
-
-/** Swaps the preset assets in the Typst world. */
-async function loadPresetAssets(preset?: PdfPreset) {
-  const ownFiles = new Set([...pdf.value.files, ...pdf.value.images].map((asset) => asset.fileName));
-  const ownFonts = new Set(pdf.value.fonts.map((asset) => asset.fileName));
-
-  for (const name of loadedPresetAssets.files) if (!ownFiles.has(name)) await service.removeFile(name);
-  for (const name of loadedPresetAssets.fonts) if (!ownFonts.has(name)) await service.removeFont(name);
-
-  const files = preset ? [...preset.files, ...preset.images].filter((asset) => !ownFiles.has(asset.fileName)) : [];
-  const fonts = preset ? preset.fonts.filter((asset) => !ownFonts.has(asset.fileName)) : [];
-  if (files.length) await service.addFiles(PdfAsset.serialize(files));
-  if (fonts.length) await service.addFonts(PdfAsset.serialize(fonts));
-  loadedPresetAssets = { files: files.map((a) => a.fileName), fonts: fonts.map((a) => a.fileName) };
-}
-
-async function refreshPresets() {
-  try {
-    presets.value = await library.list();
-  } catch (err) {
-    LoggerService.error(`Failed to load the PDF presets: ${err}`);
-    presets.value = [builtinPreset];
-  }
-  const id = activePreset.value?.id;
-  presetVersions.value = id ? await library.versions(id).catch(() => []) : [];
-}
-
-/**
- * Resolves the preset of the pattern when the dialog opens.
- * A pattern without a preset reference whose template is the default one uses the built-in preset.
- */
-async function resolvePatternPreset() {
-  await refreshPresets();
-
-  const stored = readPdfPresetRef(pdf.value.files);
-  let preset: PdfPreset | undefined;
-  if (stored) {
-    preset = presets.value.find((p) => p.id === stored.id);
-    if (!preset) {
-      toast.add({ color: "warning", duration: 5000, ...fluent.$ta("pdf-export-preset-missing", { id: stored.id }) });
-      return;
-    }
-  } else if (!pdf.value.template.trim() || pdf.value.template === defaultTemplate) {
-    preset = builtinPreset;
-    // A pattern that hasn't been set up yet gets the preset of its size, if the library has one.
-    const own = diffPdfSettings(builtinPreset.settings, readPdfOutputSettings(pdf.value.files));
-    const untouched = Object.keys(own).length === 0;
-    const bySize = untouched ? pickPdfPresetBySize(presets.value, fabric.value.width, fabric.value.height) : undefined;
-    if (bySize) {
-      preset = bySize;
-      pdf.value.files = replacePdfFile(pdf.value.files, PDF_OUTPUT_SETTINGS_FILE_NAME);
-      toast.add({
-        color: "info",
-        duration: 4000,
-        title: fluent.$t("pdf-export-preset-picked-by-size", { name: bySize.name }),
-      });
-    }
-  } else {
-    return;
-  }
-
-  const hasSettings = pdf.value.files.some((file) => file.fileName === PDF_OUTPUT_SETTINGS_FILE_NAME);
-  const current = readPdfOutputSettings(pdf.value.files);
-  const overrides = stored ? stored.overrides : hasSettings ? diffPdfSettings(preset.settings, current) : {};
-  activePreset.value = preset;
-  presetRef.value = {
-    id: preset.id,
-    version: preset.version,
-    overrides,
-    templateOverride: stored?.templateOverride ?? false,
-  };
-  outdatedPresetVersion.value = stored && stored.version < preset.version ? stored.version : undefined;
-
-  pdf.value.files = replacePdfFile(
-    pdf.value.files,
-    PDF_OUTPUT_SETTINGS_FILE_NAME,
-    createPdfOutputSettingsAsset(applyPdfOverrides(preset.settings, overrides)),
-  );
-  if (!presetRef.value.templateOverride) pdf.value.template = preset.template;
-  writePresetRef();
-  presetVersions.value = await library.versions(preset.id).catch(() => []);
-}
-
-/** Applies a preset to the pattern, dropping the pattern's own changes of the settings and the template. */
-async function applyPreset(preset: PdfPreset) {
-  activePreset.value = preset;
-  presetRef.value = { id: preset.id, version: preset.version, overrides: {}, templateOverride: false };
-  outdatedPresetVersion.value = undefined;
-  writePresetRef();
-  pdf.value.template = preset.template;
-  await setOutputSettings({ ...preset.settings });
-  await loadPresetAssets(preset);
-  presetVersions.value = await library.versions(preset.id).catch(() => []);
-  await updatePreview({ template: pdf.value.template, page: currentPage.value });
-}
-
-/** Detaches the pattern from its preset: the pattern gets its own copy of the template and the assets. */
-function detachPreset() {
-  const preset = activePreset.value;
-  if (!preset) return;
-  pdf.value.files = mergePdfAssets(preset.files, pdf.value.files);
-  pdf.value.fonts = mergePdfAssets(preset.fonts, pdf.value.fonts);
-  pdf.value.images = mergePdfAssets(preset.images, pdf.value.images);
-  activePreset.value = undefined;
-  presetRef.value = undefined;
-  outdatedPresetVersion.value = undefined;
-  loadedPresetAssets = { files: [], fonts: [] };
-  writePresetRef();
-}
-
-async function selectPreset(id: string) {
-  if (id === (activePreset.value?.id ?? CUSTOM_PDF_PRESET_VALUE)) return;
-  if (id === CUSTOM_PDF_PRESET_VALUE) return detachPreset();
-
-  const preset = presets.value.find((p) => p.id === id);
-  if (!preset) return;
-
-  const hasOwnChanges = !activePreset.value || overridesCount.value > 0 || (presetRef.value?.templateOverride ?? false);
-  if (hasOwnChanges) {
-    const accepted = await confirm.open(fluent.$ta("pdf-export-preset-select-confirmation")).result;
-    if (!accepted) return;
-  }
-  await applyPreset(preset);
-}
-
-/** The preset made of the current state: the template, the settings and the assets added in this dialog. */
-function composePreset(base: PdfPreset, rule: PdfPresetRule): PdfPreset {
-  const ownFiles = pdf.value.files.filter((asset) => !isGeneratedPdfFile(asset.fileName));
-  return {
-    ...base,
-    rule,
-    template: pdf.value.template,
-    settings: readPdfOutputSettings(pdf.value.files),
-    files: mergePdfAssets(base.files, ownFiles),
-    fonts: mergePdfAssets(base.fonts, pdf.value.fonts),
-    images: mergePdfAssets(base.images, pdf.value.images),
-  };
-}
-
-/** After the preset took the pattern's own assets, the pattern doesn't keep copies of them. */
-function moveOwnAssetsToPreset() {
-  pdf.value.files = pdf.value.files.filter((asset) => isGeneratedPdfFile(asset.fileName));
-  pdf.value.fonts = [];
-  pdf.value.images = [];
-}
-
-async function withPresetBusy(action: () => Promise<void>, failureMessage: string) {
-  presetBusy.value = true;
-  try {
-    await action();
-  } catch (err) {
-    LoggerService.error(`${failureMessage}: ${err}${err instanceof Error && err.stack ? `\n${err.stack}` : ""}`);
-    // Show the error itself, so that it can be reported without digging into the logs.
-    const { title, description } = fluent.$ta("pdf-export-preset-failed") as { title: string; description: string };
-    toast.add({ color: "error", duration: 10000, title, description: `${description} ${failureMessage}: ${err}` });
-  } finally {
-    presetBusy.value = false;
-  }
-}
-
-async function updatePreset(rule: PdfPresetRule) {
-  const preset = activePreset.value;
-  if (!preset) return;
-  await withPresetBusy(async () => {
-    const saved = await library.save(composePreset(preset, rule));
-    moveOwnAssetsToPreset();
-    await refreshPresets();
-    await applyPreset(saved);
-    toast.add({
-      color: "success",
-      duration: 2000,
-      title: fluent.$t("pdf-export-preset-updated", { version: saved.version }),
-    });
-  }, "Failed to update the PDF preset");
-}
-
-async function saveAsNewPreset(name: string, rule: PdfPresetRule) {
-  const base = activePreset.value ?? { ...builtinPreset, files: [], fonts: [], images: [] };
-  await withPresetBusy(async () => {
-    const saved = await library.saveAsNew(composePreset(base, rule), name);
-    moveOwnAssetsToPreset();
-    await refreshPresets();
-    await applyPreset(saved);
-  }, "Failed to save the PDF preset");
-}
-
-async function resetToPreset() {
-  const preset = activePreset.value;
-  if (!preset) return;
-  const accepted = await confirm.open(fluent.$ta("pdf-export-preset-reset-confirmation")).result;
-  if (!accepted) return;
-  await applyPreset(preset);
-}
-
-async function importPreset() {
-  const handle = await filePicker.open({ types: filePicker.filters.pdfPreset, id: filePicker.ids.pdfPreset });
-  if (!handle) return;
-  await withPresetBusy(async () => {
-    const data = new Uint8Array(await (await handle.getFile()).arrayBuffer());
-    LoggerService.info(`Importing PDF preset from ${handle.name} (${data.length} bytes)`);
-    let result;
-    try {
-      result = await library.import(data);
-    } catch (err) {
-      if (err instanceof InvalidPdfPresetError) {
-        LoggerService.warn(`Not a PDF preset (${handle.name}, ${data.length} bytes): ${err.message}`);
-        toast.add({ color: "error", duration: 3000, ...fluent.$ta("pdf-export-preset-invalid-file") });
-        return;
-      }
-      throw err;
-    }
-    if (result.status === "outdated") {
-      const accepted = await confirm.open(
-        fluent.$ta("pdf-export-preset-import-outdated", { name: result.preset.name, version: result.preset.version }),
-      ).result;
-      if (!accepted) return;
-      result = await library.import(data, { force: true });
-    }
-    await refreshPresets();
-    // The pattern of this preset picks up the new version right away.
-    if (activePreset.value?.id === result.preset.id) await reloadActivePreset();
-    toast.add({
-      color: "success",
-      duration: 2000,
-      title: fluent.$t("pdf-export-preset-imported", { name: result.preset.name, version: result.preset.version }),
-    });
-  }, "Failed to import the PDF preset");
-}
-
-/** Re-applies the latest version of the active preset, keeping the pattern's own changes. */
-async function reloadActivePreset() {
-  const id = activePreset.value?.id;
-  const current = presetRef.value;
-  const preset = presets.value.find((p) => p.id === id);
-  if (!preset || !current) return;
-  activePreset.value = preset;
-  presetRef.value = { ...current, version: preset.version };
-  writePresetRef();
-  if (!current.templateOverride) pdf.value.template = preset.template;
-  await setOutputSettings(applyPdfOverrides(preset.settings, current.overrides));
-  await loadPresetAssets(preset);
-  presetVersions.value = await library.versions(preset.id).catch(() => []);
-  await updatePreview({ template: pdf.value.template, page: currentPage.value });
-}
-
-async function exportPreset() {
-  const preset = activePreset.value;
-  if (!preset) return;
-  const handle = await filePicker.save({
-    suggestedName: `${preset.name}-v${preset.version}.${PDF_PRESET_FILE_EXTENSION}`,
-    types: filePicker.filters.pdfPreset,
-    id: filePicker.ids.pdfPreset,
-  });
-  if (!handle) return;
-  await withPresetBusy(async () => {
-    // Pack first, so that a packing failure doesn't leave an empty file behind.
-    const data = packPdfPreset(preset);
-    LoggerService.info(`Exporting PDF preset ${preset.id} v${preset.version} (${data.length} bytes) to ${handle.name}`);
-    const writable = await handle.createWritable();
-    // @ts-expect-error `Uint8Array` works just fine here.
-    await writable.write(data);
-    await writable.close();
-    toast.add({
-      color: "success",
-      duration: 2000,
-      title: fluent.$t("pdf-export-preset-exported", { name: handle.name }),
-    });
-  }, "Failed to export the PDF preset");
-}
-
-async function renamePreset(name: string) {
-  const preset = activePreset.value;
-  if (!preset) return;
-  await withPresetBusy(async () => {
-    await library.rename(preset.id, name);
-    await refreshPresets();
-    await reloadActivePreset();
-  }, "Failed to rename the PDF preset");
-}
-
-async function duplicatePreset(name: string) {
-  const preset = activePreset.value;
-  if (!preset) return;
-  await withPresetBusy(async () => {
-    const saved = await library.saveAsNew(preset, name);
-    await refreshPresets();
-    const current = presetRef.value;
-    // The copy keeps the pattern's own changes on top of it.
-    activePreset.value = saved;
-    presetRef.value = {
-      id: saved.id,
-      version: saved.version,
-      overrides: current?.overrides ?? {},
-      templateOverride: current?.templateOverride ?? false,
-    };
-    writePresetRef();
-    presetVersions.value = await library.versions(saved.id).catch(() => []);
-  }, "Failed to duplicate the PDF preset");
-}
-
-async function deletePreset() {
-  const preset = activePreset.value;
-  if (!preset) return;
-  const accepted = await confirm.open(fluent.$ta("pdf-export-preset-delete-confirmation", { name: preset.name }))
-    .result;
-  if (!accepted) return;
-  await withPresetBusy(async () => {
-    // The pattern keeps working: it gets its own copy of the template and the assets.
-    detachPreset();
-    await library.delete(preset.id);
-    await refreshPresets();
-  }, "Failed to delete the PDF preset");
-}
-
-async function restorePresetVersion(version: number) {
-  const preset = activePreset.value;
-  if (!preset) return;
-  const accepted = await confirm.open(fluent.$ta("pdf-export-preset-restore-confirmation", { version })).result;
-  if (!accepted) return;
-  await withPresetBusy(async () => {
-    await library.restore(preset.id, version);
-    await refreshPresets();
-    await reloadActivePreset();
-  }, "Failed to restore the PDF preset version");
-}
-
 async function resetTemplate() {
   const accepted = await confirm.open(fluent.$ta("pdf-export-output-reset-template-confirmation")).result;
   if (!accepted) return;
   pdf.value.template = defaultTemplate;
 }
 
-const saveInProgress = ref(false);
-const templateSaved = refAutoReset(false, 1000);
-/** Returns whether the PDF was saved. */
+async function resetSettings() {
+  const accepted = await confirm.open(fluent.$ta("pdf-export-output-reset-settings-confirmation")).result;
+  if (!accepted) return;
+  const { design } = outputSettings.value;
+  await applyOutputSettings({ ...structuredClone(DEFAULT_PDF_OUTPUT_SETTINGS), design });
+}
+
+/** Saves the settings, the template and its assets in the pattern. Returns whether they were saved. */
 async function saveTemplate() {
   try {
-    saveInProgress.value = true;
-
     const saved = clonePdf(pdf.value);
     await (save ?? patternStore.updatePatternPdf)(saved);
     savedPdf.value = clonePdf(saved);
 
-    templateSaved.value = true;
     return true;
   } catch (err) {
     LoggerService.error(`Failed to save Typst template: ${err}`);
     toast.add({ color: "error", duration: 3000, ...fluent.$ta("pdf-export-save-template-failed") });
     return false;
-  } finally {
-    saveInProgress.value = false;
   }
 }
 
@@ -1108,14 +631,8 @@ async function removeAsset(type: TypstAssetType, index: number, fileName: string
 }
 
 onMounted(async () => {
-  await resolvePatternPreset();
+  pdf.value = withoutPdfPreset(pdf.value, defaultTemplate);
   savedPdf.value = clonePdf(initialState?.saved ?? pdf.value);
-  const presetFiles = activePreset.value ? [...activePreset.value.files, ...activePreset.value.images] : [];
-  const presetFonts = activePreset.value?.fonts ?? [];
-  loadedPresetAssets = {
-    files: presetFiles.map((asset) => asset.fileName),
-    fonts: presetFonts.map((asset) => asset.fileName),
-  };
 
   const pattern = await patternEditor.loadPattern(patternStore.pattern.id);
   const baseFonts = await loadFonts();
@@ -1127,8 +644,6 @@ onMounted(async () => {
       await patternFileStore
         .exportPattern(patternStore.pattern.id, "oxs")
         .then((content) => new PdfAsset({ fileName: "pattern.oxs", content })),
-      // The pattern's own assets go after the preset ones, so that they win.
-      ...presetFiles,
       ...pdf.value.files,
       ...pdf.value.images,
       // The thread use is always calculated from the current pattern and the floss usage window settings.
@@ -1142,7 +657,7 @@ onMounted(async () => {
         ? []
         : [createPatternMetaAsset({ ...DEFAULT_PATTERN_META })]),
     ]),
-    PdfAsset.serialize([...baseFonts, ...presetFonts, ...pdf.value.fonts]),
+    PdfAsset.serialize([...baseFonts, ...pdf.value.fonts]),
   );
 
   await updatePreview({ template: pdf.value.template, page: currentPage.value });
@@ -1270,37 +785,12 @@ async function detach() {
       />
 
       <div v-if="typstEditorStateStore.activeAsideBlock === TypstEditorAsideBlock.Output" :class="$style.asideBlock">
-        <PdfPresetPanel
-          :presets="sortedPresets"
-          :matching-ids="matchingPresetIds"
-          :active="activePreset"
-          :overrides="overridesCount"
-          :template-override="presetRef?.templateOverride ?? false"
-          :outdated-version="outdatedPresetVersion"
-          :versions="presetVersions"
-          :busy="presetBusy"
-          @select="selectPreset"
-          @update="updatePreset"
-          @save-as-new="saveAsNewPreset"
-          @reset="resetToPreset"
-          @import="importPreset"
-          @export="exportPreset"
-          @rename="renamePreset"
-          @duplicate="duplicatePreset"
-          @delete="deletePreset"
-          @restore="restorePresetVersion"
-        />
         <PdfOutputSettingsBlock
           v-model="outputSettings"
           :template-uses-settings="templateUsesSettings"
-          :show-reset-template="!activePreset"
+          :show-reset-template="pdf.template !== defaultTemplate"
           @reset-template="resetTemplate"
-        />
-        <PdfDesignSettings
-          v-if="designGroups.length"
-          v-model="designValues"
-          :groups="designGroups"
-          :images="designImages"
+          @reset-settings="resetSettings"
         />
       </div>
 
@@ -1328,30 +818,11 @@ async function detach() {
         />
 
         <Button
-          :loading="saveInProgress"
-          variant="outline"
-          :icon="templateSaved ? 'check' : 'save'"
-          :label="$t('pdf-export-save-template')"
-          style="margin-left: auto"
-          @click="async () => void (await saveTemplate())"
-        />
-
-        <Button
           :loading="exportInProgress"
           :icon="documentExported ? 'check' : 'download'"
           :label="$t('pdf-export-export-document')"
+          style="margin-left: auto"
           @click="exportDocument"
-        />
-
-        <Button
-          v-if="filePicker.canPickDirectory"
-          :loading="exportInProgress"
-          variant="outline"
-          :icon="allExported ? 'check' : 'download'"
-          :label="$t('pdf-export-export-all')"
-          :title="$t('pdf-export-export-all-hint')"
-          data-testid="pdf-export-all"
-          @click="exportAll"
         />
 
         <Button

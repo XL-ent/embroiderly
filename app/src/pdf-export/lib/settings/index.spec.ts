@@ -31,14 +31,29 @@ describe("PDF output settings", () => {
     expect(readPdfOutputSettings([asset])).toEqual(settings);
   });
 
-  test("fills missing keys with defaults and ignores invalid JSON", () => {
+  test("the defaults leave room for the header and footer of the studio on every paper", () => {
+    const { profiles } = DEFAULT_PDF_OUTPUT_SETTINGS;
+    const margins = { marginTop: 12, marginRight: 12, marginBottom: 12, marginLeft: 12 };
+    expect(profiles.a4).toMatchObject({ ...margins, scaleMode: "mm", cellSize: 2.25, monoChart: true });
+    expect(profiles["us-letter"]).toMatchObject({ ...margins, scaleMode: "mm", cellSize: 2.3, monoChart: true });
+    expect(profiles.fit).toMatchObject({ ...margins, scaleMode: "mm", cellSize: 2.3, monoChart: false });
+    // Normalizing complete settings changes nothing.
+    expect(normalizePdfOutputSettings(DEFAULT_PDF_OUTPUT_SETTINGS)).toEqual(DEFAULT_PDF_OUTPUT_SETTINGS);
+  });
+
+  test("fills gaps in saved settings with the values of older versions and ignores invalid JSON", () => {
     const partial = new PdfAsset({
       fileName: PDF_OUTPUT_SETTINGS_FILE_NAME,
       content: new TextEncoder().encode('{"paper":"fit"}'),
     });
-    expect(readPdfOutputSettings([partial])).toEqual({
-      ...DEFAULT_PDF_OUTPUT_SETTINGS,
+    expect(readPdfOutputSettings([partial])).toMatchObject({
       paper: "fit",
+      marginTop: 25,
+      scaleMode: "percent",
+      scale: 150,
+      labelSize: 8,
+      majorLineColor: "646464",
+      centerLineColor: "000000",
       monoChart: false,
     });
 

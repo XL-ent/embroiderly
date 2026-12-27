@@ -37,7 +37,7 @@ describe("Export for the studio", () => {
 
   test("always includes both charts, except for the one-page file", () => {
     const defaults = structuredClone(DEFAULT_PDF_OUTPUT_SETTINGS);
-    const settings = { ...defaults, colorChart: false, monoChart: false, scale: 170 };
+    const settings = { ...defaults, paper: "a4" as const, colorChart: false, monoChart: false, scale: 170 };
 
     const a4 = studioPdfSettings(settings, "a4");
     expect(a4).toMatchObject({ paper: "a4", colorChart: true, monoChart: true, scale: 170 });

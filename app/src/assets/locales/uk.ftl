@@ -818,21 +818,15 @@ pdf-export-format-attach-pattern-oxs-confirmation =
 pdf-export-format-insert = Вставити
 pdf-export-format-learn-more = Дізнатися більше
 
-pdf-export-save-template = Зберегти шаблон
 pdf-export-save-template-failed =
   .title = Помилка
   .description = Не вдалося зберегти шаблон Typst.
 
 pdf-export-export-document = Експортувати документ
-pdf-export-export-all = Експортувати все
-pdf-export-export-all-hint = A4, US Letter і по розміру схеми, у нову папку «SKU Назва» всередині вибраної. Назви файлів беруться з артикула (SKU).
 pdf-export-export-all-done = Збережено файлів: { $count } у папку { $folder }
 pdf-export-export-all-overwrite =
   .title = Перезаписати файли?
   .description = У папці { $folder } вже є: { $files }.
-pdf-export-export-all-failed =
-  .title = Не все експортовано
-  .description = Не вдалося:
 pdf-export-studio = Для студії
 pdf-export-studio-hint = Сторінки схеми без обкладинки, прев'ю й файл даних для SoftGrid Studio, у папку Export поруч зі схемою. Попередній експорт замінюється.
 pdf-export-studio-save-first =
@@ -950,9 +944,10 @@ pdf-export-output-overlap = Перекриття між сторінками, к
 pdf-export-output-color-chart = Кольорова схема
 pdf-export-output-mono-chart = Чорно-біла схема
 pdf-export-output-template-outdated = Поточний шаблон не читає ці налаштування. Скиньте його до стандартного, щоб вони працювали.
-pdf-export-design = Оформлення
-pdf-export-design-hint = Тексти, картинки й розміри, які шаблон дозволяє змінювати. Картинки беруться з ресурсів шаблону (пресету).
-pdf-export-design-no-image = Без картинки
+pdf-export-output-reset-settings = Скинути налаштування
+pdf-export-output-reset-settings-confirmation =
+  .title = Скинути налаштування
+  .description = Налаштування сторінки, масштабу й сітки цієї схеми буде замінено типовими. Продовжити?
 pdf-export-output-reset-template = Скинути шаблон
 pdf-export-output-reset-template-hint = Замінити код шаблону найновішим стандартним (щоб отримати нові можливості експорту).
 pdf-export-output-reset-template-confirmation =
@@ -961,79 +956,7 @@ pdf-export-output-reset-template-confirmation =
 
 pdf-export-unsaved-changes =
   .title = Незбережені зміни
-  .description = Шаблон PDF має незбережені зміни. Чи хочете ви зберегти його перед закриттям?
-
-pdf-export-preset = Пресет
-pdf-export-preset-custom = Власний шаблон схеми
-pdf-export-preset-builtin = Embroiderly (стандартний)
-pdf-export-preset-option = { $name } · v{ $version }{ $matches ->
-    [yes] {" "}· за розміром
-   *[no] {""}
-  }
-pdf-export-preset-more = Інші дії з пресетом
-pdf-export-preset-status-custom = Схема має власний шаблон, не з бібліотеки.
-pdf-export-preset-status-same = Як у пресеті.
-pdf-export-preset-status-changed = Змінено в цій схемі: { $settings ->
-    [0] {""}
-   *[other] налаштувань: { $settings }
-  }{ $template ->
-    [yes] { $settings ->
-        [0] шаблон
-       *[other] {", "}шаблон
-      }
-   *[no] {""}
-  }.
-pdf-export-preset-updated-since = Пресет оновлено з v{ $from } до v{ $to }.
-pdf-export-preset-update = Оновити пресет
-pdf-export-preset-builtin-readonly = Стандартний пресет не змінюється. Збережіть зміни як новий пресет.
-pdf-export-preset-reset = Скинути до пресета
-pdf-export-preset-name = Назва
-pdf-export-preset-save-as-new = Зберегти як новий
-pdf-export-preset-rule = Для схем розміру
-pdf-export-preset-rule-hint = За більшою стороною схеми. Нова схема сама отримує пресет свого розміру.
-pdf-export-preset-size-option = { $value ->
-    [small] Малі (до 100 стібків)
-    [medium] Середні (101–200 стібків)
-    [large] Великі (понад 200 стібків)
-   *[any] Будь-якого розміру
-  }
-pdf-export-preset-size-custom = Інше ({ $min }–{ $max } стібків)
-pdf-export-preset-picked-by-size = Підібрано пресет «{ $name }» за розміром схеми
-pdf-export-preset-import = Імпортувати пресет…
-pdf-export-preset-export = Експортувати пресет…
-pdf-export-preset-rename = Перейменувати (назва з поля)
-pdf-export-preset-duplicate = Дублювати
-pdf-export-preset-versions = Версії
-pdf-export-preset-version = v{ $version } · { $date }
-pdf-export-preset-delete = Видалити пресет
-pdf-export-preset-copy-name = { $name } (копія)
-pdf-export-preset-updated = Пресет оновлено до v{ $version }
-pdf-export-preset-imported = Пресет «{ $name }» v{ $version } у бібліотеці
-pdf-export-preset-exported = Пресет збережено у файл { $name }
-pdf-export-preset-failed =
-  .title = Помилка
-  .description = Не вдалося виконати дію з пресетом.
-pdf-export-preset-invalid-file =
-  .title = Це не пресет
-  .description = Файл не схожий на пресет експорту PDF (.sgtpl).
-pdf-export-preset-missing =
-  .title = Пресет не знайдено
-  .description = Пресета «{ $id }» немає в бібліотеці на цьому комп'ютері. Використано копію шаблону зі схеми. Імпортуйте пресет, щоб схема знову брала його.
-pdf-export-preset-select-confirmation =
-  .title = Застосувати пресет
-  .description = Шаблон і налаштування цієї схеми буде замінено пресетом. Продовжити?
-pdf-export-preset-reset-confirmation =
-  .title = Скинути до пресета
-  .description = Зміни налаштувань і шаблону, зроблені для цієї схеми, буде прибрано. Продовжити?
-pdf-export-preset-import-outdated =
-  .title = Пресет не новіший
-  .description = У бібліотеці вже є «{ $name }» такої ж або новішої версії (у файлі v{ $version }). Однаково зробити версію з файлу поточною?
-pdf-export-preset-delete-confirmation =
-  .title = Видалити пресет
-  .description = Пресет «{ $name }» і всі його версії буде видалено з бібліотеки. Ця схема залишить собі копію шаблону. Продовжити?
-pdf-export-preset-restore-confirmation =
-  .title = Відновити версію
-  .description = Версія v{ $version } стане поточною (як нова версія). Новіші версії лишаться в списку. Продовжити?
+  .description = Налаштування PDF цієї схеми змінено. Зберегти їх у схемі перед закриттям?
 
 ## Chart image export.
 

@@ -813,21 +813,15 @@ pdf-export-format-attach-pattern-oxs-confirmation =
 pdf-export-format-insert = Insert
 pdf-export-format-learn-more = Learn more
 
-pdf-export-save-template = Save Template
 pdf-export-save-template-failed =
   .title = Error
   .description = Failed to save the Typst template.
 
 pdf-export-export-document = Export Document
-pdf-export-export-all = Export All
-pdf-export-export-all-hint = A4, US Letter and fit to pattern, into a new “SKU Title” folder inside the chosen one. File names come from the SKU.
 pdf-export-export-all-done = Saved { $count } files to the { $folder } folder
 pdf-export-export-all-overwrite =
   .title = Overwrite the files?
   .description = The { $folder } folder already has: { $files }.
-pdf-export-export-all-failed =
-  .title = Not everything was exported
-  .description = Failed:
 pdf-export-studio = For Studio
 pdf-export-studio-hint = Chart pages without a cover, a preview and a data file for SoftGrid Studio, into the Export folder next to the pattern. The previous export is replaced.
 pdf-export-studio-save-first =
@@ -945,9 +939,10 @@ pdf-export-output-overlap = Overlap between pages, cells
 pdf-export-output-color-chart = Color chart
 pdf-export-output-mono-chart = Black and white chart
 pdf-export-output-template-outdated = The current template does not read these settings. Reset it to the default one to use them.
-pdf-export-design = Design
-pdf-export-design-hint = Texts, pictures and sizes that the template lets you change. Pictures come from the template (preset) assets.
-pdf-export-design-no-image = No picture
+pdf-export-output-reset-settings = Reset settings
+pdf-export-output-reset-settings-confirmation =
+  .title = Reset settings
+  .description = The page, scale and grid settings of this pattern will be replaced with the default ones. Continue?
 pdf-export-output-reset-template = Reset template
 pdf-export-output-reset-template-hint = Replace the template code with the latest default one (to get new features of the export).
 pdf-export-output-reset-template-confirmation =
@@ -956,80 +951,7 @@ pdf-export-output-reset-template-confirmation =
 
 pdf-export-unsaved-changes =
   .title = Unsaved Changes
-  .description = The PDF template has unsaved changes. Do you want to save it before closing?
-
-pdf-export-preset = Preset
-pdf-export-preset-custom = The pattern's own template
-pdf-export-preset-builtin = Embroiderly (default)
-pdf-export-preset-option = { $name } · v{ $version }{ $matches ->
-    [yes] {" "}· fits the size
-   *[no] {""}
-  }
-pdf-export-preset-more = More preset actions
-pdf-export-preset-status-custom = The pattern has its own template, not from the library.
-pdf-export-preset-status-same = Same as the preset.
-pdf-export-preset-status-changed = Changed in this pattern: { $settings ->
-    [0] {""}
-    [one] { $settings } setting
-   *[other] { $settings } settings
-  }{ $template ->
-    [yes] { $settings ->
-        [0] the template
-       *[other] {", "}the template
-      }
-   *[no] {""}
-  }.
-pdf-export-preset-updated-since = The preset was updated from v{ $from } to v{ $to }.
-pdf-export-preset-update = Update preset
-pdf-export-preset-builtin-readonly = The default preset can't be changed. Save the changes as a new preset.
-pdf-export-preset-reset = Reset to preset
-pdf-export-preset-name = Name
-pdf-export-preset-save-as-new = Save as new
-pdf-export-preset-rule = For patterns of size
-pdf-export-preset-rule-hint = By the larger side of the pattern. A new pattern gets the preset of its size automatically.
-pdf-export-preset-size-option = { $value ->
-    [small] Small (up to 100 stitches)
-    [medium] Medium (101–200 stitches)
-    [large] Large (over 200 stitches)
-   *[any] Any size
-  }
-pdf-export-preset-size-custom = Other ({ $min }–{ $max } stitches)
-pdf-export-preset-picked-by-size = Picked the “{ $name }” preset by the pattern size
-pdf-export-preset-import = Import preset…
-pdf-export-preset-export = Export preset…
-pdf-export-preset-rename = Rename (name from the field)
-pdf-export-preset-duplicate = Duplicate
-pdf-export-preset-versions = Versions
-pdf-export-preset-version = v{ $version } · { $date }
-pdf-export-preset-delete = Delete preset
-pdf-export-preset-copy-name = { $name } (copy)
-pdf-export-preset-updated = The preset was updated to v{ $version }
-pdf-export-preset-imported = The preset "{ $name }" v{ $version } is in the library
-pdf-export-preset-exported = The preset was saved to { $name }
-pdf-export-preset-failed =
-  .title = Error
-  .description = The preset action failed.
-pdf-export-preset-invalid-file =
-  .title = Not a preset
-  .description = The file doesn't look like a PDF export preset (.sgtpl).
-pdf-export-preset-missing =
-  .title = Preset not found
-  .description = The preset "{ $id }" is not in the library on this computer. The template copy from the pattern is used. Import the preset so that the pattern uses it again.
-pdf-export-preset-select-confirmation =
-  .title = Apply preset
-  .description = The template and the settings of this pattern will be replaced with the preset. Continue?
-pdf-export-preset-reset-confirmation =
-  .title = Reset to preset
-  .description = The changes of the settings and the template made for this pattern will be removed. Continue?
-pdf-export-preset-import-outdated =
-  .title = The preset is not newer
-  .description = The library already has "{ $name }" of the same or a newer version (the file has v{ $version }). Make the version from the file the current one anyway?
-pdf-export-preset-delete-confirmation =
-  .title = Delete preset
-  .description = The preset "{ $name }" and all its versions will be deleted from the library. This pattern keeps a copy of the template. Continue?
-pdf-export-preset-restore-confirmation =
-  .title = Restore version
-  .description = Version v{ $version } becomes the current one (as a new version). Newer versions stay in the list. Continue?
+  .description = The PDF settings of this pattern have been changed. Do you want to save them in the pattern before closing?
 
 ## Chart image export.
 

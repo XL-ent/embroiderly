@@ -14,7 +14,7 @@ export const PATTERN_META_FILE_NAME = "pattern-meta.json";
 /**
  * Images of a pattern, picked in the "Pattern Information" dialog: the QR code, the cover (a whole first page),
  * a picture of the set (to promote it) and a banner of the collection.
- * Each is stored as `pattern-<kind>.<extension>` next to the metadata. They belong to the pattern, never to a preset.
+ * Each is stored as `pattern-<kind>.<extension>` next to the metadata. They belong to the pattern.
  */
 export const PATTERN_IMAGE_KINDS = ["qr", "cover", "setImage", "banner"] as const;
 export type PatternImageKind = (typeof PATTERN_IMAGE_KINDS)[number];
