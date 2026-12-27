@@ -22,7 +22,7 @@ import { ref, computed, onMounted, onUnmounted, shallowRef, toRaw, watch, useTem
 
 import DialogWindowControls from "~/components/DialogWindowControls.vue";
 import { useEditor, useEditorModals, useFilePicker, useI18n } from "~/composables/";
-import { DEFAULT_FLOSS_ESTIMATE_SETTINGS, PatternPdf, PdfAsset } from "~/lib/pattern/";
+import { DEFAULT_FLOSS_ESTIMATE_SETTINGS, Pattern, PatternPdf, PdfAsset } from "~/lib/pattern/";
 import { LoggerService, MetricsService } from "~/services/";
 import { useSettingsStore } from "~/settings/";
 import { usePatternFileStore, usePatternStore } from "~/stores/";
@@ -62,9 +62,10 @@ import {
   templateUsesOutputSettings,
 } from "../lib/settings/";
 import type { PdfOutputSettings } from "../lib/settings/";
-import { createStudioFiles } from "../lib/studio/export.ts";
+import { renderStudioSnapshot } from "../lib/studio/export.ts";
 import { findKnownFolder, findStudioExport, readTextFile, writeFilesInOrder } from "../lib/studio/files.ts";
 import { readStudioPatternId, studioDataFileName } from "../lib/studio/index.ts";
+import { runStudioExport } from "../lib/studio/queue.ts";
 import { isSharedFolder } from "../lib/studio/work-folder.ts";
 import {
   useTypstEditorStateStore,
@@ -311,12 +312,6 @@ async function exportDocument() {
 
 const flossEstimate = () => ({ ...DEFAULT_FLOSS_ESTIMATE_SETTINGS, ...settingsStore.flossEstimate });
 
-/** Passes the output settings to the Typst world only, without changing the pattern. */
-async function loadOutputSettings(settings: PdfOutputSettings) {
-  await service.removeFile(PDF_OUTPUT_SETTINGS_FILE_NAME);
-  await service.addFiles(PdfAsset.serialize([createPdfOutputSettingsAsset(settings)]));
-}
-
 async function fileExists(dir: FileSystemDirectoryHandle, name: string) {
   try {
     await dir.getFileHandle(name);
@@ -427,52 +422,58 @@ async function prepareStudioExport() {
 
 /** Exports raw chart pages, a picture of the design and a data file for SoftGrid Studio, next to the pattern file. */
 async function exportForStudio() {
-  const current = outputSettings.value;
-  let worldChanged = false;
+  const { id } = patternStore.pattern;
   try {
     exportInProgress.value = true;
     const target = await prepareStudioExport();
     if (!target) return;
 
-    const { sku, title, base } = exportNames();
-    worldChanged = true;
-    const files = await createStudioFiles({
-      service,
-      pattern: patternStore.pattern,
-      settings: current,
-      meta: { ...readPatternMeta(pdf.value.files), sku },
-      title,
-      base,
-      flossEstimate: flossEstimate(),
-    });
-    await writeFilesInOrder(target.folder, files);
-
-    LoggerService.info(`Exported ${files.length} files for the studio (${base})`);
-    MetricsService.capturePatternExportedAsPdf();
-    exportedForStudio.value = true;
-    toast.add({
-      color: "success",
-      duration: 4000,
-      title: fluent.$t("pdf-export-export-all-done", { count: files.length, folder: target.name }),
+    const names = exportNames();
+    const data = await patternEditor.loadPattern(id);
+    const oxs = await patternFileStore.exportPattern(id, "oxs");
+    // It goes on in the background, even if the dialog is closed.
+    await runStudioExport(id, async () => {
+      try {
+        const snapshot = { data, oxs, pattern: Pattern.deserialize(data), ...names };
+        const files = await renderStudioSnapshot(snapshot, {
+          flossEstimate: flossEstimate(),
+          loadSymbolFont: (name) => patternFiles.loadFontContent(name),
+        });
+        await writeFilesInOrder(target.folder, files);
+        reportStudioSuccess(files.length, target.name);
+      } catch (err) {
+        reportStudioFailure(err);
+      }
     });
   } catch (err) {
-    LoggerService.error(`Failed to export for the studio: ${err}`);
-    const message = fluent.$ta("pdf-export-studio-failed") as { title: string; description: string };
-    const reason = err instanceof Error ? err.message : String(err);
-    toast.add({
-      color: "error",
-      duration: 10000,
-      title: message.title,
-      description: `${message.description} ${reason}`,
-    });
+    reportStudioFailure(err);
   } finally {
-    // The Typst world and the preview get the pattern's own settings back.
-    if (worldChanged) {
-      await loadOutputSettings(current).catch(() => undefined);
-      await updatePreview({ template: pdf.value.template, page: currentPage.value });
-    }
     exportInProgress.value = false;
   }
+}
+
+function reportStudioSuccess(count: number, folder: string) {
+  LoggerService.info(`Exported ${count} files for the studio (${folder})`);
+  MetricsService.capturePatternExportedAsPdf();
+  exportedForStudio.value = true;
+  toast.add({
+    color: "success",
+    duration: 4000,
+    title: fluent.$t("pdf-export-export-all-done", { count, folder }),
+  });
+}
+
+/** The export may take minutes, so the message waits for the user to come back. */
+function reportStudioFailure(err: unknown) {
+  LoggerService.error(`Failed to export for the studio: ${err}`);
+  const message = fluent.$ta("pdf-export-studio-failed") as { title: string; description: string };
+  const reason = err instanceof Error ? err.message : String(err);
+  toast.add({
+    color: "error",
+    duration: Infinity,
+    title: message.title,
+    description: `${message.description} ${reason}`,
+  });
 }
 
 /** Renders a page of the last compiled document as an image: 300 dpi, or less if the page is huge. */

@@ -1,13 +1,20 @@
-import type { PdfExportService } from "@embroiderly/pdf-export";
+import { PdfExportService } from "@embroiderly/pdf-export";
 import defaultTemplate from "@embroiderly/pdf-export/template.typ?raw";
 
 import { PdfAsset } from "~/lib/pattern/";
 import type { FlossEstimateSettings, Pattern } from "~/lib/pattern/";
 import { PatternImageRenderer } from "~/lib/pixi/";
 
-import { calculatePdfFlossUsage } from "../floss-usage/";
+import { calculatePdfFlossUsage, createPdfFlossUsageAsset } from "../floss-usage/";
+import { loadPdfFonts } from "../fonts.ts";
+import { DEFAULT_PATTERN_META, PATTERN_META_FILE_NAME, createPatternMetaAsset, readPatternMeta } from "../meta/";
 import type { PatternMeta } from "../meta/";
-import { PDF_OUTPUT_SETTINGS_FILE_NAME, PDF_PAPERS, createPdfOutputSettingsAsset } from "../settings/";
+import {
+  PDF_OUTPUT_SETTINGS_FILE_NAME,
+  PDF_PAPERS,
+  createPdfOutputSettingsAsset,
+  readPdfOutputSettings,
+} from "../settings/";
 import type { PdfOutputSettings } from "../settings/";
 
 import type { FolderFile } from "./files.ts";
@@ -43,9 +50,9 @@ async function renderPreview(pattern: Pattern, name: string): Promise<{ data: Ui
  * Renders the whole export: raw chart pages of every paper size, a picture of the design and the data file.
  * Nothing is written, so a failure leaves the previous export as it was.
  *
- * The service must be initialized with the same pattern. Its output settings are left changed.
+ * The service must be initialized with the same pattern.
  */
-export async function createStudioFiles(source: {
+async function createStudioFiles(source: {
   service: PdfExportService;
   pattern: Pattern;
   settings: PdfOutputSettings;
@@ -97,4 +104,55 @@ export async function createStudioFiles(source: {
   // The data file goes last: it confirms the whole set.
   files.push({ name: studioDataFileName(base), data: new TextEncoder().encode(JSON.stringify(data, null, 2)) });
   return files;
+}
+
+/** The pattern as it was at the moment of saving: the user may continue to edit it, or close it. */
+export interface StudioSnapshot {
+  data: Uint8Array;
+  oxs: Uint8Array;
+  pattern: Pattern;
+  sku: string;
+  title: string;
+  /** The base of the file names. */
+  base: string;
+}
+
+/**
+ * Renders the whole export in a Typst world of its own.
+ * The preview must not share it: a preview updated in the middle would replace the document which is being exported.
+ */
+export async function renderStudioSnapshot(
+  { data, oxs, pattern, sku, title, base }: StudioSnapshot,
+  options: { flossEstimate: FlossEstimateSettings; loadSymbolFont: (name: string) => Promise<Uint8Array> },
+): Promise<FolderFile[]> {
+  const { flossEstimate, loadSymbolFont } = options;
+  const service = new PdfExportService();
+  try {
+    const { fonts, failed } = await loadPdfFonts(pattern.palette.usedSymbolFonts, loadSymbolFont);
+    // Without the font the chart would have no symbols.
+    if (failed.length) throw new Error(failed.map(({ name, reason }) => `${name}: ${reason}`).join(", "));
+
+    const { files } = pattern.pdf;
+    const assets = [
+      new PdfAsset({ fileName: "pattern.oxs", content: oxs }),
+      ...files,
+      createPdfFlossUsageAsset(pattern, flossEstimate),
+      ...(files.some((file) => file.fileName === PATTERN_META_FILE_NAME)
+        ? []
+        : [createPatternMetaAsset({ ...DEFAULT_PATTERN_META })]),
+    ];
+    // Nothing is previewed, but the service draws on some canvas.
+    await service.init(new OffscreenCanvas(1, 1), data, PdfAsset.serialize(assets), PdfAsset.serialize(fonts));
+    return await createStudioFiles({
+      service,
+      pattern,
+      settings: readPdfOutputSettings(files),
+      meta: { ...readPatternMeta(files), sku },
+      title,
+      base,
+      flossEstimate,
+    });
+  } finally {
+    service.destroy();
+  }
 }

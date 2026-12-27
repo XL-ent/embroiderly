@@ -1,5 +1,9 @@
 /** Exports that wait for their turn. Of several saves of the same pattern only the last one matters. */
-const waiting = new Map<string, () => Promise<void>>();
+interface Waiting {
+  job: () => Promise<void>;
+  resolve: (done: boolean) => void;
+}
+const waiting = new Map<string, Waiting>();
 let running: Promise<void> | undefined;
 
 async function run() {
@@ -7,18 +11,26 @@ async function run() {
   for (;;) {
     const next = waiting.entries().next();
     if (next.done) return;
-    const [id, job] = next.value;
+    const [id, { job, resolve }] = next.value;
     waiting.delete(id);
     await job();
+    resolve(true);
   }
 }
 
-/** Runs the export in the background. The job handles its errors on its own. */
-export function runStudioExport(id: string, job: () => Promise<void>) {
-  waiting.set(id, job);
+/**
+ * Runs the export in the background. The job handles its errors on its own.
+ * Resolves when the job is over, with `false` if a later one has replaced it before it started.
+ */
+export function runStudioExport(id: string, job: () => Promise<void>): Promise<boolean> {
+  waiting.get(id)?.resolve(false);
+  const result = new Promise<boolean>((resolve) => {
+    waiting.set(id, { job, resolve });
+  });
   running ??= run().finally(() => {
     running = undefined;
   });
+  return result;
 }
 
 /** The exports in progress, if any: closing the window would stop them halfway. */
