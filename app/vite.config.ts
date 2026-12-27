@@ -10,7 +10,7 @@ import vueDevTools from "vite-plugin-vue-devtools";
 
 import pkg from "./package.json" with { type: "json" };
 import * as commands from "./tests/components/vitest.commands.ts";
-import { cssModulesOptimizer, wasmOptimizer } from "./vite/plugins/index.ts";
+import { cssModulesOptimizer, devLoadRetry, wasmOptimizer } from "./vite/plugins/index.ts";
 import { getGitInfo } from "./vite/utils/index.ts";
 
 const isCI = !!process.env.CI;
@@ -53,6 +53,7 @@ export default defineConfig({
         },
       }),
     !isTest && vueDevTools(),
+    !isTest && devLoadRetry(),
   ],
   clearScreen: false,
   css: { modules: { localsConvention: "camelCase" } },
