@@ -16,13 +16,16 @@ test("exports one by one, and only the last save of a pattern", async () => {
   };
 
   expect(pendingStudioExports()).toBeUndefined();
-  runStudioExport("a", job("a1"));
-  runStudioExport("a", job("a2"));
-  runStudioExport("b", job("b1"));
-  runStudioExport("a", job("a3"));
+  const results = [
+    runStudioExport("a", job("a1")),
+    runStudioExport("a", job("a2")),
+    runStudioExport("b", job("b1")),
+    runStudioExport("a", job("a3")),
+  ];
   release();
   await pendingStudioExports();
 
   expect(log).toEqual(["a1 started", "a1 finished", "a3 started", "a3 finished", "b1 started", "b1 finished"]);
+  expect(await Promise.all(results)).toEqual([true, false, true, true]);
   expect(pendingStudioExports()).toBeUndefined();
 });
