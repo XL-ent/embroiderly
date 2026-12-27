@@ -832,9 +832,6 @@ pdf-export-export-all-overwrite =
   .description = У папці { $folder } вже є: { $files }.
 pdf-export-studio = Для студії
 pdf-export-studio-hint = Сторінки схеми без обкладинки, прев'ю й файл даних для SoftGrid Studio, у папку Export поруч зі схемою. Попередній експорт замінюється.
-pdf-export-studio-save-first =
-  .title = Спершу збережіть схему
-  .description = Експорт кладеться поруч із файлом схеми, а її номер зберігається у форматі .embproj. Оберіть, куди зберегти схему.
 pdf-export-studio-unsaved =
   .title = Зберегти схему й експортувати?
   .description = Є незбережені зміни. Файл { $file } буде перезаписано.
@@ -980,3 +977,21 @@ tool-window-refresh = Підтягнути зміни схеми
 tool-window-open-failure = Не вдалося відкрити окреме вікно.
 tool-window-pattern-closed = Не вдалося завантажити схему. Можливо, її закрито.
 tool-window-import-failure = Не вдалося відкрити схему у вікні редактора. Можливо, його закрито.
+
+## Saving into the folder of the collection
+
+save-to-collection = Куди зберегти схему
+save-to-collection-hint = Кожна схема отримує власну папку в папці колекції. Обирається один раз.
+save-to-collection-copy-hint = У файлу { $file } немає власної папки. У папку колекції збережеться копія, і далі ви працюватимете в ній. Старий файл лишиться як є.
+save-to-collection-root = Спільна папка всіх схем
+save-to-collection-root-hint = Наприклад, SoftGrid Work. Обирається один раз.
+save-to-collection-root-choose = Обрати папку…
+save-to-collection-root-change = Змінити…
+save-to-collection-none = Без колекції
+save-to-collection-new = Нова колекція…
+save-to-collection-new-name = Папка нової колекції
+save-to-collection-taken = У { $folder } вже є схема. Змініть артикул або назву: наявне не замінюється.
+save-to-collection-elsewhere = Інше місце…
+save-to-collection-keep = Залишити, де є
+save-to-collection-failed = Не вдалося зберегти в папку колекції
+pattern-saved-to = Збережено: { $path }

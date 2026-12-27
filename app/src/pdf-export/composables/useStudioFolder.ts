@@ -3,6 +3,7 @@ import { useConfirm, useToast } from "@embroiderly/ui";
 import { useFilePicker, useI18n } from "~/composables/";
 
 import { findKnownFolder, findParentFolder, openStudioFolder, rememberFolder } from "../lib/studio/files.ts";
+import { STUDIO_FOLDER_NAME } from "../lib/studio/index.ts";
 
 /**
  * Finds the `Export` folder next to a pattern file.
@@ -15,10 +16,17 @@ export function useStudioFolder() {
   const toast = useToast();
   const filePicker = useFilePicker();
 
+  /** The name is for the user, to find the files. */
+  async function openExport(patternFolder: FileSystemDirectoryHandle) {
+    return { folder: await openStudioFolder(patternFolder), name: `${patternFolder.name} › ${STUDIO_FOLDER_NAME}` };
+  }
+
   /** Returns `undefined` if the user has cancelled or chosen a folder without the file. */
-  async function open(file: FileSystemFileHandle): Promise<FileSystemDirectoryHandle | undefined> {
+  async function open(
+    file: FileSystemFileHandle,
+  ): Promise<{ folder: FileSystemDirectoryHandle; name: string } | undefined> {
     const known = await findKnownFolder(file);
-    if (known) return openStudioFolder(known);
+    if (known) return openExport(known);
 
     // The browser opens the picker only right after a click, and this one also explains what to choose.
     if (!(await confirm.open(fluent.$ta("pdf-export-studio-folder", { file: file.name })).result)) return undefined;
@@ -32,7 +40,7 @@ export function useStudioFolder() {
       return undefined;
     }
     await rememberFolder(chosen);
-    return openStudioFolder(folder);
+    return openExport(folder);
   }
 
   return { open };

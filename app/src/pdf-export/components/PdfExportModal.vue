@@ -21,7 +21,7 @@ import { isEqual } from "es-toolkit";
 import { ref, computed, onMounted, onUnmounted, shallowRef, toRaw, watch, useTemplateRef } from "vue";
 
 import DialogWindowControls from "~/components/DialogWindowControls.vue";
-import { useEditor, useFilePicker, useI18n } from "~/composables/";
+import { useEditor, useEditorModals, useFilePicker, useI18n } from "~/composables/";
 import { DEFAULT_FLOSS_ESTIMATE_SETTINGS, PatternPdf, PdfAsset } from "~/lib/pattern/";
 import { LoggerService, MetricsService } from "~/services/";
 import { useSettingsStore } from "~/settings/";
@@ -63,8 +63,9 @@ import {
 } from "../lib/settings/";
 import type { PdfOutputSettings } from "../lib/settings/";
 import { createStudioFiles } from "../lib/studio/export.ts";
-import { readTextFile, writeFilesInOrder } from "../lib/studio/files.ts";
+import { findKnownFolder, findStudioExport, readTextFile, writeFilesInOrder } from "../lib/studio/files.ts";
 import { readStudioPatternId, studioDataFileName } from "../lib/studio/index.ts";
+import { isSharedFolder } from "../lib/studio/work-folder.ts";
 import {
   useTypstEditorStateStore,
   TypstEditorViewMode,
@@ -346,22 +347,51 @@ async function openExportFolder(fileNames: string[]) {
   return dir;
 }
 
+const modals = useEditorModals();
 const studioFolder = useStudioFolder();
 const exportedForStudio = refAutoReset(false, 1000);
 // The export saves the pattern, which only the window of the pattern can do.
 const canExportForStudio = !detached && filePicker.canPickDirectory;
 
+/** Whether the pattern has a folder of its own, or was already exported from the folder it is in. */
+async function hasOwnFolder(file: FileSystemFileHandle) {
+  const folder = await findKnownFolder(file);
+  if (!folder) return false;
+  if (!(await isSharedFolder(folder))) return true;
+  const { patternId } = readPatternMeta(pdf.value.files);
+  return !!patternId && !!(await findStudioExport(folder, patternId));
+}
+
+/**
+ * Offers to save the pattern (or a copy of it) in the folder of its collection.
+ * Returns `undefined` if the user wants to keep the file where it is.
+ */
+async function saveToCollection(id: string, currentFile?: string): Promise<boolean | undefined> {
+  const choice = await modals.saveToCollectionModal.open({ patternId: id, currentFile }).result;
+  if (!choice) return false;
+  if (choice === "elsewhere") return currentFile ? undefined : patternFileStore.savePattern(id, true, { quiet: true });
+
+  // The dialog has its own copy of the metadata: take over what was typed just now.
+  const { sku, collection } = readPatternMeta(patternStore.pattern.pdf.files);
+  for (const target of [pdf.value, savedPdf.value]) {
+    target.files = withPatternMeta(target.files, { ...readPatternMeta(target.files), sku, collection });
+  }
+  return await patternFileStore.savePattern(id, choice.handle, { quiet: true });
+}
+
 /**
  * Prepares the pattern for the studio: it must be saved in a file, and have a permanent ID.
  * Returns the folder for the export, or `null` if the user has cancelled.
  */
-async function prepareStudioExport(dataFileName: string) {
+async function prepareStudioExport() {
   const { id } = patternStore.pattern;
 
   let accepted = false;
-  if (!(await patternFileStore.getProjectFile(id))) {
-    accepted = (await confirm.open(fluent.$ta("pdf-export-studio-save-first")).result) ?? false;
-    if (!accepted || !(await patternFileStore.savePattern(id, true, { quiet: true }))) return null;
+  const current = await patternFileStore.getProjectFile(id);
+  if (!current || !(await hasOwnFolder(current))) {
+    const saved = await saveToCollection(id, current?.name);
+    if (saved === false) return null;
+    accepted = saved ?? false;
   }
   const file = await patternFileStore.getProjectFile(id);
   if (!file) return null;
@@ -372,8 +402,11 @@ async function prepareStudioExport(dataFileName: string) {
     if (!accepted) return null;
   }
 
-  const folder = await studioFolder.open(file);
-  if (!folder) return null;
+  const target = await studioFolder.open(file);
+  if (!target) return null;
+  const { folder } = target;
+  // The names may have been changed while saving.
+  const dataFileName = studioDataFileName(fileBaseName());
 
   // The ID may be missing in the file, but known from the previous export (e.g. the change was undone).
   const meta = readPatternMeta(pdf.value.files);
@@ -389,21 +422,19 @@ async function prepareStudioExport(dataFileName: string) {
 
   if (isDirty.value && !(await saveTemplate())) return null;
   if (isPatternDirty() && !(await patternFileStore.savePattern(id, false, { quiet: true }))) return null;
-  return folder;
+  return target;
 }
 
 /** Exports raw chart pages, a picture of the design and a data file for SoftGrid Studio, next to the pattern file. */
 async function exportForStudio() {
-  const base = fileBaseName();
-  const dataFileName = studioDataFileName(base);
   const current = outputSettings.value;
   let worldChanged = false;
   try {
     exportInProgress.value = true;
-    const folder = await prepareStudioExport(dataFileName);
-    if (!folder) return;
+    const target = await prepareStudioExport();
+    if (!target) return;
 
-    const { sku, title } = exportNames();
+    const { sku, title, base } = exportNames();
     worldChanged = true;
     const files = await createStudioFiles({
       service,
@@ -414,7 +445,7 @@ async function exportForStudio() {
       base,
       flossEstimate: flossEstimate(),
     });
-    await writeFilesInOrder(folder, files);
+    await writeFilesInOrder(target.folder, files);
 
     LoggerService.info(`Exported ${files.length} files for the studio (${base})`);
     MetricsService.capturePatternExportedAsPdf();
@@ -422,7 +453,7 @@ async function exportForStudio() {
     toast.add({
       color: "success",
       duration: 4000,
-      title: fluent.$t("pdf-export-export-all-done", { count: files.length, folder: folder.name }),
+      title: fluent.$t("pdf-export-export-all-done", { count: files.length, folder: target.name }),
     });
   } catch (err) {
     LoggerService.error(`Failed to export for the studio: ${err}`);

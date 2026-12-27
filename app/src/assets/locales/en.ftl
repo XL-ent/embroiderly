@@ -827,9 +827,6 @@ pdf-export-export-all-overwrite =
   .description = The { $folder } folder already has: { $files }.
 pdf-export-studio = For Studio
 pdf-export-studio-hint = Chart pages without a cover, a preview and a data file for SoftGrid Studio, into the Export folder next to the pattern. The previous export is replaced.
-pdf-export-studio-save-first =
-  .title = Save the pattern first
-  .description = The export goes next to the pattern file, and the ID of the pattern is kept in the .embproj format. Choose where to save the pattern.
 pdf-export-studio-unsaved =
   .title = Save the pattern and export?
   .description = There are unsaved changes. The { $file } file will be overwritten.
@@ -975,3 +972,21 @@ tool-window-refresh = Load Changes of the Pattern
 tool-window-open-failure = Failed to open a separate window.
 tool-window-pattern-closed = Failed to load the pattern. It may have been closed.
 tool-window-import-failure = Failed to open the pattern in the editor window. It may have been closed.
+
+## Saving into the folder of the collection
+
+save-to-collection = Where to save the pattern
+save-to-collection-hint = Every pattern gets a folder of its own inside its collection. You choose it once.
+save-to-collection-copy-hint = { $file } has no folder of its own. A copy will be saved into the collection folder, and you will go on working in it. The old file stays as it is.
+save-to-collection-root = Common folder of all patterns
+save-to-collection-root-hint = For example, SoftGrid Work. You choose it once.
+save-to-collection-root-choose = Choose the folder…
+save-to-collection-root-change = Change…
+save-to-collection-none = No collection
+save-to-collection-new = New collection…
+save-to-collection-new-name = Folder of the new collection
+save-to-collection-taken = There is already a pattern in { $folder }. Change the SKU or the title: nothing will be replaced.
+save-to-collection-elsewhere = Another place…
+save-to-collection-keep = Keep it where it is
+save-to-collection-failed = Failed to save into the collection folder
+pattern-saved-to = Saved: { $path }

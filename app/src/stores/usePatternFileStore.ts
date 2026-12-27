@@ -5,7 +5,7 @@ import { createEventHook } from "@vueuse/core";
 import { defineStore } from "pinia";
 import { markRaw, ref, shallowReactive } from "vue";
 
-import { useEditor, useFilePicker, useI18n } from "~/composables/";
+import { useEditor, useEditorModals, useFilePicker, useI18n } from "~/composables/";
 import { NoFileHandleError, UnsavedChangesError, UnsupportedPatternTypeError } from "~/lib/errors.ts";
 import { Fabric, Pattern, isStandInTitle, ownPatternTitle, stripPatternExtension } from "~/lib/pattern/";
 import { MetricsService } from "~/services/";
@@ -24,6 +24,7 @@ export const usePatternFileStore = defineStore(
     const confirm = useConfirm();
     const toast = useToast();
     const filePicker = useFilePicker();
+    const modals = useEditorModals();
 
     const { editor, events, files } = useEditor();
 
@@ -195,11 +196,12 @@ export const usePatternFileStore = defineStore(
     /**
      * Saves the pattern to a file.
      * @param id - The pattern ID to save.
-     * @param as - If true, always show the save picker (Save As).
+     * @param as - If true, always show the save picker (Save As). A file handle saves the pattern to that file.
+     *   Otherwise, a pattern without a file goes to the folder of its collection.
      * @param options.quiet - Don't call the listeners of `onPatternSaved`.
      * @returns `true` if the pattern was saved successfully, `false` if cancelled or failed.
      */
-    async function savePattern(id: string, as = false, options?: { quiet?: boolean }) {
+    async function savePattern(id: string, as: boolean | FileSystemFileHandle = false, options?: { quiet?: boolean }) {
       // Saving resets the flag.
       const changed = openedPatterns.value.find((p) => p.id === id)?.dirty ?? false;
       const saved = await writePattern(id, as);
@@ -207,10 +209,10 @@ export const usePatternFileStore = defineStore(
       return saved;
     }
 
-    async function writePattern(id: string, as: boolean) {
+    async function writePattern(id: string, as: boolean | FileSystemFileHandle) {
       let handle: FileSystemFileHandle | null = null;
       if (as) {
-        handle = await pickSaveHandle(id);
+        handle = as === true ? await pickSaveHandle(id) : as;
         if (!handle) return false;
       }
 
@@ -224,7 +226,7 @@ export const usePatternFileStore = defineStore(
         if (err instanceof NoFileHandleError) {
           loading.value = false;
 
-          const picked = await pickSaveHandle(id);
+          const { handle: picked, path } = await pickNewFile(id);
           if (!picked) return false;
 
           loading.value = true;
@@ -233,6 +235,7 @@ export const usePatternFileStore = defineStore(
             await editor.savePattern(id, picked);
             nameTabAfterFile(id, picked);
             MetricsService.capturePatternSaved(picked.name.split(".").pop());
+            if (path) toast.add({ color: "success", duration: 6000, title: fluent.$t("pattern-saved-to", { path }) });
             return true;
           } catch {
             toast.add({ color: "error", title: fluent.$t("pattern-save-failure"), duration: 3000 });
@@ -274,6 +277,16 @@ export const usePatternFileStore = defineStore(
     function nameTabAfterFile(id: string, handle: FileSystemFileHandle) {
       const pattern = openedPatterns.value.find((p) => p.id === id);
       if (pattern && isStandInTitle(pattern.title)) pattern.title = handle.name;
+    }
+
+    /** Chooses the file for a pattern which has none: in the folder of its collection, or anywhere. */
+    async function pickNewFile(id: string): Promise<{ handle: FileSystemFileHandle | null; path?: string }> {
+      if (filePicker.canPickDirectory) {
+        const choice = await modals.saveToCollectionModal.open({ patternId: id }).result;
+        if (!choice) return { handle: null };
+        if (choice !== "elsewhere") return choice;
+      }
+      return { handle: await pickSaveHandle(id) };
     }
 
     function pickSaveHandle(id: string) {

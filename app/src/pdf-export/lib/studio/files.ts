@@ -112,6 +112,20 @@ export function loadFolders(): Promise<FileSystemDirectoryHandle[]> {
   return withStore("readonly", (store) => store.getAll() as IDBRequest<FileSystemDirectoryHandle[]>);
 }
 
+/** The common folder of all patterns has a key of its own, and is one of the known folders as well. */
+const WORK_FOLDER_KEY = "work";
+
+export function loadWorkFolder(): Promise<FileSystemDirectoryHandle | undefined> {
+  return withStore(
+    "readonly",
+    (store) => store.get(WORK_FOLDER_KEY) as IDBRequest<FileSystemDirectoryHandle | undefined>,
+  );
+}
+
+export async function saveWorkFolder(folder: FileSystemDirectoryHandle) {
+  await withStore("readwrite", (store) => store.put(folder, WORK_FOLDER_KEY));
+}
+
 export async function rememberFolder(folder: FileSystemDirectoryHandle) {
   for (const known of await loadFolders()) if (await known.isSameEntry(folder)) return;
   await withStore("readwrite", (store) => store.add(folder));
