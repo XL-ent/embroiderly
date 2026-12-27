@@ -71,6 +71,7 @@ catalog:
   "comlink": 4.4.2
   "defu": 6.1.7
   "es-toolkit": 1.53.2
+  "fflate": 0.8.3
   "eventemitter3": 5.0.4
   "fuse.js": 7.5.0
   "sharp": 0.35.5

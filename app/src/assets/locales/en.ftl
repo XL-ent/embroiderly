@@ -813,6 +813,9 @@ pdf-export-format-attach-pattern-oxs-confirmation =
 pdf-export-format-insert = Insert
 pdf-export-format-learn-more = Learn more
 
+pdf-export-default-template-failed =
+  .title = Error
+  .description = Failed to load the SoftGrid template. The plain template of the app is used.
 pdf-export-save-template-failed =
   .title = Error
   .description = Failed to save the Typst template.

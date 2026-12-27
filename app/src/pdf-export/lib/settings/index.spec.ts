@@ -44,7 +44,7 @@ describe("PDF output settings", () => {
   test("fills gaps in saved settings with the values of older versions and ignores invalid JSON", () => {
     const partial = new PdfAsset({
       fileName: PDF_OUTPUT_SETTINGS_FILE_NAME,
-      content: new TextEncoder().encode('{"paper":"fit"}'),
+      content: new TextEncoder().encode('{"paper":"fit","overlap":5}'),
     });
     expect(readPdfOutputSettings([partial])).toMatchObject({
       paper: "fit",
@@ -61,15 +61,24 @@ describe("PDF output settings", () => {
     expect(readPdfOutputSettings([invalid])).toEqual(DEFAULT_PDF_OUTPUT_SETTINGS);
   });
 
+  test("gives the current defaults instead of the untouched defaults of older versions", () => {
+    const read = (input: PdfOutputSettingsInput) =>
+      readPdfOutputSettings([createPdfOutputSettingsAsset(normalizePdfOutputSettings(input))]);
+    expect(read({ paper: "us-letter" })).toEqual(DEFAULT_PDF_OUTPUT_SETTINGS);
+    expect(read({})).toEqual(switchPdfPaper(DEFAULT_PDF_OUTPUT_SETTINGS, "a4"));
+    // Anything changed means that the settings were chosen for the pattern.
+    expect(read({ marginTop: 20 })).toMatchObject({ marginTop: 20, marginLeft: 25, scale: 150, labelSize: 8 });
+  });
+
   test("drops settings of older versions", () => {
     const legacy = new PdfAsset({
       fileName: PDF_OUTPUT_SETTINGS_FILE_NAME,
-      content: new TextEncoder().encode('{"fitToPage":true,"scale":150}'),
+      content: new TextEncoder().encode('{"fitToPage":true,"scale":140}'),
     });
     const settings = readPdfOutputSettings([legacy]);
-    expect(settings).toEqual(normalizePdfOutputSettings({ scale: 150 }));
+    expect(settings).toEqual(normalizePdfOutputSettings({ scale: 140 }));
     // Without stored profiles, every paper starts with the same page and scale values.
-    expect(settings.profiles["us-letter"].scale).toBe(150);
+    expect(settings.profiles["us-letter"].scale).toBe(140);
   });
 
   test("detects whether the template reads the settings", () => {

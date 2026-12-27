@@ -1,3 +1,5 @@
+import { isEqual } from "es-toolkit";
+
 import { PdfAsset } from "~/lib/pattern/";
 
 /**
@@ -185,7 +187,12 @@ export function readPdfOutputSettings(files: PdfAsset[]): PdfOutputSettings {
   if (!file) return structuredClone(DEFAULT_PDF_OUTPUT_SETTINGS);
 
   try {
-    return normalizePdfOutputSettings(JSON.parse(decoder.decode(file.content)) as PdfOutputSettingsInput);
+    const settings = normalizePdfOutputSettings(JSON.parse(decoder.decode(file.content)) as PdfOutputSettingsInput);
+    // The dialog used to save the settings even if nothing was changed: these are not a choice of the user.
+    if (isEqual(settings, normalizePdfOutputSettings({ paper: settings.paper, design: settings.design }))) {
+      return { ...switchPdfPaper(DEFAULT_PDF_OUTPUT_SETTINGS, settings.paper), design: settings.design };
+    }
+    return settings;
   } catch {
     return structuredClone(DEFAULT_PDF_OUTPUT_SETTINGS);
   }
