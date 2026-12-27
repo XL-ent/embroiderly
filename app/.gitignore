@@ -1,1 +1,4 @@
 .vitest/
+
+# The default PDF template of the shop (see src/pdf-export/lib/default-template/).
+private/

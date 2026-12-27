@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { PdfExportService } from "@embroiderly/pdf-export";
-import defaultTemplate from "@embroiderly/pdf-export/template.typ?raw";
 import {
   BlockUI,
   Button,
@@ -19,7 +18,7 @@ import {
 
 import { refAutoReset, useDebounceFn, useDevicePixelRatio, useElementSize, useThrottleFn } from "@vueuse/core";
 import { isEqual } from "es-toolkit";
-import { ref, computed, onMounted, onUnmounted, toRaw, watch, useTemplateRef } from "vue";
+import { ref, computed, onMounted, onUnmounted, shallowRef, toRaw, watch, useTemplateRef } from "vue";
 
 import DialogWindowControls from "~/components/DialogWindowControls.vue";
 import { useEditor, useFilePicker, useI18n } from "~/composables/";
@@ -31,12 +30,18 @@ import { openToolWindow } from "~/utils/tool-windows.ts";
 
 import { useScreenResolution } from "../composables/useScreenResolution.ts";
 import { useStudioFolder } from "../composables/useStudioFolder.ts";
+import {
+  BUILTIN_PDF_TEMPLATE,
+  defaultPdfTemplateAssets,
+  loadDefaultPdfTemplate,
+  withDefaultPdfTemplate,
+  withoutDefaultPdfTemplate,
+} from "../lib/default-template/";
 import { pdfFileName, pdfFolderName } from "../lib/file-names/";
 import { createPdfFlossUsageAsset } from "../lib/floss-usage/";
 import { loadPdfFonts } from "../lib/fonts.ts";
 import { dpiToPixelPerPt, pageImageDpi, pageImageFileName, withImageDpi } from "../lib/image-export/";
 import type { PageImageFormat } from "../lib/image-export/";
-import { withoutPdfPreset } from "../lib/legacy-preset/";
 import type { PdfExportState } from "../lib/merge/";
 import {
   DEFAULT_PATTERN_META,
@@ -119,7 +124,7 @@ const canvas = useTemplateRef("canvas");
 const pdf = ref(clonePdf(initialState?.pdf ?? patternStore.pattern.pdf));
 /**
  * The state of the PDF as it was saved in the pattern, or as it was when the dialog opened.
- * Getting rid of a preset on open is not a change the user has to save.
+ * Putting in the default template on open is not a change the user has to save.
  */
 const savedPdf = ref(clonePdf(pdf.value));
 const isDirty = computed(() => !isEqual(savedPdf.value, clonePdf(pdf.value)));
@@ -530,10 +535,13 @@ const updatePreviewDebounced = useDebounceFn(
   500,
 );
 
+/** The template of patterns that have none of their own. */
+const defaultTemplate = shallowRef(BUILTIN_PDF_TEMPLATE);
+
 async function resetTemplate() {
   const accepted = await confirm.open(fluent.$ta("pdf-export-output-reset-template-confirmation")).result;
   if (!accepted) return;
-  pdf.value.template = defaultTemplate;
+  pdf.value.template = defaultTemplate.value.template;
 }
 
 async function resetSettings() {
@@ -547,7 +555,7 @@ async function resetSettings() {
 async function saveTemplate() {
   try {
     const saved = clonePdf(pdf.value);
-    await (save ?? patternStore.updatePatternPdf)(saved);
+    await (save ?? patternStore.updatePatternPdf)(withoutDefaultPdfTemplate(saved, defaultTemplate.value));
     savedPdf.value = clonePdf(saved);
 
     return true;
@@ -631,11 +639,18 @@ async function removeAsset(type: TypstAssetType, index: number, fileName: string
 }
 
 onMounted(async () => {
-  pdf.value = withoutPdfPreset(pdf.value, defaultTemplate);
+  try {
+    defaultTemplate.value = await loadDefaultPdfTemplate();
+  } catch (err) {
+    LoggerService.error(`Failed to load the default PDF template: ${err}`);
+    toast.add({ color: "error", duration: 10000, ...fluent.$ta("pdf-export-default-template-failed") });
+  }
+  pdf.value = await withDefaultPdfTemplate(pdf.value, defaultTemplate.value);
   savedPdf.value = clonePdf(initialState?.saved ?? pdf.value);
 
   const pattern = await patternEditor.loadPattern(patternStore.pattern.id);
   const baseFonts = await loadFonts();
+  const templateAssets = defaultPdfTemplateAssets(defaultTemplate.value, pdf.value);
 
   await service.init(
     canvas.value!.transferControlToOffscreen(),
@@ -644,6 +659,7 @@ onMounted(async () => {
       await patternFileStore
         .exportPattern(patternStore.pattern.id, "oxs")
         .then((content) => new PdfAsset({ fileName: "pattern.oxs", content })),
+      ...templateAssets.files,
       ...pdf.value.files,
       ...pdf.value.images,
       // The thread use is always calculated from the current pattern and the floss usage window settings.
@@ -657,7 +673,7 @@ onMounted(async () => {
         ? []
         : [createPatternMetaAsset({ ...DEFAULT_PATTERN_META })]),
     ]),
-    PdfAsset.serialize([...baseFonts, ...pdf.value.fonts]),
+    PdfAsset.serialize([...baseFonts, ...templateAssets.fonts, ...pdf.value.fonts]),
   );
 
   await updatePreview({ template: pdf.value.template, page: currentPage.value });
@@ -788,7 +804,7 @@ async function detach() {
         <PdfOutputSettingsBlock
           v-model="outputSettings"
           :template-uses-settings="templateUsesSettings"
-          :show-reset-template="pdf.template !== defaultTemplate"
+          :show-reset-template="pdf.template !== defaultTemplate.template"
           @reset-template="resetTemplate"
           @reset-settings="resetSettings"
         />
