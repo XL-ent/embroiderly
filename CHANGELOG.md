@@ -3,6 +3,15 @@
 Changes in the fork XL-ent/embroiderly, made from the pull requests merged into `dev`.
 Do not edit by hand: run `pnpm fork:changelog`.
 
+## 0.12.0 (2026-12-27)
+
+### Нове (0.12.0)
+
+- feat(pdf-export): export for SoftGrid Studio ([#81](https://github.com/XL-ent/embroiderly/pull/81))
+- Оновлювати експорт для студії після кожного збереження ([#82](https://github.com/XL-ent/embroiderly/pull/82))
+- feat(pdf-export): thread use by Aida count in the studio export ([#83](https://github.com/XL-ent/embroiderly/pull/83))
+- feat(pdf-export): remove the preset library, make the SoftGrid settings the defaults ([#84](https://github.com/XL-ent/embroiderly/pull/84))
+
 ## 0.11.2 (2026-12-26)
 
 ### Нове (0.11.2)
@@ -18,6 +27,10 @@ Do not edit by hand: run `pnpm fork:changelog`.
 - fix(editor): shortcuts in tooltips, selection undo and deselecting, crop of an imported image ([#72](https://github.com/XL-ent/embroiderly/pull/72))
 - fix(editor): undo every selection action together with the selection ([#75](https://github.com/XL-ent/embroiderly/pull/75))
 - fix(image-import): make the priority share pick real threads ([#76](https://github.com/XL-ent/embroiderly/pull/76))
+
+### Інше (0.11.2)
+
+- chore: bump version to 0.11.2 ([#80](https://github.com/XL-ent/embroiderly/pull/80))
 
 ## 0.11.1 (2026-12-24)
 
