@@ -1,8 +1,5 @@
 import { PdfAsset } from "~/lib/pattern/";
 
-import { sanitizePdfDesignValues } from "../design/";
-import type { PdfDesignValues } from "../design/";
-
 /**
  * The name of the file through which the output settings are passed to the Typst template.
  * The template reads it with `json("export-settings.json")`.
@@ -80,8 +77,8 @@ export interface PdfOutputSettings {
   /** Whether to include the monochrome (symbols only) chart. */
   monoChart: boolean;
 
-  /** Values of the template's design fields (see `template-fields.json`), by field key. */
-  design: PdfDesignValues;
+  /** Values that the pattern's own template reads by key. The dialog doesn't edit them, only keeps them. */
+  design: Record<string, unknown>;
 
   /**
    * The page and scale settings of every paper size, so that switching the paper brings back its own values.
@@ -107,16 +104,16 @@ export type PdfPaperProfileKey = (typeof PDF_PAPER_PROFILE_KEYS)[number];
 export type PdfPaperProfile = Pick<PdfOutputSettings, PdfPaperProfileKey>;
 export type PdfPaperProfiles = Record<PdfPaper, PdfPaperProfile>;
 
-export function isPdfPaperProfileKey(key: string): key is PdfPaperProfileKey {
-  return (PDF_PAPER_PROFILE_KEYS as readonly string[]).includes(key);
-}
-
 /** The page and scale values of the settings, i.e. the profile of their current paper. */
 export function pickPdfPaperProfile(settings: Pick<PdfOutputSettings, PdfPaperProfileKey>): PdfPaperProfile {
   return Object.fromEntries(PDF_PAPER_PROFILE_KEYS.map((key) => [key, settings[key]])) as unknown as PdfPaperProfile;
 }
 
-const DEFAULT_FLAT_SETTINGS = {
+/**
+ * Fill the gaps in saved settings: these were the defaults when the settings without some of the keys were saved.
+ * Don't change them, otherwise the charts of old patterns will change too.
+ */
+const MISSING_SETTINGS = {
   paper: "a4",
   marginTop: 25,
   marginRight: 25,
@@ -146,12 +143,35 @@ function defaultMonoChart(paper: PdfPaper) {
   return paper !== "fit";
 }
 
+/**
+ * The settings of a pattern that has none of its own.
+ * SoftGrid Studio puts its own header and footer in the margins, so the chart must not go closer than 12 mm to the edge.
+ */
+const DEFAULT_FLAT_SETTINGS = {
+  ...MISSING_SETTINGS,
+  paper: "us-letter",
+  marginTop: 12,
+  marginRight: 12,
+  marginBottom: 12,
+  marginLeft: 12,
+  scaleMode: "mm",
+  cellSize: 2.3,
+  labelSize: 7,
+  majorLineColor: "800080",
+  majorLineWidth: 0.3,
+  centerLineColor: "FF0000",
+} as const satisfies Omit<PdfOutputSettings, "profiles">;
+
 export const DEFAULT_PDF_OUTPUT_SETTINGS: Readonly<PdfOutputSettings> = Object.freeze({
   ...DEFAULT_FLAT_SETTINGS,
   profiles: Object.fromEntries(
     PDF_PAPERS.map((paper) => [
       paper,
-      pickPdfPaperProfile({ ...DEFAULT_FLAT_SETTINGS, monoChart: defaultMonoChart(paper) }),
+      pickPdfPaperProfile({
+        ...DEFAULT_FLAT_SETTINGS,
+        cellSize: paper === "a4" ? 2.25 : DEFAULT_FLAT_SETTINGS.cellSize,
+        monoChart: defaultMonoChart(paper),
+      }),
     ]),
   ) as unknown as PdfPaperProfiles,
 });
@@ -159,7 +179,7 @@ export const DEFAULT_PDF_OUTPUT_SETTINGS: Readonly<PdfOutputSettings> = Object.f
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 
-/** Reads the output settings from the PDF assets, falling back to defaults for anything missing or invalid. */
+/** Reads the output settings from the PDF assets, or gives the defaults if there are none or they are invalid. */
 export function readPdfOutputSettings(files: PdfAsset[]): PdfOutputSettings {
   const file = files.find((asset) => asset.fileName === PDF_OUTPUT_SETTINGS_FILE_NAME);
   if (!file) return structuredClone(DEFAULT_PDF_OUTPUT_SETTINGS);
@@ -183,27 +203,27 @@ export type PdfOutputSettingsInput = Partial<Omit<PdfOutputSettings, "profiles">
   };
 
 /** Replaces the single `margin` of older versions with the margins of every side that isn't set on its own. */
-export function expandLegacyPdfMargin<T extends object>(settings: T): Omit<T, "margin"> {
+function expandLegacyPdfMargin<T extends object>(settings: T): Omit<T, "margin"> {
   const { margin, ...rest } = settings as T & { margin?: unknown };
   if (typeof margin !== "number") return rest;
   return { ...Object.fromEntries(PDF_MARGIN_KEYS.map((key) => [key, margin])), ...rest } as Omit<T, "margin">;
 }
 
 function normalizeFlat(settings: object) {
-  const merged: Record<string, unknown> = { ...DEFAULT_FLAT_SETTINGS, ...expandLegacyPdfMargin(settings) };
+  const merged: Record<string, unknown> = { ...MISSING_SETTINGS, ...expandLegacyPdfMargin(settings) };
   // Keep only the known keys, so that settings of older versions (e.g., `fitToPage`) don't linger.
-  const flat = Object.fromEntries(Object.keys(DEFAULT_FLAT_SETTINGS).map((key) => [key, merged[key]])) as Omit<
+  const flat = Object.fromEntries(Object.keys(MISSING_SETTINGS).map((key) => [key, merged[key]])) as Omit<
     PdfOutputSettings,
     "profiles"
   >;
-  if (!PDF_SCALE_MODES.has(flat.scaleMode)) flat.scaleMode = DEFAULT_FLAT_SETTINGS.scaleMode;
-  if (!(PDF_PAPERS as readonly string[]).includes(flat.paper)) flat.paper = DEFAULT_FLAT_SETTINGS.paper;
-  flat.design = sanitizePdfDesignValues(flat.design);
+  if (!PDF_SCALE_MODES.has(flat.scaleMode)) flat.scaleMode = MISSING_SETTINGS.scaleMode;
+  if (!(PDF_PAPERS as readonly string[]).includes(flat.paper)) flat.paper = MISSING_SETTINGS.paper;
+  if (typeof flat.design !== "object" || flat.design === null || Array.isArray(flat.design)) flat.design = {};
   return flat;
 }
 
 /**
- * Fills missing keys with defaults and drops unknown ones.
+ * Fills missing keys (see `MISSING_SETTINGS`) and drops unknown ones.
  * The top-level page and scale values win over the profile of the current paper;
  * papers without a profile (settings of older versions) get the top-level values,
  * except that the monochrome chart of the one-page file is off unless its own profile turns it on.

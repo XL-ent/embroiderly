@@ -23,10 +23,10 @@ import AsideBlock from "./utils/AsideBlock.vue";
 const settings = defineModel<PdfOutputSettings>({ required: true });
 const { templateUsesSettings, showResetTemplate = true } = defineProps<{
   templateUsesSettings: boolean;
-  /** A pattern with a preset resets to the preset instead. */
+  /** Whether the pattern has a template of its own. */
   showResetTemplate?: boolean;
 }>();
-const emit = defineEmits<{ resetTemplate: [] }>();
+const emit = defineEmits<{ resetSettings: []; resetTemplate: [] }>();
 
 const { fluent } = useI18n();
 
@@ -63,7 +63,7 @@ const marginsEqual = computed(() => PDF_MARGIN_KEYS.every((key) => settings.valu
 watch(
   [() => settings.value.paper, marginsEqual],
   ([paper, equal], [previousPaper]) => {
-    // Different margins may also come from a preset: they must not be overwritten by a change of one of them.
+    // Different margins may also be saved in the pattern: they must not be overwritten by a change of one of them.
     if (paper !== previousPaper || !equal) marginsLocked.value = equal;
   },
   { immediate: true },
@@ -166,7 +166,7 @@ function updatePaper(paper: PdfPaper) {
           :max="20"
           :step="0.1"
           :format-options="{ maximumFractionDigits: 2 }"
-          @update:model-value="update('cellSize', $event ?? 2.5)"
+          @update:model-value="update('cellSize', $event ?? DEFAULT_PDF_OUTPUT_SETTINGS.cellSize)"
         />
       </FormField>
     </FormFieldSet>
@@ -185,7 +185,7 @@ function updatePaper(paper: PdfPaper) {
           :model-value="settings.labelSize"
           :min="4"
           :max="16"
-          @update:model-value="update('labelSize', $event ?? 8)"
+          @update:model-value="update('labelSize', $event ?? DEFAULT_PDF_OUTPUT_SETTINGS.labelSize)"
         />
       </FormField>
 
@@ -197,7 +197,7 @@ function updatePaper(paper: PdfPaper) {
           :max="2"
           :step="0.05"
           :format-options="{ maximumFractionDigits: 2 }"
-          @update:model-value="update('minorLineWidth', $event ?? 0.1)"
+          @update:model-value="update('minorLineWidth', $event ?? DEFAULT_PDF_OUTPUT_SETTINGS.minorLineWidth)"
         />
       </FormField>
 
@@ -209,7 +209,7 @@ function updatePaper(paper: PdfPaper) {
           :max="2"
           :step="0.05"
           :format-options="{ maximumFractionDigits: 2 }"
-          @update:model-value="update('majorLineWidth', $event ?? 0.25)"
+          @update:model-value="update('majorLineWidth', $event ?? DEFAULT_PDF_OUTPUT_SETTINGS.majorLineWidth)"
         />
       </FormField>
 
@@ -226,7 +226,7 @@ function updatePaper(paper: PdfPaper) {
           :max="3"
           :step="0.05"
           :format-options="{ maximumFractionDigits: 2 }"
-          @update:model-value="update('centerLineWidth', $event ?? 0.5)"
+          @update:model-value="update('centerLineWidth', $event ?? DEFAULT_PDF_OUTPUT_SETTINGS.centerLineWidth)"
         />
       </FormField>
     </FormFieldSet>
@@ -244,6 +244,13 @@ function updatePaper(paper: PdfPaper) {
       />
     </FormFieldSet>
 
+    <Button
+      variant="outline"
+      size="sm"
+      :label="$t('pdf-export-output-reset-settings')"
+      data-testid="pdf-reset-settings"
+      @click="emit('resetSettings')"
+    />
     <Button
       v-if="showResetTemplate"
       variant="outline"
