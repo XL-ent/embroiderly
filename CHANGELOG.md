@@ -3,6 +3,18 @@
 Changes in the fork XL-ent/embroiderly, made from the pull requests merged into `dev`.
 Do not edit by hand: run `pnpm fork:changelog`.
 
+## 0.13.0 (2026-12-27)
+
+### Нове (0.13.0)
+
+- feat(pdf-export): use the SoftGrid template by default ([#86](https://github.com/XL-ent/embroiderly/pull/86))
+- feat: save new patterns into the folder of their collection ([#87](https://github.com/XL-ent/embroiderly/pull/87))
+
+### Виправлення (0.13.0)
+
+- fix: keep logs of previous runs, retry a failed load in dev ([#88](https://github.com/XL-ent/embroiderly/pull/88))
+- fix(pdf-export): export for the studio apart from the preview ([#89](https://github.com/XL-ent/embroiderly/pull/89))
+
 ## 0.12.0 (2026-12-27)
 
 ### Нове (0.12.0)
@@ -11,6 +23,10 @@ Do not edit by hand: run `pnpm fork:changelog`.
 - Оновлювати експорт для студії після кожного збереження ([#82](https://github.com/XL-ent/embroiderly/pull/82))
 - feat(pdf-export): thread use by Aida count in the studio export ([#83](https://github.com/XL-ent/embroiderly/pull/83))
 - feat(pdf-export): remove the preset library, make the SoftGrid settings the defaults ([#84](https://github.com/XL-ent/embroiderly/pull/84))
+
+### Інше (0.12.0)
+
+- chore: bump version to 0.12.0 ([#85](https://github.com/XL-ent/embroiderly/pull/85))
 
 ## 0.11.2 (2026-12-26)
 
