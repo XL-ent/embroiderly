@@ -173,7 +173,10 @@ const appMenu = computed(() => {
 
   const patternItems = [[a["pattern-info"], a["pattern-fabric"], a["pattern-grid"]], [a["pattern-floss-usage"]]];
 
-  const toolsItems = [[a["pattern-fabric-colors"]]];
+  const toolsItems: MenubarItem[][] = [
+    [{ type: "checkbox", ...a["pattern-color-correction"] }],
+    [a["pattern-fabric-colors"]],
+  ];
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const helpItems: any[][] = [

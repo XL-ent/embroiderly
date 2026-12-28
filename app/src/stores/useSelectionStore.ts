@@ -3,7 +3,8 @@ import { computed, shallowRef } from "vue";
 
 import { useEditor } from "~/composables/useEditor.ts";
 import { usePaletteTransfer } from "~/composables/usePaletteTransfer.ts";
-import type { Layer, PaletteItem, Pattern } from "~/lib/pattern/";
+import { FullStitch, PaletteItem } from "~/lib/pattern/";
+import type { BrandPaletteItem, Layer, Pattern } from "~/lib/pattern/";
 import {
   copySelection,
   fitFragment,
@@ -13,6 +14,7 @@ import {
   fillSelection,
   magicWandMask,
   recolorSelection,
+  selectedFullStitches,
   flipSelection,
   placeFragment,
   rotateMask,
@@ -54,6 +56,25 @@ export interface FloatingFragment {
   palette: Map<number, PaletteItem>;
 }
 
+/** New threads for the crosses of one layer. */
+export interface ThreadChange {
+  layerIndex: number;
+  /** The cells to change. All cells if omitted. */
+  mask?: SelectionMask;
+  /** The new threads by the current palette index. */
+  threads: ReadonlyMap<number, BrandPaletteItem>;
+}
+
+/** A change of the active pattern which is only shown on the canvas, until it's applied or canceled. */
+export interface PendingChange {
+  /** Ends the preview. Returns the change to apply, if there is any. */
+  take: () => ThreadChange | undefined;
+  /** Is called when the change returned by `take` is applied. */
+  applied: () => void;
+  /** Drops the change. Returns `false` if there is nothing to drop. */
+  cancel: () => boolean;
+}
+
 /** How far a fragment pasted into its own pattern is shifted from the original, so the paste is visible. */
 const PASTE_OFFSET = 2;
 
@@ -75,6 +96,7 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
   let replaying = false;
   const clipboard = shallowRef<Clipboard>();
   const floating = shallowRef<FloatingFragment>();
+  let pendingChange: PendingChange | undefined;
   /** The selection tool used last, to return to it from the move tool. */
   const lastSelectionTool = shallowRef<PatternEditorTool>(tools.SelectRectangle);
 
@@ -133,6 +155,7 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
       const before = snapshot(id);
       const from = patternStore.undoDepth();
       try {
+        await applyPending(pendingChange?.take());
         await action();
       } finally {
         record(id, { before, after: snapshot(id), from, to: patternStore.undoDepth(), mergeable });
@@ -162,6 +185,51 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
       const { add } = placeFragment(f.fragment, width, height, (palindex) => mapping.get(palindex));
       if (add.length) await patternStore.replaceStitches(target.layerIndex, [], add);
     });
+  }
+
+  /**
+   * Registers the change shown on the canvas but not applied yet (see `useColorCorrectionStore`).
+   * Like a floating fragment, it's applied when the selection is dropped or replaced, or another action needs the pattern.
+   */
+  function setPendingChange(change: PendingChange) {
+    pendingChange = change;
+  }
+
+  /** Applies the change shown on the canvas, if any (one undo step). */
+  function commitPending() {
+    return perform(() => {});
+  }
+
+  async function applyPending(change: ThreadChange | undefined) {
+    if (!change) return;
+    try {
+      const { layerIndex, mask, threads } = change;
+      const pattern = patternStore.pattern;
+      const layer = pattern.layers.get(layerIndex);
+      if (!layer) return;
+      const { width, height } = pattern.fabric;
+      const stitches = selectedFullStitches(layer, mask ?? SelectionMask.all(width, height)).filter((s) =>
+        threads.has(s.palindex),
+      );
+      if (!stitches.length) return;
+
+      await apply([], async () => {
+        const mapping = new Map<number, number>();
+        for (const palindex of new Set(stitches.map((s) => s.palindex))) {
+          const thread = threads.get(palindex)!;
+          const index = pattern.palette.items.findIndex((item) => item === thread);
+          const mapped = index === -1 ? await ensurePaletteItem(toPaletteItem(thread)) : index;
+          if (mapped !== undefined) mapping.set(palindex, mapped);
+        }
+        const add = stitches.flatMap(({ x, y, kind, palindex }) => {
+          const mapped = mapping.get(palindex);
+          return mapped === undefined ? [] : [new FullStitch({ x, y, kind, palindex: mapped })];
+        });
+        await patternStore.replaceStitches(layerIndex, [], add);
+      });
+    } finally {
+      pendingChange?.applied();
+    }
   }
 
   /** Places the floating fragment of the active pattern, if any. */
@@ -229,14 +297,18 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
   /**
    * Replaces the selection of the active pattern. The floating fragment is placed where it is.
    * The selection changes right away; the returned promise waits until the fragment is placed.
+   * @param refine Whether the current selection is only corrected, so the change shown in it isn't applied yet.
+   * @param mergeable Whether a row of such changes is undone in one step.
    */
-  async function setActive(mask: SelectionMask | undefined) {
+  async function setActive(mask: SelectionMask | undefined, { refine = false, mergeable = false } = {}) {
     const pattern = patternStore.pattern;
     if (pattern.isNil) return;
     const f = floatingOf(pattern);
     const previous = get(pattern);
     if (!f && (previous === mask || (!previous && (!mask || mask.isEmpty)))) return;
 
+    // Without a selection, the change is shown in the whole layer, and a selection made then only narrows it.
+    const change = refine || !previous ? undefined : pendingChange?.take();
     const before = snapshot(pattern.id);
     if (f) floating.value = undefined;
     set(pattern.id, mask);
@@ -244,8 +316,9 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
 
     await enqueue(async () => {
       const from = patternStore.undoDepth();
+      await applyPending(change);
       if (f) await place(f);
-      record(pattern.id, { before, after, from, to: patternStore.undoDepth() });
+      record(pattern.id, { before, after, from, to: patternStore.undoDepth(), mergeable });
     });
   }
 
@@ -261,6 +334,8 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
 
   /** Undoes the last action: a change of the selection, of the pattern, or of both. */
   function undo() {
+    // A change which isn't applied yet is the last action.
+    if (pendingChange?.cancel()) return Promise.resolve();
     return enqueue(async () => {
       const { id, isNil } = patternStore.pattern;
       if (isNil) return;
@@ -433,6 +508,10 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
 
   /** Copies the selection of the active layer into the app's clipboard (not the system one). */
   function copy() {
+    return perform(() => void copyCrosses());
+  }
+
+  function copyCrosses() {
     const pattern = patternStore.pattern;
     const f = floatingOf(pattern);
     if (f) {
@@ -451,7 +530,7 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
 
   function cut() {
     return perform(async () => {
-      if (!copy()) return;
+      if (!copyCrosses()) return;
       await deleteCrosses();
       set(patternStore.pattern.id, undefined);
     });
@@ -498,6 +577,8 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     get,
     floatingOf,
     placeFloating,
+    setPendingChange,
+    commitPending,
     lastSelectionTool,
     selectionMade,
     set,
@@ -521,3 +602,14 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     paste,
   };
 });
+
+function toPaletteItem(thread: BrandPaletteItem) {
+  return new PaletteItem(0, {
+    brand: thread.brand,
+    number: thread.number,
+    name: thread.name,
+    color: thread.hex.slice(1),
+    blends: thread.blends ?? null,
+    symbol: thread instanceof PaletteItem ? (thread.symbol ?? null) : null,
+  });
+}

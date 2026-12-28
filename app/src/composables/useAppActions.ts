@@ -5,6 +5,7 @@ import { Fabric, deserializeFabricColors, ownPatternTitle, stripPatternExtension
 import { PATTERN_IMAGE_KINDS, readPatternMeta, suggestPatternMeta } from "~/pdf-export/lib/meta/";
 import {
   WorkspaceLayout,
+  useColorCorrectionStore,
   useEditorStateStore,
   usePatternFileStore,
   usePatternStore,
@@ -50,6 +51,13 @@ export function useAppActions() {
   const patternFileStore = usePatternFileStore();
   const editorStateStore = useEditorStateStore();
   const selectionStore = useSelectionStore();
+  const colorCorrectionStore = useColorCorrectionStore();
+
+  /** Saves the pattern together with the color correction shown on the canvas. */
+  async function savePattern(as = false) {
+    await selectionStore.commitPending();
+    return await patternFileStore.savePattern(patternStore.pattern.id, as);
+  }
 
   const actions = computed(() => {
     const noPattern = patternStore.pattern.isNil;
@@ -89,14 +97,14 @@ export function useAppActions() {
         toolbarIcon: "save",
         shortcut: "Control+S",
         disabled: noPattern,
-        onSelect: () => patternFileStore.savePattern(patternStore.pattern.id),
+        onSelect: () => savePattern(),
       },
       "file-save-as": {
         label: fluent.$t("app-menu-file-save-as"),
         toolbarIcon: "save-as",
         shortcut: "Control+Shift+S",
         disabled: noPattern,
-        onSelect: () => patternFileStore.savePattern(patternStore.pattern.id, true),
+        onSelect: () => savePattern(true),
       },
       "file-import-image": {
         label: fluent.$t("app-menu-file-import-image"),
@@ -117,6 +125,7 @@ export function useAppActions() {
         toolbarLabel: fluent.$t("toolbar-export-oxs"),
         disabled: noPattern,
         async onSelect() {
+          await selectionStore.commitPending();
           const { id, info } = patternStore.pattern;
           const tabTitle = patternFileStore.openedPatterns.find((p) => p.id === id)?.title ?? "pattern";
           const handle = await filePicker.save({
@@ -135,9 +144,11 @@ export function useAppActions() {
         toolbarLabel: fluent.$t("toolbar-export-pdf"),
         shortcut: "Control+E",
         disabled: noPattern,
-        onSelect() {
+        async onSelect() {
           // Shortcuts work even for disabled items.
-          if (!patternStore.pattern.isNil) modals.pdfExportModal.open();
+          if (patternStore.pattern.isNil) return;
+          await selectionStore.commitPending();
+          modals.pdfExportModal.open();
         },
       },
       "file-export-image": {
@@ -208,6 +219,14 @@ export function useAppActions() {
         onSelect() {
           modals.flossUsageModal.open({ pattern: patternStore.pattern });
         },
+      },
+      "pattern-color-correction": {
+        label: fluent.$t("color-correction"),
+        toolbarIcon: "tune",
+        shortcut: "Alt+C",
+        disabled: noPattern,
+        checked: colorCorrectionStore.open,
+        onSelect: () => colorCorrectionStore.toggle(),
       },
       "pattern-fabric-colors": {
         label: fluent.$t("fabric-colors"),

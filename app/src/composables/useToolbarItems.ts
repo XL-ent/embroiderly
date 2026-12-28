@@ -130,6 +130,7 @@ export function useToolbarItems() {
           "pattern-fabric",
           "pattern-grid",
           "pattern-floss-usage",
+          "pattern-color-correction",
           "pattern-fabric-colors",
         ),
       },

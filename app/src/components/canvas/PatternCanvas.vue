@@ -5,7 +5,7 @@ import { onMounted, onUnmounted, useTemplateRef, watch } from "vue";
 import { PatternEvent, snapGuide } from "~/lib/pattern/";
 import type { DisplaySettings, GuideAxis, Guides, LineStitch, NodeStitch, Pattern } from "~/lib/pattern/";
 import { PatternApplication } from "~/lib/pixi/";
-import type { FloatingPreview } from "~/lib/pixi/";
+import type { ColorPreview, FloatingPreview } from "~/lib/pixi/";
 import type { SelectionMask } from "~/lib/selection/";
 import { ToolEvent } from "~/lib/types/";
 import type {
@@ -34,6 +34,8 @@ export interface PatternCanvasProps {
   selectionOutlineOnly?: boolean;
   /** The fragment floating over the pattern (being moved or pasted). */
   floating?: FloatingPreview;
+  /** Other colors to show for the crosses of a layer. */
+  colorPreview?: ColorPreview;
   /** Whether the pattern is edited here: guides can be placed on the rulers, and `Ctrl` + wheel emits `wheel-step`. */
   editable?: boolean;
   /** Whether to keep the zoom and position when the pattern is replaced with another one of the same size. */
@@ -73,6 +75,7 @@ function updatePatternView(pattern: Pattern, { fit = true }: { fit?: boolean } =
   if (currentTransform) patternView.adjustZoom(currentTransform.scale, currentTransform.bounds);
   patternView.setSelection(props.selection, { tint: !props.selectionOutlineOnly });
   patternView.setFloatingPreview(props.floating);
+  if (props.colorPreview) patternView.setColorPreview(props.colorPreview);
 
   const { signal } = patternAbortController;
 
@@ -214,12 +217,16 @@ watch(
   (palindex) => patternApplication.view?.setHighlightedPaletteItem(palindex),
 );
 watch(
-  () => props.selection,
-  (mask) => patternApplication.view?.setSelection(mask, { tint: !props.selectionOutlineOnly }),
+  () => [props.selection, props.selectionOutlineOnly] as const,
+  ([mask, outlineOnly]) => patternApplication.view?.setSelection(mask, { tint: !outlineOnly }),
 );
 watch(
   () => props.floating,
   (preview) => patternApplication.view?.setFloatingPreview(preview),
+);
+watch(
+  () => props.colorPreview,
+  (preview) => patternApplication.view?.setColorPreview(preview),
 );
 watch(
   () => props.showGaps,

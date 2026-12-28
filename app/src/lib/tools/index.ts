@@ -133,8 +133,18 @@ export interface PatternEditorToolContext extends ToolEventDetail {
     selection: {
       /** Returns the current selection of the pattern. */
       get(): SelectionMask | undefined;
-      /** Replaces the selection of the pattern (`undefined` drops it). */
-      set(mask: SelectionMask | undefined): void;
+      /**
+       * Replaces the selection of the pattern (`undefined` drops it).
+       * With `refine`, the current selection is only corrected.
+       */
+      set(mask: SelectionMask | undefined, options?: { refine?: boolean }): void;
+      /** Makes the magic wand select similar colors too. Without it, the wand selects only the same color. */
+      wand?: {
+        /** How different (`0..1`) the colors may be. */
+        tolerance: number;
+        /** Tells that the wand was used, and how to repeat it with another tolerance. */
+        used(repeat: (tolerance: number) => SelectionMask): void;
+      };
       /** Draws the shape of a selection being made (`undefined` clears it). */
       preview(points: { x: number; y: number }[] | undefined, closed?: boolean): void;
       /** Draws the selected crosses moved by the offset (`undefined` clears it). */

@@ -333,6 +333,31 @@ updater-unsaved-changes =
   .title = Незбережені зміни
   .description = Оновлення не може бути встановлено, поки ви не збережете та закриєте всі відкриті схеми.
 
+## Color correction panel.
+
+color-correction = Корекція кольорів
+color-correction-close = Закрити корекцію кольорів
+color-correction-scope-selection = Виділено: { $count }
+color-correction-scope-layer = Увесь шар: { $count }
+color-correction-floating = Перша ж зміна поставить фрагмент на місце.
+color-correction-shrink = Звузити виділення на один хрестик
+color-correction-grow = Розширити виділення на один хрестик
+color-correction-tolerance = Допуск палички
+color-correction-brightness = Яскравість
+color-correction-contrast = Контраст
+color-correction-saturation = Насиченість
+color-correction-target = Перефарбувати в
+color-correction-target-pick = Взяти колір піпеткою
+color-correction-target-pick-hint = Клацніть по хрестику або по кольору в палітрі.
+color-correction-target-select-hint = Спершу виділіть ділянку.
+color-correction-target-remove = Прибрати колір
+color-correction-strength = Сила
+color-correction-shading = Світлотінь
+color-correction-shades = Відтінків
+color-correction-palette-only = Лише кольори з палітри
+color-correction-apply = Застосувати
+color-correction-reset = Скасувати
+
 ## Canvas panel.
 
 canvas-panel = Панель полотна

@@ -1,5 +1,5 @@
-import { FullStitch, FullStitchKind } from "~/lib/pattern/";
-import type { Layer } from "~/lib/pattern/";
+import { FullStitch, FullStitchKind, toOklab } from "~/lib/pattern/";
+import type { Layer, PaletteItem } from "~/lib/pattern/";
 
 import { flipCell, rotationTransform, SelectionMask } from "./mask.ts";
 
@@ -17,7 +17,7 @@ export interface LayerChanges {
  * Selection actions work only with full crosses for now.
  * Other stitch kinds (petites, halves, quarters, back stitches, knots, beads) are left untouched.
  */
-function selectedFullStitches(layer: Layer, mask: SelectionMask) {
+export function selectedFullStitches(layer: Layer, mask: SelectionMask) {
   return layer.fullstitches.filter((s) => s.kind === FullStitchKind.Full && mask.has(s.x, s.y));
 }
 
@@ -249,4 +249,50 @@ export function floodMask(width: number, height: number, x: number, y: number, m
     }
   }
   return mask;
+}
+
+/** The Oklab distance that corresponds to the 100% tolerance of the magic wand. */
+const MAX_WAND_DISTANCE = 0.3;
+
+/**
+ * Selects the cells with colors similar to the color of the full cross at the given cell: only the connected ones or all of them.
+ * An empty cell selects nothing.
+ * @param tolerance How different (`0..1`) the colors may be, since objects have many close shades.
+ */
+export function similarColorMask(
+  layers: readonly Layer[],
+  palette: readonly PaletteItem[],
+  width: number,
+  height: number,
+  x: number,
+  y: number,
+  tolerance: number,
+  contiguous = true,
+) {
+  const threads = new Int32Array(width * height).fill(-1);
+  for (const layer of layers) {
+    for (const s of layer.fullstitches) {
+      if (s.kind !== FullStitchKind.Full) continue;
+      if (s.x < 0 || s.y < 0 || s.x >= width || s.y >= height) continue;
+      threads[s.y * width + s.x] = s.palindex;
+    }
+  }
+  const target = x >= 0 && y >= 0 && x < width && y < height ? threads[y * width + x]! : -1;
+  if (target === -1) return new SelectionMask(width, height);
+
+  // Light and shadow vary within an object much more than its hue, so the lightness matters less.
+  const colors = palette.map((item) => {
+    const [lightness, a, b] = toOklab(item.color);
+    return [lightness / 2, a, b];
+  });
+  const similar = colors.map(
+    (color) => Math.hypot(...color.map((value, i) => value - colors[target]![i]!)) <= tolerance * MAX_WAND_DISTANCE,
+  );
+  const matches = (index: number) => similar[threads[index]!] ?? false;
+  if (contiguous) return floodMask(width, height, x, y, matches);
+  return new SelectionMask(
+    width,
+    height,
+    Uint8Array.from(threads, (_, index) => Number(matches(index))),
+  );
 }

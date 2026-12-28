@@ -19,7 +19,13 @@ import type { PatternEditorTool, PatternEditorToolContext } from "~/lib/tools/";
 import { ARROW_CURSOR, loadToolCursor } from "~/lib/tools/cursors.ts";
 import type { ToolEventDetail, TransformEventDetail } from "~/lib/types/";
 import { LoggerService } from "~/services/";
-import { PaletteMode, useEditorStateStore, usePatternStore, useSelectionStore } from "~/stores/";
+import {
+  PaletteMode,
+  useColorCorrectionStore,
+  useEditorStateStore,
+  usePatternStore,
+  useSelectionStore,
+} from "~/stores/";
 import { addSymbolFonts } from "~/utils/font-face.ts";
 
 export interface PatternWorkspaceProps extends Omit<PatternCanvasProps, "pattern"> {
@@ -48,6 +54,7 @@ const toast = useToast();
 const editorStateStore = useEditorStateStore();
 const patternStore = usePatternStore();
 const selectionStore = useSelectionStore();
+const colorCorrectionStore = useColorCorrectionStore();
 
 const toolItemGroups = useToolItems();
 const toolItems = computed(() => Object.values(toolItemGroups).flatMap((group) => group.value));
@@ -215,6 +222,9 @@ watch(
  */
 let isPickingPaletteItem = false;
 
+/** Whether the current pointer gesture picks a color for the color correction. */
+let isPickingCorrectionTarget = false;
+
 /** Whether the current pointer gesture erases stitches with the right mouse button. */
 let isErasingWithRightButton = false;
 
@@ -222,6 +232,7 @@ const isShiftPressed = useKeyModifier("Shift", { initial: false });
 /** The icon of the tool which will be used by a press on the canvas. Stitch tools have none, so it does not cover the cells. */
 const cursorIcon = computed(() => {
   const tool = toRaw(editorStateStore.selectedTool);
+  if (colorCorrectionStore.picking) return "eyedropper";
   if ((isShiftPressed.value && !isSelectionTool()) || tool === tools.Eyedropper) return "eyedropper";
   // An inactive workspace is only activated by a press. The cursor tool has the regular arrow,
   // and the reference image sets its own cursors while it's being transformed.
@@ -257,6 +268,13 @@ function delegateMoveToolPress(detail: ToolEventDetail) {
   const inside = mask?.has(Math.floor(detail.end.x), Math.floor(detail.end.y)) ?? false;
   if (inside && !detail.modifiers.mod2 && !detail.modifiers.mod3) return;
   editorStateStore.selectedTool = selectionStore.lastSelectionTool;
+}
+
+/** Takes the color of the stitch under the pointer for the color correction, if any. */
+function pickCorrectionTarget({ event, end }: ToolEventDetail) {
+  const stitch = event.target instanceof StitchGraphics ? event.target.stitch : pattern.findStitchAt(end.x, end.y);
+  const item = stitch && pattern.palette.get(stitch.palindex);
+  if (item) colorCorrectionStore.pick(item);
 }
 
 /** Selects the palette item of the stitch under the pointer, if any. */
@@ -297,6 +315,12 @@ async function pickPaletteItemIntoActivePattern({ event, end }: ToolEventDetail)
 }
 
 async function handleToolMainAction(detail: ToolEventDetail) {
+  // The color can be taken from any open pattern.
+  if (detail.event.type === "pointerdown") isPickingCorrectionTarget = colorCorrectionStore.picking;
+  if (isPickingCorrectionTarget) {
+    if (detail.event.type === "pointerdown") pickCorrectionTarget(detail);
+    return;
+  }
   if (!active) {
     if (detail.event.type !== "pointerdown") return;
     // `instanceof`, since the selected tool is wrapped into a reactive proxy.
@@ -333,6 +357,10 @@ async function handleToolAntiAction(detail: ToolEventDetail) {
 }
 
 async function handleToolRelease(detail: ToolEventDetail) {
+  if (isPickingCorrectionTarget) {
+    isPickingCorrectionTarget = false;
+    return;
+  }
   if (!active) return;
   if (patternStore.pattern.isNil || editorStateStore.paletteMode === PaletteMode.Editing) return;
   if (isErasingWithRightButton) {
@@ -457,7 +485,8 @@ function createPatternEditorToolContext(detail: ToolEventDetail): PatternEditorT
 
       selection: {
         get: () => selectionStore.get(patternStore.pattern),
-        set: (mask) => selectionStore.setActive(mask),
+        set: (mask, options) => selectionStore.setActive(mask, options),
+        wand: colorCorrectionStore.wand,
         preview: (points, closed) => patternCanvas.value?.setSelectionPreview(points, closed),
         previewMove: (offset) => (dragOffset.value = offset),
         selected: (tool) => selectionStore.selectionMade(tool),
@@ -526,7 +555,9 @@ async function loadSymbolFonts(fonts: string[]) {
       "
       :show-gaps="editorStateStore.showGaps"
       :selection="canvasSelection"
+      :selection-outline-only="active && colorCorrectionStore.open"
       :floating="canvasFloating"
+      :color-preview="active ? colorCorrectionStore.preview : undefined"
       :editable="active && editorStateStore.paletteMode !== PaletteMode.Editing"
       :class="[$style.canvas, toolCursor && $style.toolCursor]"
       :style="{ '--tool-cursor': toolCursor }"

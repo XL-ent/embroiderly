@@ -1,8 +1,6 @@
 import type { CropOptions, RecolorOptions } from "@embroiderly/image-import";
 
-import { toOklab } from "~/lib/pattern/";
-import type { Pattern } from "~/lib/pattern/";
-import { SelectionMask, floodMask } from "~/lib/selection/";
+import { SelectionMask } from "~/lib/selection/";
 
 import { hexToRgb } from "./image-pixels.ts";
 
@@ -24,9 +22,6 @@ export type RecolorSelectionTool = "lasso" | "wand";
 export type RecolorTool = RecolorSelectionTool | "eyedropper";
 
 export const MAX_RECOLOR_SHADES = 20;
-
-/** The Oklab distance that corresponds to the 100% tolerance of the magic wand. */
-const MAX_WAND_DISTANCE = 0.3;
 
 export function createRecolorArea(area: RecolorArea["area"]): RecolorArea {
   return { area, color: null, strength: 1, shading: 1, shades: 5, paletteOnly: false };
@@ -58,36 +53,6 @@ export function toPatternMask(area: RecolorArea["area"], crop: CropOptions, widt
     })),
   );
   return SelectionMask.polygons(width, height, polygons);
-}
-
-/**
- * Selects the cells with colors similar to the color of the given cell: only the connected ones or all of them.
- * Photos have many close shades, so unlike the magic wand of the editor, this one has a tolerance (`0..1`).
- */
-export function similarColorMask(pattern: Pattern, x: number, y: number, tolerance: number, contiguous = true) {
-  const { width, height } = pattern.fabric;
-  const threads = new Int32Array(width * height).fill(-1);
-  for (const layer of pattern.layers.items) {
-    for (const stitch of layer.fullstitches) threads[stitch.y * width + stitch.x] = stitch.palindex;
-  }
-  const target = x >= 0 && y >= 0 && x < width && y < height ? threads[y * width + x]! : -1;
-  if (target === -1) return new SelectionMask(width, height);
-
-  // Light and shadow vary within an object much more than its hue, so the lightness matters less.
-  const colors = pattern.palette.items.map((item) => {
-    const [lightness, a, b] = toOklab(item.color);
-    return [lightness / 2, a, b];
-  });
-  const similar = colors.map(
-    (color) => Math.hypot(...color.map((value, i) => value - colors[target]![i]!)) <= tolerance * MAX_WAND_DISTANCE,
-  );
-  const matches = (index: number) => similar[threads[index]!] ?? false;
-  if (contiguous) return floodMask(width, height, x, y, matches);
-  return new SelectionMask(
-    width,
-    height,
-    Uint8Array.from(threads, (_, index) => Number(matches(index))),
-  );
 }
 
 /** Returns the import options of the areas which have a color. */

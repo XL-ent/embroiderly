@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { FullStitch, FullStitchKind, Layer, LineStitch, LineStitchKind } from "~/lib/pattern/";
+import { FullStitch, FullStitchKind, Layer, LineStitch, LineStitchKind, PaletteItem } from "~/lib/pattern/";
 
 import { SelectionMask } from "./mask.ts";
 import {
@@ -16,6 +16,7 @@ import {
   recolorSelection,
   rotateFragment,
   rotateSelection,
+  similarColorMask,
 } from "./operations.ts";
 
 const full = (x: number, y: number, palindex: number) => new FullStitch({ x, y, palindex, kind: FullStitchKind.Full });
@@ -74,6 +75,24 @@ describe("selection operations", () => {
     // An empty cell selects the connected empty cells.
     const empty = magicWandMask([wandLayer], 4, 2, 3, 1, true);
     expect([...empty.cells]).toEqual([0, 0, 0, 0, 0, 1, 1, 1]);
+  });
+
+  test("magic wand with a tolerance selects similar colors", () => {
+    const palette = ["FF0000", "E01010", "0000FF"].map(
+      (color, i) => new PaletteItem(i, { brand: "", number: "", name: "", color, blends: null, symbol: null }),
+    );
+    // Reds, a blue one, a red one behind it and an empty cell.
+    const wandLayer = new Layer(0);
+    wandLayer.fullstitches = [0, 1, 2, 0].map((palindex, x) => full(x, 0, palindex));
+    const select = (x: number, tolerance: number, contiguous?: boolean) => [
+      ...similarColorMask([wandLayer], palette, 5, 1, x, 0, tolerance, contiguous).cells,
+    ];
+
+    expect(select(0, 0)).toEqual([1, 0, 0, 0, 0]);
+    expect(select(0, 0.4)).toEqual([1, 1, 0, 0, 0]);
+    expect(select(0, 0.4, false)).toEqual([1, 1, 0, 1, 0]);
+    expect(select(4, 0.4)).toEqual([0, 0, 0, 0, 0]);
+    expect(select(5, 0.4)).toEqual([0, 0, 0, 0, 0]);
   });
 
   test("move shifts the crosses and drops the ones moved outside", () => {

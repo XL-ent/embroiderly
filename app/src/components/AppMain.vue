@@ -12,11 +12,19 @@ import { usePercentOfContainer } from "~/composables/utils/";
 import { ownPatternTitle } from "~/lib/pattern/";
 import { useStudioAutoExport } from "~/pdf-export/composables/useStudioAutoExport.ts";
 import { useSettingsStore } from "~/settings/";
-import { PaletteMode, WorkspaceLayout, useEditorStateStore, usePatternFileStore, usePatternStore } from "~/stores/";
+import {
+  PaletteMode,
+  WorkspaceLayout,
+  useColorCorrectionStore,
+  useEditorStateStore,
+  usePatternFileStore,
+  usePatternStore,
+} from "~/stores/";
 
 import {
   WorkspaceCanvasPanel,
   WorkspacePalettePanel,
+  WorkspaceColorCorrectionPanel,
   PatternPane,
   PatternWorkspace,
   WelcomeScreen,
@@ -27,6 +35,7 @@ const toast = useToast();
 const { fluent } = useI18n();
 const { editor, events } = useEditor();
 
+const colorCorrectionStore = useColorCorrectionStore();
 const editorStateStore = useEditorStateStore();
 const patternStore = usePatternStore();
 const patternFileStore = usePatternFileStore();
@@ -165,7 +174,9 @@ onMounted(async () => {
           </BlockUI>
         </EditorWorkspaceToolbar>
 
-        <EditorWorkspaceFooter :disabled="patternStore.pattern.isNil" />
+        <WorkspaceColorCorrectionPanel v-if="colorCorrectionStore.open" :class="$style.side" />
+
+        <EditorWorkspaceFooter :disabled="patternStore.pattern.isNil" :class="$style.footer" />
       </SplitterPanel>
 
       <WorkspaceCanvasPanel
@@ -197,10 +208,19 @@ onMounted(async () => {
 
 .workspace {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: minmax(0, 1fr) auto;
 
   min-width: 0;
   min-height: 0;
+}
+
+.side {
+  grid-column: 2;
+}
+
+.footer {
+  grid-column: 1 / -1;
 }
 
 .content {
