@@ -10,6 +10,8 @@ export interface CheckboxProps {
   label?: string;
   /** The description of the checkbox. */
   description?: string;
+  /** The hint shown when hovering over the checkbox or its label. */
+  title?: string;
 
   /** Whether the checkbox is disabled. */
   disabled?: boolean;
@@ -24,7 +26,7 @@ const { id, disabled, descriptionId, ariaAttrs, validateField } = useFormField(p
 </script>
 
 <template>
-  <div data-slot="root" :class="[$style.root, { [$style.disabled]: disabled }]">
+  <div data-slot="root" :title="title" :class="[$style.root, { [$style.disabled]: disabled }]">
     <div data-slot="container" :class="$style.container">
       <Checkbox.Root
         :id="id"

@@ -41,7 +41,22 @@ pub enum StitchAction {
 }
 
 impl StitchAction {
+  const fn layer_index(&self) -> u32 {
+    match self {
+      Self::Add { layer_index, .. }
+      | Self::Remove { layer_index, .. }
+      | Self::RemoveAt { layer_index, .. }
+      | Self::Replace { layer_index, .. } => *layer_index,
+    }
+  }
+
   pub fn perform(&mut self, embproj: &mut EmbroiderlyProject) -> Result<Vec<EditorEvent>> {
+    // A panic would leave the whole editor locked, so a wrong index must be only an error.
+    let layer_index = self.layer_index();
+    if embproj.pattern.layers.get(layer_index).is_none() {
+      return Err(Error::LayerNotFound(layer_index));
+    }
+
     match self {
       Self::Add {
         layer_index,

@@ -69,7 +69,8 @@ export class LayerVisibility {
 }
 
 export class Layer {
-  readonly index: number;
+  /** The actual index of the layer in the pattern. It's kept up to date by `Layers`. */
+  index: number;
   name: string;
   visible: boolean;
 
@@ -249,6 +250,7 @@ export class Layers {
   /** Inserts a layer at a specific actual index. Updates positions accordingly. */
   insert(index: number, layer: Layer): void {
     this.#items.splice(index, 0, layer);
+    this.#reindex();
 
     // Shift all positions that reference indexes >= index.
     for (let i = 0; i < this.#positions.length; i++) {
@@ -266,6 +268,7 @@ export class Layers {
   remove(index: number): Layer {
     // Remove from items.
     const [removed] = this.#items.splice(index, 1);
+    this.#reindex();
 
     // Remove from positions.
     this.#positions = this.#positions.filter((idx) => idx !== index);
@@ -278,6 +281,11 @@ export class Layers {
     }
 
     return removed!;
+  }
+
+  /** Updates the indexes stored in the layers after some of them were shifted. */
+  #reindex() {
+    for (const [index, layer] of this.#items.entries()) layer.index = index;
   }
 }
 

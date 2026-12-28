@@ -158,9 +158,9 @@ function startPickingBackground() {
 }
 
 function onImagePick(x: number, y: number) {
-  pickingBackground.value = false;
-  if (!imagePixels.value) return;
-  const color = pickPixelColor(imagePixels.value, x, y);
+  const color = imagePixels.value && pickPixelColor(imagePixels.value, x, y);
+  // Show the result. Staying on the image would turn the cropping on.
+  showView("pattern");
   if (!color) return;
   background.color = rgbToHex(color);
   removeBackground.value = true;

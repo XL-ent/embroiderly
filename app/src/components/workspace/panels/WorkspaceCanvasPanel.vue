@@ -99,10 +99,7 @@ async function handleRemoveLayer(index: number) {
   const accepted = await confirm.open(fluent.$ta("canvas-layers-remove-confirm", { name: layerName })).result;
   if (!accepted) return;
 
-  patternStore.removeLayer(index);
-  if (editorStateStore.selectedLayerIndex === index) {
-    editorStateStore.selectedLayerIndex = patternStore.pattern.layers.positions[0]!;
-  }
+  await patternStore.removeLayer(index);
 }
 
 watch(collapsed, (value) => {

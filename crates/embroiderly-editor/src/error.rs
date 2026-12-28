@@ -6,6 +6,8 @@ pub enum Error {
   ActionNotPerformed,
   #[error("Stitch not found")]
   StitchNotFound,
+  #[error("Layer not found: {0}")]
+  LayerNotFound(u32),
   #[error("Cannot remove last layer")]
   CannotRemoveLastLayer,
   #[error("Palette item not found: {0}")]

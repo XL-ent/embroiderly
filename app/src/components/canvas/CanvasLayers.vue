@@ -3,7 +3,7 @@ import { Button, ButtonIcon, ContextMenu, Editable, Icon, Tree } from "@embroide
 import type { ContextMenuItem, TreeItem } from "@embroiderly/ui";
 
 import { insertNodeAt, removeNode, useSortable } from "@vueuse/integrations/useSortable";
-import { computed, nextTick, watchEffect, useTemplateRef } from "vue";
+import { computed, nextTick, shallowRef, watch, watchEffect, useTemplateRef } from "vue";
 
 import { useI18n } from "~/composables/";
 import type { LayerVisibility } from "~/lib/pattern/";
@@ -132,6 +132,13 @@ const selectedLayerDisplayName = computed(
   () => selectedLayerItem.value?.label || (selectedLayerItem.value?.placeholder ?? ""),
 );
 
+/** The highlighted item: the selected layer or one of its stitch types. */
+const highlightedItem = shallowRef(selectedLayerItem.value);
+// The selected layer also changes without a click here, e.g. when adding a layer is undone.
+watch(selectedLayerItem, (item) => {
+  if (highlightedItem.value?.index !== item?.index) highlightedItem.value = item;
+});
+
 const contextMenuItems = computed<ContextMenuItem[]>(() => [
   {
     label: fluent.$t("canvas-layers-add"),
@@ -197,13 +204,7 @@ watchEffect(() => {
     </div>
 
     <ContextMenu :items="contextMenuItems" :disabled="disabled">
-      <Tree
-        :items="layerItems"
-        :default-value="selectedLayerItem"
-        scroll
-        :disabled="disabled"
-        selection-behavior="replace"
-      >
+      <Tree v-model="highlightedItem" :items="layerItems" scroll :disabled="disabled" selection-behavior="replace">
         <template #item-label="{ item, level }">
           <Editable
             v-if="level === 1"

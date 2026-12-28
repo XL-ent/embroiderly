@@ -152,9 +152,10 @@ impl From<embroiderly_editor::Error> for Error {
     match err {
       embroiderly_editor::Error::PatternNotFound(_) => Self::new(ErrorKind::PatternNotFound),
       embroiderly_editor::Error::CannotRemoveLastLayer => Self::new(ErrorKind::CannotRemoveLastLayer),
-      // The frontend checks for duplicates before replacing a thread, so these are unexpected here.
+      // The frontend checks for duplicates before replacing a thread, and layers are kept in sync, so these are unexpected here.
       embroiderly_editor::Error::ActionNotPerformed
       | embroiderly_editor::Error::StitchNotFound
+      | embroiderly_editor::Error::LayerNotFound(_)
       | embroiderly_editor::Error::PaletteItemNotFound(_)
       | embroiderly_editor::Error::PaletteItemAlreadyExists => Self::new(ErrorKind::Unexpected).with_source(err),
     }

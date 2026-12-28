@@ -131,11 +131,12 @@ impl Layers {
       }
     }
 
-    // Find the correct visual position for this index (maintain sorted visual order for new entries).
+    // Newer layers (with higher indexes) are on top, so insert before the first older one.
+    // The frontend does the same, and the positions must match.
     let position = self
       .positions
       .iter()
-      .position(|&idx| idx > index)
+      .position(|&idx| idx < index)
       .unwrap_or(self.positions.len());
     self.positions.insert(position, index);
   }

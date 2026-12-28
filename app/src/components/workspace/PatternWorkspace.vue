@@ -3,7 +3,7 @@ import { ContextMenu, useToast } from "@embroiderly/ui";
 import type { ContextMenuItem, ToolSelectItem } from "@embroiderly/ui";
 
 import { computedAsync, useKeyModifier } from "@vueuse/core";
-import { computed, shallowRef, toRaw, useTemplateRef, watch } from "vue";
+import { computed, shallowRef, useTemplateRef, watch } from "vue";
 
 import { PatternCanvas } from "~/components/canvas/";
 import type { PatternCanvasProps } from "~/components/canvas/";
@@ -229,14 +229,20 @@ let isPickingCorrectionTarget = false;
 let isErasingWithRightButton = false;
 
 const isShiftPressed = useKeyModifier("Shift", { initial: false });
-/** The icon of the tool which will be used by a press on the canvas. Stitch tools have none, so it does not cover the cells. */
+/** Whether the selected tool paints cells. Such tools have the arrow cursor without an icon, so it doesn't cover the cells. */
+function isPaintingTool() {
+  const tool = editorStateStore.selectedTool;
+  return tool instanceof StitchTool || tool instanceof BucketTool;
+}
+
+/** The icon of the tool which will be used by a press on the canvas. Painting tools have none. */
 const cursorIcon = computed(() => {
-  const tool = toRaw(editorStateStore.selectedTool);
+  const tool = editorStateStore.selectedTool;
   if (colorCorrectionStore.picking) return "eyedropper";
   if ((isShiftPressed.value && !isSelectionTool()) || tool === tools.Eyedropper) return "eyedropper";
   // An inactive workspace is only activated by a press. The cursor tool has the regular arrow,
   // and the reference image sets its own cursors while it's being transformed.
-  if (!active || tool === tools.Cursor || tool instanceof StitchTool) return undefined;
+  if (!active || tool === tools.Cursor || isPaintingTool()) return undefined;
   return toolItems.value.find((item) => item.value === tool)?.icon;
 });
 
@@ -245,7 +251,7 @@ const toolCursor = computedAsync(
   async () => {
     const icon = cursorIcon.value;
     if (icon) return await loadToolCursor(icon);
-    return active && editorStateStore.selectedTool instanceof StitchTool ? ARROW_CURSOR : undefined;
+    return active && isPaintingTool() ? ARROW_CURSOR : undefined;
   },
   undefined,
   { onError: (error) => LoggerService.error(`Failed to load the tool cursor: ${error}`) },
@@ -253,7 +259,6 @@ const toolCursor = computedAsync(
 
 /** Whether a selection tool is selected (with it, `Shift` adds to the selection instead of picking a color). */
 function isSelectionTool() {
-  // `instanceof`, since the selected tool is wrapped into a reactive proxy.
   const tool = editorStateStore.selectedTool;
   return tool instanceof SelectionTool || tool instanceof MoveTool;
 }
@@ -291,8 +296,7 @@ function pickPaletteItem({ event, end }: ToolEventDetail) {
  * Otherwise (the eraser, cursor or eyedropper), switches to the full stitch tool.
  */
 function selectPaintingTool() {
-  const tool = editorStateStore.selectedTool;
-  if (!(tool instanceof StitchTool || tool instanceof BucketTool)) editorStateStore.selectedTool = tools.FullStitch;
+  if (!isPaintingTool()) editorStateStore.selectedTool = tools.FullStitch;
 }
 
 /**
@@ -323,7 +327,6 @@ async function handleToolMainAction(detail: ToolEventDetail) {
   }
   if (!active) {
     if (detail.event.type !== "pointerdown") return;
-    // `instanceof`, since the selected tool is wrapped into a reactive proxy.
     if (detail.modifiers.mod2 || editorStateStore.selectedTool instanceof EyedropperTool) {
       if (editorStateStore.paletteMode !== PaletteMode.Editing) await pickPaletteItemIntoActivePattern(detail);
     } else emit("activate");

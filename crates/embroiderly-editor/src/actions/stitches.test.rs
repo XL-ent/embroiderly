@@ -370,3 +370,19 @@ fn test_replace_nothing_to_do_emits_no_events() {
   });
   assert!(action.perform(&mut embproj).unwrap().is_empty());
 }
+
+#[test]
+fn test_stitch_actions_on_missing_layer_return_error() {
+  let mut embproj = create_pattern_project();
+  let mut action = EditorAction::Stitch(StitchAction::RemoveAt {
+    layer_index: 1,
+    x: 0.3,
+    y: 0.3,
+    removed_stitches: None,
+  });
+
+  assert!(matches!(
+    action.perform(&mut embproj),
+    Err(crate::Error::LayerNotFound(1))
+  ));
+}

@@ -44,6 +44,7 @@ describe("Layers", () => {
     expect(layers.length).toBe(3);
     expect(layers.get(0)!.name).toBe("C");
     expect(layers.positions).toEqual([1, 2, 0]);
+    expect(layers.items.map((layer) => layer.index)).toEqual([0, 1, 2]);
   });
 
   test("removes layer and updates positions", () => {
@@ -54,6 +55,7 @@ describe("Layers", () => {
 
     expect(layers.length).toBe(2);
     expect(layers.positions).toEqual([0, 1]);
+    expect(layers.items.map((layer) => layer.index)).toEqual([0, 1]);
     expect(layers.get(0)!.name).toBe("A");
     expect(layers.get(1)!.name).toBe("C");
   });

@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { ref, shallowRef } from "vue";
 
 import { PaletteOrder } from "~/lib/pattern/";
 import { tools } from "~/lib/tools/";
@@ -39,7 +39,8 @@ export const useEditorStateStore = defineStore(
     const canvasPanelCollapsed = ref(false);
     const canvasPanelSize = ref<number>();
 
-    const selectedTool = ref<PatternEditorTool>(tools.FullStitch);
+    /** Shallow, so the tool can be compared with the ones in `tools` (a deep `ref` would wrap it into a proxy). */
+    const selectedTool = shallowRef<PatternEditorTool>(tools.FullStitch);
     const selectedPaletteItemIndex = ref<number>();
     const selectedLayerIndex = ref(0);
 
