@@ -325,9 +325,8 @@ mod transactions {
     assert_eq!(history.redo_stack_len(), 1);
 
     history.start_transaction();
-    assert!(history.redo_stack_is_empty());
-
     history.push(EditorAction::Mock);
+    assert!(history.redo_stack_is_empty());
     history.push(EditorAction::Mock);
     // The transaction is not ended, so it remains active.
 
@@ -690,5 +689,103 @@ mod transactions {
     assert_eq!(history.undo_depth(), 1);
     history.redo_transaction(&mut embproj).unwrap();
     assert_eq!(history.undo_depth(), 2);
+  }
+}
+
+mod strokes {
+  use embroiderly_pattern::{FullStitch, FullStitchKind, Stitch};
+
+  use super::*;
+  use crate::actions::StitchAction;
+
+  fn add_cross(x: f32) -> EditorAction {
+    EditorAction::Stitch(StitchAction::Add {
+      layer_index: 0,
+      stitch: Stitch::Full(FullStitch {
+        x: x.try_into().unwrap(),
+        y: 0.0.try_into().unwrap(),
+        palindex: 0,
+        kind: FullStitchKind::Full,
+      }),
+      conflicts: None,
+    })
+  }
+
+  fn stroke(history: &mut History, embproj: &mut EmbroiderlyProject, crosses: std::ops::Range<u8>) {
+    history.start_transaction();
+    for x in crosses {
+      perform_and_push(history, add_cross(f32::from(x)), embproj);
+    }
+    history.end_transaction();
+  }
+
+  fn crosses(embproj: &EmbroiderlyProject) -> usize {
+    embproj.pattern.layers[0].fullstitches.len()
+  }
+
+  #[test]
+  fn test_undo_one_cross_then_the_rest() {
+    let mut history = History::default();
+    let mut embproj = EmbroiderlyProject::default();
+    stroke(&mut history, &mut embproj, 0..3);
+    stroke(&mut history, &mut embproj, 3..8);
+    history.push_checkpoint();
+
+    assert!(history.undoes_stroke());
+    history.undo(&mut embproj).unwrap();
+    assert_eq!(crosses(&embproj), 7);
+    assert!(history.is_transaction_split());
+
+    history.undo_transaction(&mut embproj).unwrap();
+    assert_eq!(crosses(&embproj), 3);
+    assert!(!history.is_transaction_split());
+
+    assert!(history.redoes_stroke());
+    history.redo(&mut embproj).unwrap();
+    assert_eq!(crosses(&embproj), 4);
+    assert!(history.is_transaction_split());
+
+    history.redo_transaction(&mut embproj).unwrap();
+    assert_eq!(crosses(&embproj), 8);
+    assert!(!history.is_transaction_split());
+    assert!(!history.has_unsaved_changes());
+  }
+
+  #[test]
+  fn test_last_cross_of_a_stroke_does_not_split_the_previous_one() {
+    let mut history = History::default();
+    let mut embproj = EmbroiderlyProject::default();
+    stroke(&mut history, &mut embproj, 0..3);
+    stroke(&mut history, &mut embproj, 3..4);
+
+    history.undo(&mut embproj).unwrap();
+    assert_eq!(crosses(&embproj), 3);
+    assert!(!history.is_transaction_split());
+  }
+
+  #[test]
+  fn test_other_transactions_are_not_strokes() {
+    let mut history = History::default();
+    let mut embproj = EmbroiderlyProject::default();
+    history.start_transaction();
+    perform_and_push(&mut history, add_cross(0.0), &mut embproj);
+    perform_and_push(&mut history, info_action("A"), &mut embproj);
+    history.end_transaction();
+    assert!(!history.undoes_stroke());
+
+    history.undo_transaction(&mut embproj).unwrap();
+    assert!(!history.redoes_stroke());
+  }
+
+  #[test]
+  fn test_empty_transaction_keeps_undone_steps() {
+    let mut history = History::default();
+    let mut embproj = EmbroiderlyProject::default();
+    stroke(&mut history, &mut embproj, 0..3);
+    history.undo_transaction(&mut embproj).unwrap();
+
+    history.start_transaction();
+    history.end_transaction();
+    assert!(history.redoes_stroke());
   }
 }

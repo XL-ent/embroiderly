@@ -1,7 +1,7 @@
-use embroiderly_pattern::EmbroiderlyProject;
+use embroiderly_pattern::{EmbroiderlyProject, Stitch};
 
 use crate::EditorEvent;
-use crate::actions::EditorAction;
+use crate::actions::{EditorAction, StitchAction};
 use crate::error::Result;
 
 #[cfg(test)]
@@ -26,6 +26,27 @@ enum HistoryEntry {
 struct Transaction {
   id: usize,
   actions: Vec<EditorAction>,
+}
+
+impl HistoryEntry {
+  /// Returns whether the entry is a stroke of crosses (see `is_stroke`).
+  fn is_stroke(&self) -> bool {
+    matches!(self, Self::Transaction(transaction) if is_stroke(&transaction.actions))
+  }
+}
+
+/// Returns whether the actions only draw full or part stitches, i.e. they were made by one stroke of a stitch tool.
+fn is_stroke(actions: &[EditorAction]) -> bool {
+  !actions.is_empty()
+    && actions.iter().all(|action| {
+      matches!(
+        action,
+        EditorAction::Stitch(StitchAction::Add {
+          stitch: Stitch::Full(_) | Stitch::Part(_),
+          ..
+        })
+      )
+    })
 }
 
 impl History {
@@ -69,12 +90,37 @@ impl History {
     self.redo_stack.is_empty()
   }
 
+  /// Returns whether the next step to undo is a stroke of crosses. Such a stroke can be undone cross by cross,
+  /// while other transactions (e.g. of the eraser) make sense only as a whole.
+  #[must_use]
+  pub fn undoes_stroke(&self) -> bool {
+    match &self.active_transaction {
+      Some(actions) if !actions.is_empty() => is_stroke(actions),
+      _ => last_step(&self.undo_stack).is_some_and(HistoryEntry::is_stroke),
+    }
+  }
+
+  /// Returns whether the next step to redo is a stroke of crosses.
+  #[must_use]
+  pub fn redoes_stroke(&self) -> bool {
+    last_step(&self.redo_stack).is_some_and(HistoryEntry::is_stroke)
+  }
+
+  /// Returns whether a transaction is undone only partly: some of its actions can be undone and the others redone.
+  #[must_use]
+  pub fn is_transaction_split(&self) -> bool {
+    matches!(
+      (last_step(&self.undo_stack), last_step(&self.redo_stack)),
+      (Some(HistoryEntry::Transaction(undo)), Some(HistoryEntry::Transaction(redo))) if undo.id == redo.id
+    )
+  }
+
   /// Creates a new transaction.
   /// After calling this method, all actions pushed to the history will be part of this transaction until `end_transaction` is called.
   pub fn start_transaction(&mut self) {
     if self.active_transaction.is_none() {
+      // Undone steps are dropped by the first action, so an empty transaction doesn't lose them.
       self.active_transaction = Some(Vec::new());
-      self.redo_stack.clear();
     }
   }
 
@@ -344,4 +390,12 @@ impl History {
       .last()
       .is_none_or(|entry| matches!(entry, HistoryEntry::Checkpoint))
   }
+}
+
+/// Returns the last entry of a stack which isn't a checkpoint.
+fn last_step(stack: &[HistoryEntry]) -> Option<&HistoryEntry> {
+  stack
+    .iter()
+    .rev()
+    .find(|entry| !matches!(entry, HistoryEntry::Checkpoint))
 }

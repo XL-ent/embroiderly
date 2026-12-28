@@ -70,6 +70,10 @@ export class EditorWrapper {
      */
     hasUnsavedChanges(project_id: string): boolean;
     /**
+     * Returns whether a transaction is undone only partly.
+     */
+    isTransactionSplit(project_id: string): boolean;
+    /**
      * Returns the Borsh-serialized `EmbroiderlyProject`.
      * If the pattern is not in memory, it is automatically restored from IndexedDB before being returned.
      */
@@ -102,6 +106,10 @@ export class EditorWrapper {
      * Redoes the last undone edit or transaction in the pattern with the given ID.
      */
     redo(project_id: string, single: boolean): Promise<void>;
+    /**
+     * Returns whether the next step to redo is a stroke of crosses.
+     */
+    redoesStroke(project_id: string): boolean;
     /**
      * Removes the layer at the given index.
      */
@@ -174,6 +182,10 @@ export class EditorWrapper {
      * Returns the number of steps which can be undone in the pattern with the given ID.
      */
     undoDepth(project_id: string): number;
+    /**
+     * Returns whether the next step to undo is a stroke of crosses, which can be undone cross by cross.
+     */
+    undoesStroke(project_id: string): boolean;
     /**
      * Updates display settings.
      */
@@ -301,59 +313,6 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
-    readonly __wbg_editorwrapper_free: (a: number, b: number) => void;
-    readonly __wbg_get_openpatternresult_id: (a: number) => [number, number];
-    readonly __wbg_get_openpatternresult_snapshot: (a: number) => [number, number];
-    readonly __wbg_get_openpatternresult_title: (a: number) => [number, number];
-    readonly __wbg_openpatternresult_free: (a: number, b: number) => void;
-    readonly __wbg_set_openpatternresult_id: (a: number, b: number, c: number) => void;
-    readonly __wbg_set_openpatternresult_snapshot: (a: number, b: number, c: number) => void;
-    readonly __wbg_set_openpatternresult_title: (a: number, b: number, c: number) => void;
-    readonly editorwrapper_addLayer: (a: number, b: number, c: number) => any;
-    readonly editorwrapper_addPaletteItem: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly editorwrapper_addPattern: (a: number, b: number, c: number) => any;
-    readonly editorwrapper_addStitch: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
-    readonly editorwrapper_closePattern: (a: number, b: number, c: number, d: number) => any;
-    readonly editorwrapper_create: (a: any) => any;
-    readonly editorwrapper_createPattern: (a: number, b: number, c: number) => any;
-    readonly editorwrapper_cropFabricToStitches: (a: number, b: number, c: number) => any;
-    readonly editorwrapper_detachPattern: (a: number, b: number, c: number) => [number, number];
-    readonly editorwrapper_endTransaction: (a: number, b: number, c: number) => any;
-    readonly editorwrapper_exportPattern: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly editorwrapper_getFileHandle: (a: number, b: number, c: number) => any;
-    readonly editorwrapper_hasUnsavedChanges: (a: number, b: number, c: number) => [number, number, number];
-    readonly editorwrapper_loadPattern: (a: number, b: number, c: number) => any;
-    readonly editorwrapper_mergePaletteItems: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly editorwrapper_moveLayer: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly editorwrapper_openPattern: (a: number, b: any) => any;
-    readonly editorwrapper_openPatternFromData: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly editorwrapper_redo: (a: number, b: number, c: number, d: number) => any;
-    readonly editorwrapper_removeLayer: (a: number, b: number, c: number, d: number) => any;
-    readonly editorwrapper_removePaletteItems: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly editorwrapper_removeReferenceImage: (a: number, b: number, c: number) => any;
-    readonly editorwrapper_removeStitch: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
-    readonly editorwrapper_removeStitchAt: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
-    readonly editorwrapper_renameLayer: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
-    readonly editorwrapper_reorderPaletteItems: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly editorwrapper_replaceStitches: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => any;
-    readonly editorwrapper_savePattern: (a: number, b: number, c: number, d: number) => any;
-    readonly editorwrapper_setAutoSaveInterval: (a: number, b: number) => void;
-    readonly editorwrapper_setPaletteItemSymbol: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly editorwrapper_setPaletteItemThread: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly editorwrapper_setReferenceImage: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly editorwrapper_sortPalette: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly editorwrapper_startTransaction: (a: number, b: number, c: number) => any;
-    readonly editorwrapper_undo: (a: number, b: number, c: number, d: number) => any;
-    readonly editorwrapper_undoDepth: (a: number, b: number, c: number) => [number, number, number];
-    readonly editorwrapper_updateDisplaySettings: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly editorwrapper_updateFabric: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly editorwrapper_updateGrid: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly editorwrapper_updateGuides: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly editorwrapper_updateLayerVisibility: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
-    readonly editorwrapper_updatePaletteDisplaySettings: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly editorwrapper_updatePatternInfo: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly editorwrapper_updatePatternPdf: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly editorwrapper_updateReferenceImageSettings: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly __wbg_filemanager_free: (a: number, b: number) => void;
     readonly __wbg_get_groupedfileslist_custom: (a: number) => [number, number];
     readonly __wbg_get_groupedfileslist_system: (a: number) => [number, number];
@@ -377,6 +336,62 @@ export interface InitOutput {
     readonly filemanager_saveFabricColors: (a: number, b: number, c: number) => any;
     readonly filemanager_savePatternTemplate: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly init: () => void;
+    readonly __wbg_editorwrapper_free: (a: number, b: number) => void;
+    readonly __wbg_get_openpatternresult_id: (a: number) => [number, number];
+    readonly __wbg_get_openpatternresult_snapshot: (a: number) => [number, number];
+    readonly __wbg_get_openpatternresult_title: (a: number) => [number, number];
+    readonly __wbg_openpatternresult_free: (a: number, b: number) => void;
+    readonly __wbg_set_openpatternresult_id: (a: number, b: number, c: number) => void;
+    readonly __wbg_set_openpatternresult_snapshot: (a: number, b: number, c: number) => void;
+    readonly __wbg_set_openpatternresult_title: (a: number, b: number, c: number) => void;
+    readonly editorwrapper_addLayer: (a: number, b: number, c: number) => any;
+    readonly editorwrapper_addPaletteItem: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly editorwrapper_addPattern: (a: number, b: number, c: number) => any;
+    readonly editorwrapper_addStitch: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
+    readonly editorwrapper_closePattern: (a: number, b: number, c: number, d: number) => any;
+    readonly editorwrapper_create: (a: any) => any;
+    readonly editorwrapper_createPattern: (a: number, b: number, c: number) => any;
+    readonly editorwrapper_cropFabricToStitches: (a: number, b: number, c: number) => any;
+    readonly editorwrapper_detachPattern: (a: number, b: number, c: number) => [number, number];
+    readonly editorwrapper_endTransaction: (a: number, b: number, c: number) => any;
+    readonly editorwrapper_exportPattern: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly editorwrapper_getFileHandle: (a: number, b: number, c: number) => any;
+    readonly editorwrapper_hasUnsavedChanges: (a: number, b: number, c: number) => [number, number, number];
+    readonly editorwrapper_isTransactionSplit: (a: number, b: number, c: number) => [number, number, number];
+    readonly editorwrapper_loadPattern: (a: number, b: number, c: number) => any;
+    readonly editorwrapper_mergePaletteItems: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly editorwrapper_moveLayer: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly editorwrapper_openPattern: (a: number, b: any) => any;
+    readonly editorwrapper_openPatternFromData: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly editorwrapper_redo: (a: number, b: number, c: number, d: number) => any;
+    readonly editorwrapper_redoesStroke: (a: number, b: number, c: number) => [number, number, number];
+    readonly editorwrapper_removeLayer: (a: number, b: number, c: number, d: number) => any;
+    readonly editorwrapper_removePaletteItems: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly editorwrapper_removeReferenceImage: (a: number, b: number, c: number) => any;
+    readonly editorwrapper_removeStitch: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
+    readonly editorwrapper_removeStitchAt: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
+    readonly editorwrapper_renameLayer: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
+    readonly editorwrapper_reorderPaletteItems: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly editorwrapper_replaceStitches: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => any;
+    readonly editorwrapper_savePattern: (a: number, b: number, c: number, d: number) => any;
+    readonly editorwrapper_setAutoSaveInterval: (a: number, b: number) => void;
+    readonly editorwrapper_setPaletteItemSymbol: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly editorwrapper_setPaletteItemThread: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly editorwrapper_setReferenceImage: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly editorwrapper_sortPalette: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly editorwrapper_startTransaction: (a: number, b: number, c: number) => any;
+    readonly editorwrapper_undo: (a: number, b: number, c: number, d: number) => any;
+    readonly editorwrapper_undoDepth: (a: number, b: number, c: number) => [number, number, number];
+    readonly editorwrapper_undoesStroke: (a: number, b: number, c: number) => [number, number, number];
+    readonly editorwrapper_updateDisplaySettings: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly editorwrapper_updateFabric: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly editorwrapper_updateGrid: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly editorwrapper_updateGuides: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly editorwrapper_updateLayerVisibility: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
+    readonly editorwrapper_updatePaletteDisplaySettings: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly editorwrapper_updatePatternInfo: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly editorwrapper_updatePatternPdf: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly editorwrapper_updateReferenceImageSettings: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly wasm_bindgen_778a630657bcc6d7___convert__closures_____invoke___wasm_bindgen_778a630657bcc6d7___JsValue__core_6a51abefd5362b2___result__Result_____wasm_bindgen_778a630657bcc6d7___JsError___true_: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_778a630657bcc6d7___convert__closures_____invoke___web_sys_a30601e563a6f03b___features__gen_Event__Event__core_6a51abefd5362b2___result__Result_____web_sys_a30601e563a6f03b___features__gen_Event__Event___true_: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_778a630657bcc6d7___convert__closures_____invoke___js_sys_462ce64612d36907___IteratorNext__core_6a51abefd5362b2___result__Result_____wasm_bindgen_778a630657bcc6d7___JsError___true_: (a: number, b: number, c: any) => [number, number];

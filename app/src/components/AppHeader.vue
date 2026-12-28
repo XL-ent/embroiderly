@@ -387,7 +387,7 @@ useEventListener(document, "keydown", handleSelectionKeys);
 
 useShortcuts({
   // `Control+Shift+Z` (the redo button's shortcut) is the main redo shortcut; `Control+Y` is kept as an alternative.
-  "Control+Y": () => selectionStore.redo(),
+  "Control+Y": (event) => (event?.repeat ? selectionStore.finishStroke("redo") : selectionStore.redo()),
   "Control+Home": () => {
     const first = patternFileStore.openedPatterns.at(0);
     if (first) patternFileStore.switchPattern(first.id);
@@ -455,6 +455,7 @@ useShortcuts({
             shortcut="Control+Z"
             :tooltip="$t('history-undo')"
             @click="() => selectionStore.undo()"
+            @hold="() => selectionStore.finishStroke('undo')"
           />
           <ButtonIcon
             data-testid="redo-button"
@@ -464,6 +465,7 @@ useShortcuts({
             shortcut="Control+Shift+Z"
             :tooltip="$t('history-redo')"
             @click="() => selectionStore.redo()"
+            @hold="() => selectionStore.finishStroke('redo')"
           />
           <Separator orientation="vertical" />
         </template>

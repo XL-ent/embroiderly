@@ -125,6 +125,24 @@ impl Editor {
     Ok(history.undo_depth())
   }
 
+  /// Returns whether the next step to undo is a stroke of crosses, which can be undone cross by cross.
+  pub fn undoes_stroke(&self, id: &EmbroiderlyProjectId) -> Result<bool> {
+    let history = self.histories.get(id).ok_or(Error::PatternNotFound(*id))?;
+    Ok(history.undoes_stroke())
+  }
+
+  /// Returns whether the next step to redo is a stroke of crosses.
+  pub fn redoes_stroke(&self, id: &EmbroiderlyProjectId) -> Result<bool> {
+    let history = self.histories.get(id).ok_or(Error::PatternNotFound(*id))?;
+    Ok(history.redoes_stroke())
+  }
+
+  /// Returns whether a transaction is undone only partly.
+  pub fn is_transaction_split(&self, id: &EmbroiderlyProjectId) -> Result<bool> {
+    let history = self.histories.get(id).ok_or(Error::PatternNotFound(*id))?;
+    Ok(history.is_transaction_split())
+  }
+
   /// Checks if the pattern has unsaved changes.
   pub fn has_unsaved_changes(&self, id: &EmbroiderlyProjectId) -> Result<bool> {
     let history = self.histories.get(id).ok_or(Error::PatternNotFound(*id))?;

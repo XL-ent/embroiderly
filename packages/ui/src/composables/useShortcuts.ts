@@ -35,7 +35,7 @@ export function provideShortcutsContext(defaultOptions?: MaybeRefOrGetter<Shortc
  * Everything else is a sequence (e.g. `P-T-L` -> `['P', 'T', 'L']`, `Shift+V-M` -> `['Shift+V', 'M']`, `F` -> `['F']`).
  */
 export function useShortcuts(
-  shortcuts: MaybeRefOrGetter<Record<string, () => void>>,
+  shortcuts: MaybeRefOrGetter<Record<string, (event?: KeyboardEvent) => void>>,
   commonOptions?: MaybeRefOrGetter<ShortcutsOptions>,
 ) {
   const combinations: UseHotkeyDefinition[] = [];
