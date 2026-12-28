@@ -27,8 +27,11 @@ import { readPatternMeta, withPatternImages, withPatternMeta } from "~/pdf-expor
 import type { PatternImageChanges, PatternMeta } from "~/pdf-export/lib/meta/";
 import { MetricsService } from "~/services";
 
+import { useEditorStateStore } from "./useEditorStateStore.ts";
+
 export const usePatternStore = defineStore("embroiderly-pattern", () => {
   const { editor, events } = useEditor();
+  const editorStateStore = useEditorStateStore();
 
   const pattern = shallowRef(new Pattern());
 
@@ -209,12 +212,18 @@ export const usePatternStore = defineStore("embroiderly-pattern", () => {
     await editor.moveLayer(pattern.value.id, oldPosition, newPosition);
     MetricsService.captureLayerMoved();
   }
+  // Layers are also added and removed by undo and redo, so the selected layer is kept up to date here.
   events.on("layers:add", ({ index, layer }) => {
+    const appended = index === pattern.value.layers.length;
     pattern.value.insertLayer(index, layer);
+    if (!appended && index <= editorStateStore.selectedLayerIndex) editorStateStore.selectedLayerIndex++;
     triggerRef(pattern);
   });
   events.on("layers:remove", (layerIndex) => {
     pattern.value.removeLayer(layerIndex);
+    const selected = editorStateStore.selectedLayerIndex;
+    if (layerIndex < selected) editorStateStore.selectedLayerIndex--;
+    else if (layerIndex === selected) editorStateStore.selectedLayerIndex = pattern.value.layers.positions[0] ?? 0;
     triggerRef(pattern);
   });
   events.on("layers:rename", ({ layerIndex, name }) => {

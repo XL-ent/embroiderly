@@ -67,7 +67,8 @@ describe("EditorWorkspaceToolbar", () => {
       expect(item(id)!.checkVisibility()).toBe(true);
       expect(item(id)!.querySelector('[aria-haspopup="menu"]')).toBeNull();
       await userEvent.keyboard(key);
-      await expect.poll(() => editorState.selectedTool.name).toBe(tool.name);
+      // The very same object, not a reactive proxy: the workspace compares the selected tool with the ones in `tools`.
+      await expect.poll(() => editorState.selectedTool === tool).toBe(true);
     }
   });
 

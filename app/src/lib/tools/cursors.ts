@@ -1,6 +1,9 @@
 /** The size of icons in the sprite. */
 const ICON_SIZE = 24;
 
+/** Cursors which are drawn smaller than their icons, so they cover fewer cells. */
+const SIZES: Record<string, number> = { eraser: 18 };
+
 /** The size of the cursors which combine an arrow with the icon of the tool. */
 const ARROW_WITH_ICON_SIZE = 32;
 
@@ -13,8 +16,6 @@ const ARROW_TIP: [x: number, y: number] = [2, 2];
 /** Icons with a natural "tip", which are used as the cursor by themselves: the position of the tip. */
 const HOTSPOTS: Record<string, [x: number, y: number]> = {
   eyedropper: [2, 22],
-  // The falling drop.
-  fill: [19, 16],
   // The rubbing edge.
   eraser: [7, 20],
   move: [12, 12],
@@ -32,7 +33,12 @@ export function createToolCursor(icon: string, content: string) {
   const outlined = (content: string, transform = "") =>
     `<g color="black" stroke="white" stroke-width="1.5" paint-order="stroke"${transform}>${content}</g>`;
 
-  if (hotspot) return cursorValue(ICON_SIZE, outlined(content), hotspot, "crosshair");
+  if (hotspot) {
+    const size = SIZES[icon] ?? ICON_SIZE;
+    const scale = size / ICON_SIZE;
+    const [x, y] = hotspot;
+    return cursorValue(size, outlined(content), [Math.round(x * scale), Math.round(y * scale)], "crosshair", ICON_SIZE);
+  }
   return cursorValue(
     ARROW_WITH_ICON_SIZE,
     ARROW + outlined(content, ' transform="translate(14 14) scale(0.667)"'),
@@ -41,12 +47,12 @@ export function createToolCursor(icon: string, content: string) {
   );
 }
 
-function cursorValue(size: number, content: string, [x, y]: [number, number], fallback: string) {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${content}</svg>`;
+function cursorValue(size: number, content: string, [x, y]: [number, number], fallback: string, viewBox = size) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${viewBox} ${viewBox}">${content}</svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${x} ${y}, ${fallback}`;
 }
 
-/** The cursor of the stitch tools: only the arrow, so nothing covers the cells around it. */
+/** The cursor of the tools which paint cells: only the arrow, so nothing covers the cells around it. */
 export const ARROW_CURSOR = cursorValue(20, ARROW, ARROW_TIP, "default");
 
 let sprite: Promise<Document> | undefined;

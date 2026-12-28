@@ -14,6 +14,12 @@ describe("createToolCursor", () => {
     expect(decode(cursor)).toContain('width="24"');
   });
 
+  test("draws the eraser smaller and scales its hotspot", () => {
+    const cursor = createToolCursor("eraser", PATH);
+    expect(cursor).toMatch(/^url\("data:image\/svg\+xml,[^"]+"\) 5 15, crosshair$/u);
+    expect(decode(cursor)).toContain('width="18" height="18" viewBox="0 0 24 24"');
+  });
+
   test("draws an arrow with the tip at the hotspot for icons without a tip", () => {
     const cursor = createToolCursor("select-lasso", PATH);
     expect(cursor).toMatch(/^url\("data:image\/svg\+xml,[^"]+"\) 2 2, default$/u);

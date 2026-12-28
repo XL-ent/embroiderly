@@ -525,6 +525,7 @@ export class PatternView extends Container {
 
   addLayer(layerIndex: number) {
     const lc = createLayerContainers(layerIndex);
+    this.#shiftLayerContainers((index) => (index >= layerIndex ? index + 1 : index));
     this.#layerContainers.set(layerIndex, lc);
 
     const layer = this.#layers.get(layerIndex);
@@ -538,9 +539,15 @@ export class PatternView extends Container {
     if (!lc) return;
 
     this.#layerContainers.delete(layerIndex);
+    this.#shiftLayerContainers((index) => (index > layerIndex ? index - 1 : index));
     for (const container of Object.values(lc)) container.destroy({ children: true });
 
     this.#rebuildSceneGraph();
+  }
+
+  /** Moves the containers to the new indexes of their layers. */
+  #shiftLayerContainers(shift: (index: number) => number) {
+    this.#layerContainers = new Map([...this.#layerContainers].map(([index, lc]) => [shift(index), lc]));
   }
 
   updateLayerVisibility(layerIndex: number) {

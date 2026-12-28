@@ -156,6 +156,18 @@ mod layers {
       assert_eq!(layers[0].name, "Inserted");
       assert_eq!(layers[1].name, "");
     }
+
+    #[test]
+    fn inserts_removed_layer_back_at_its_visual_position() {
+      let mut layers = Layers::default();
+      layers.push(Layer::new("B"));
+      layers.push(Layer::new("C"));
+
+      let removed = layers.remove(1);
+      layers.insert(1, removed);
+
+      assert_eq!(layers.positions(), &[2, 1, 0]);
+    }
   }
 
   mod ordering {

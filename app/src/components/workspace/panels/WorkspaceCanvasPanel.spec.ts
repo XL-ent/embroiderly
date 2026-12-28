@@ -7,6 +7,8 @@ import { defineComponent } from "vue";
 
 import { DisplayMode, Layer, Layers, Pattern } from "~/lib/pattern/";
 import { useEditorStateStore, usePatternStore } from "~/stores/";
+import type { EditorContext } from "~/wasm/";
+import { createMockEditorContext } from "~test-utils/mock-editor-context.ts";
 import { renderComponent } from "~test-utils/render-component.ts";
 
 import WorkspaceCanvasPanel from "./WorkspaceCanvasPanel.vue";
@@ -239,6 +241,40 @@ describe("WorkspaceCanvasPanel", () => {
 
       expect(usePatternStore().showRulers).toHaveBeenCalledTimes(1);
     });
+  });
+
+  test("keeps the selected layer valid when layers are added and removed by undo and redo", async () => {
+    const editorContext = createMockEditorContext();
+    const { events } = editorContext;
+    const layers = new Layers([new Layer(0, { name: "A" }), new Layer(1, { name: "B" }), new Layer(2, { name: "C" })]);
+    layers.positions = [2, 1, 0];
+    const screen = await renderComponent(WorkspaceCanvasPanelWrapper, {
+      editorContext: editorContext as unknown as EditorContext,
+      pinia: {
+        initialState: {
+          "embroiderly-pattern": { pattern: new Pattern({ id: uuidV4(), layers }) },
+          "embroiderly-pattern-editor-state": { selectedLayerIndex: 2 },
+        },
+      },
+    });
+    const editorState = useEditorStateStore();
+    const selected = () => screen.getByRole("treeitem", { selected: true });
+
+    // The selected layer is shifted by the ones below it.
+    events.emit("layers:remove", 0);
+    expect(editorState.selectedLayerIndex).toBe(1);
+    await expect.element(selected()).toHaveTextContent("C");
+    events.emit("layers:add", { index: 0, layer: new Layer(0, { name: "A" }) });
+    expect(editorState.selectedLayerIndex).toBe(2);
+
+    // The selected layer is removed, so the top one is selected.
+    events.emit("layers:remove", 2);
+    expect(editorState.selectedLayerIndex).toBe(1);
+    await expect.element(selected()).toHaveTextContent("B");
+
+    // A new layer doesn't become selected.
+    events.emit("layers:add", { index: 2, layer: new Layer(2, { name: "D" }) });
+    expect(editorState.selectedLayerIndex).toBe(1);
   });
 
   describe.each([{ mode: "expanded" as const }, { mode: "collapsed" as const }])(
