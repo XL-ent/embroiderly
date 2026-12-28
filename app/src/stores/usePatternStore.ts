@@ -329,14 +329,23 @@ export const usePatternStore = defineStore("embroiderly-pattern", () => {
     await updatePatternPdf(new PatternPdf({ ...pdf, files }));
   }
 
+  /** Undoes the last step. By default, crosses are undone one by one and everything else as a whole. */
   async function undo(options?: { single?: boolean }) {
     if (pattern.value.isNil) return;
-    await editor.undo(pattern.value.id, options?.single ?? false);
+    const { id } = pattern.value;
+    await editor.undo(id, options?.single ?? editor.undoesStroke(id));
   }
 
+  /** Redoes the last undone step, in the same way as `undo`. */
   async function redo(options?: { single?: boolean }) {
     if (pattern.value.isNil) return;
-    await editor.redo(pattern.value.id, options?.single ?? false);
+    const { id } = pattern.value;
+    await editor.redo(id, options?.single ?? editor.redoesStroke(id));
+  }
+
+  /** Whether the last stroke is undone only partly. */
+  function isStrokeSplit() {
+    return !pattern.value.isNil && editor.isTransactionSplit(pattern.value.id);
   }
 
   /** The number of steps which can be undone. */
@@ -391,6 +400,7 @@ export const usePatternStore = defineStore("embroiderly-pattern", () => {
     updatePatternMeta,
     undo,
     redo,
+    isStrokeSplit,
     undoDepth,
     startTransaction,
     endTransaction,

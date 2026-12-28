@@ -374,6 +374,27 @@ impl EditorWrapper {
     self.undo_depth_impl(project_id)
   }
 
+  /// Returns whether the next step to undo is a stroke of crosses, which can be undone cross by cross.
+  #[wasm_bindgen(js_name = "undoesStroke")]
+  pub fn undoes_stroke(&self, project_id: &str) -> Result<bool, Error> {
+    let project_id = project_id.parse::<EmbroiderlyProjectId>()?;
+    Ok(self.run(|editor| editor.undoes_stroke(&project_id))?)
+  }
+
+  /// Returns whether the next step to redo is a stroke of crosses.
+  #[wasm_bindgen(js_name = "redoesStroke")]
+  pub fn redoes_stroke(&self, project_id: &str) -> Result<bool, Error> {
+    let project_id = project_id.parse::<EmbroiderlyProjectId>()?;
+    Ok(self.run(|editor| editor.redoes_stroke(&project_id))?)
+  }
+
+  /// Returns whether a transaction is undone only partly.
+  #[wasm_bindgen(js_name = "isTransactionSplit")]
+  pub fn is_transaction_split(&self, project_id: &str) -> Result<bool, Error> {
+    let project_id = project_id.parse::<EmbroiderlyProjectId>()?;
+    Ok(self.run(|editor| editor.is_transaction_split(&project_id))?)
+  }
+
   /// Checks if the pattern with the given ID has unsaved changes.
   #[wasm_bindgen(js_name = "hasUnsavedChanges")]
   pub fn has_unsaved_changes(&self, project_id: &str) -> Result<bool, Error> {

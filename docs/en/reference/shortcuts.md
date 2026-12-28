@@ -144,8 +144,8 @@ If you wait longer, the sequence resets and you'll need to start over.
 
 ## Editing & History
 
-- `Ctrl+Z` - Undo the last action.
-- `Ctrl+Shift+Z` (or `Ctrl+Y`) - Redo the previously undone action.
+- `Ctrl+Z` - Undo the last action. Crosses are undone one by one; hold it to undo the rest of the stroke.
+- `Ctrl+Shift+Z` (or `Ctrl+Y`) - Redo the previously undone action. Hold it to redo the rest of the stroke.
 
 > [!TIP]
 > Full, petite, half and quarter stitches are undone one by one, even if you have drawn them within a single move.

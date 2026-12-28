@@ -332,17 +332,37 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     }
   }
 
+  /** The stroke which the last undo or redo has split, to finish it when the shortcut is held. */
+  let splitStroke: { id: string; by: "undo" | "redo" } | undefined;
+
+  /** Undoes or redoes the rest of the stroke, if the last cross of it was just undone or redone. */
+  function finishStroke(by: "undo" | "redo") {
+    return enqueue(async () => {
+      const split = splitStroke;
+      if (split?.by !== by || split.id !== patternStore.pattern.id || !patternStore.isStrokeSplit()) return;
+      splitStroke = undefined;
+      await replayPattern(() => patternStore[by]({ single: false }));
+    });
+  }
+
   /** Undoes the last action: a change of the selection, of the pattern, or of both. */
   function undo() {
     // A change which isn't applied yet is the last action.
-    if (pendingChange?.cancel()) return Promise.resolve();
+    if (pendingChange?.cancel()) {
+      splitStroke = undefined;
+      return Promise.resolve();
+    }
     return enqueue(async () => {
+      splitStroke = undefined;
       const { id, isNil } = patternStore.pattern;
       if (isNil) return;
       const history = historyOf(id);
       const entry = history.nextUndo(patternStore.undoDepth());
-      if (!entry || entry.from !== entry.to) await replayPattern(patternStore.undo);
-      if (!entry) return;
+      if (!entry || entry.from !== entry.to) await replayPattern(() => patternStore.undo());
+      if (!entry) {
+        if (patternStore.isStrokeSplit()) splitStroke = { id, by: "undo" };
+        return;
+      }
       history.undone(entry);
       restore(id, entry.before);
     });
@@ -351,14 +371,20 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
   /** Redoes the last undone action. */
   function redo() {
     return enqueue(async () => {
+      splitStroke = undefined;
       const { id, isNil } = patternStore.pattern;
       if (isNil) return;
       const history = historyOf(id);
       const depth = patternStore.undoDepth();
-      const entry = history.nextRedo(depth);
-      if (!entry && !history.canRedoPattern(depth)) return;
-      if (!entry || entry.from !== entry.to) await replayPattern(patternStore.redo);
-      if (!entry) return;
+      // The undo depth doesn't change until the whole stroke is undone, and the rest of it goes before any other step.
+      const isStrokeSplit = patternStore.isStrokeSplit();
+      const entry = isStrokeSplit ? undefined : history.nextRedo(depth);
+      if (!entry && !isStrokeSplit && !history.canRedoPattern(depth)) return;
+      if (!entry || entry.from !== entry.to) await replayPattern(() => patternStore.redo());
+      if (!entry) {
+        if (patternStore.isStrokeSplit()) splitStroke = { id, by: "redo" };
+        return;
+      }
       history.redone(entry);
       restore(id, entry.after);
     });
@@ -587,6 +613,7 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     hasClipboard,
     setActive,
     undo,
+    finishStroke,
     redo,
     selectAll,
     clear,

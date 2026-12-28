@@ -16,6 +16,12 @@ export interface ButtonIconProps
   /** The tooltip text. */
   tooltip: string;
 
+  /**
+   * Called instead of `onClick` when the shortcut is held (on every auto-repeat of the key).
+   * Without it, holding the shortcut repeats the click.
+   */
+  onHold?: () => void;
+
   /** Additional options for the tooltip. */
   tooltipOptions?: Omit<TooltipProps, "text" | "disabled" | "delayDuration">;
 }
@@ -54,8 +60,9 @@ const tooltipProps = computed<TooltipProps>(() => ({
 useShortcuts(() => {
   if (!props.shortcut || !props.onClick) return {};
   return {
-    [props.shortcut]: () => {
+    [props.shortcut]: (keyboardEvent) => {
       if (props.disabled) return;
+      if (keyboardEvent?.repeat && props.onHold) return props.onHold();
 
       const event = new MouseEvent("click");
 

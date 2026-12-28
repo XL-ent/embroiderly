@@ -71,12 +71,17 @@ export class StitchTool implements PatternEditorTool {
   }
 
   /**
-   * Whether all stitches drawn in one stroke are undone together.
-   * Only back stitches are: a stroke draws one continuous line.
-   * Full and part stitches are undone one by one, even if they were drawn in one stroke.
+   * Whether the stitches drawn in one stroke make one group in the history.
+   * A line of back stitches is always undone as a whole.
+   * Full and part stitches are undone one by one, or all at once when the undo shortcut is held.
    */
   private get groupsStroke() {
-    return this.kind === LineStitchKind.Back;
+    return this.kind === LineStitchKind.Back || this.placesOnMove;
+  }
+
+  /** Whether the tool draws full or part stitches while the pointer moves. */
+  private get placesOnMove() {
+    return ([...Object.values(FullStitchKind), ...Object.values(PartStitchKind)] as StitchKind[]).includes(this.kind);
   }
 
   /** Whether a transaction is open for the current stroke. */
@@ -87,7 +92,9 @@ export class StitchTool implements PatternEditorTool {
 
     if (this.isFirstRun && this.groupsStroke && !this.inTransaction) {
       this.inTransaction = true;
-      await api.startTransaction();
+      // It isn't awaited here: the calls are run in order, and after a quick click the release would close
+      // the transaction before the stitch is added.
+      void api.startTransaction();
     }
 
     const { x, y } = adjustStitchCoordinate(end, this.kind, this.options?.corner);
