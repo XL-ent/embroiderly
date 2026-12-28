@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { Fabric, FullStitch, FullStitchKind, Layer, Pattern } from "~/lib/pattern/";
+import { Fabric, FullStitch, FullStitchKind, Layer, PaletteItem, Pattern } from "~/lib/pattern/";
 import { SelectionMask } from "~/lib/selection/";
 
 import { SelectionShape, SelectionTool } from "./selection.tool.ts";
@@ -118,5 +118,25 @@ describe("SelectionTool", () => {
     tool.release(session.context("pointerup", { x: 1.5, y: 1.5 }, { x: 1.5, y: 1.5 }));
     // An empty pattern: all empty cells are connected.
     expect(session.get()?.size).toBe(12);
+  });
+
+  test("magic wand: with a tolerance, selects similar colors and can be repeated with another one", () => {
+    const pattern = createPattern();
+    pattern.insertLayer(0, new Layer(0));
+    for (const [i, color] of ["FF0000", "E01010", "0000FF"].entries()) {
+      const item = new PaletteItem(i, { brand: "", number: `${i}`, name: "", color, blends: null, symbol: null });
+      pattern.insertPaletteItem(i, item);
+      pattern.addStitch(0, new FullStitch({ x: i, y: 0, palindex: i, kind: FullStitchKind.Full }));
+    }
+    const session = createSession(pattern);
+    const used = vi.fn();
+    const context = session.context("pointerdown", { x: 0, y: 0 }, { x: 0, y: 0 });
+    context.ui.selection.wand = { tolerance: 0.4, used };
+
+    new SelectionTool(SelectionShape.MagicWand).main(context);
+    expect(rows(session.get())).toEqual(["##..", "....", "...."]);
+
+    const repeat = used.mock.calls[0]![0] as (tolerance: number) => SelectionMask;
+    expect(rows(repeat(0))).toEqual(["#...", "....", "...."]);
   });
 });

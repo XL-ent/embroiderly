@@ -333,6 +333,31 @@ updater-unsaved-changes =
   .title = Unsaved Changes
   .description = The update cannot be installed until you save and close all open patterns.
 
+## Color correction panel.
+
+color-correction = Color Correction
+color-correction-close = Close color correction
+color-correction-scope-selection = Selected: { $count }
+color-correction-scope-layer = Whole layer: { $count }
+color-correction-floating = The first change places the fragment.
+color-correction-shrink = Shrink the selection by one stitch
+color-correction-grow = Expand the selection by one stitch
+color-correction-tolerance = Wand tolerance
+color-correction-brightness = Brightness
+color-correction-contrast = Contrast
+color-correction-saturation = Saturation
+color-correction-target = Recolor to
+color-correction-target-pick = Pick a color with the eyedropper
+color-correction-target-pick-hint = Click a stitch or a color in the palette.
+color-correction-target-select-hint = Select an area first.
+color-correction-target-remove = Remove the color
+color-correction-strength = Strength
+color-correction-shading = Light and shadow
+color-correction-shades = Shades
+color-correction-palette-only = Only colors from the palette
+color-correction-apply = Apply
+color-correction-reset = Cancel
+
 ## Canvas panel.
 
 canvas-panel = Canvas Panel

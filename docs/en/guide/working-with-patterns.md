@@ -144,6 +144,26 @@ Beads work the same way as French knots.
 
 Hold `Ctrl` while drawing to rotate the bead 90 degrees.
 
+### Color Correction
+
+The **Color Correction** panel changes the colors of the selected stitches, or of the whole active layer without a selection.
+Open it from the **Tools** menu, with the button on the toolbar or on the canvas panel, or by pressing `Alt+C`.
+
+- **Brightness**, **Contrast** and **Saturation** change all colors for which there are other threads.
+- **Recolor to** turns the area into shades of one color.
+  Press the eyedropper, then click a stitch or a color in the palette.
+  **Strength** sets how close the colors get to the chosen one, **Light and shadow** keeps light and dark places, and **Shades** limits the number of threads.
+- The **−1** and **+1** buttons shrink and expand the selection by one stitch.
+- **Wand tolerance** appears when the magic wand is selected: while the panel is open, the wand selects similar colors too.
+- **Only colors from the palette** adds no new threads.
+
+At first, the changes are only shown on the canvas.
+They are applied by the **Apply** button, a new selection, dropping the selection or saving the pattern, while the **Cancel** button and `Ctrl+Z` drop them.
+An applied correction is undone in one step.
+New threads are added to the palette with free symbols, and those no longer used stay there.
+
+Only full stitches of the active layer are changed.
+
 ### Eraser
 
 The **Eraser** tool removes any stitch from the canvas regardless of type.

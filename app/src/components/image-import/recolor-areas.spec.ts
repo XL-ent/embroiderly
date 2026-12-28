@@ -1,9 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { FullStitch, FullStitchKind, PaletteItem } from "~/lib/pattern/";
-import type { Pattern } from "~/lib/pattern/";
-
-import { createRecolorArea, similarColorMask, toImageArea, toPatternMask, toRecolorOptions } from "./recolor-areas.ts";
+import { createRecolorArea, toImageArea, toPatternMask, toRecolorOptions } from "./recolor-areas.ts";
 
 describe("recolor areas", () => {
   test("keep their place in the source image", () => {
@@ -29,36 +26,6 @@ describe("recolor areas", () => {
     // The crop was reset.
     const whole = { x: 0, y: 0, width: 800, height: 400 };
     expect(toPatternMask(area, whole, 80, 40).bounds).toEqual({ minX: 10, minY: 5, maxX: 29, maxY: 14 });
-  });
-
-  test("magic wand selects connected cells of similar colors", () => {
-    const palette = ["FF0000", "E01010", "0000FF"].map(
-      (color, i) => new PaletteItem(i, { brand: "", number: "", name: "", color, blends: null, symbol: null }),
-    );
-    // Reds, a blue one, a red one behind it and an empty cell.
-    const threads = [0, 1, 2, 0];
-    const pattern = {
-      fabric: { width: 5, height: 1 },
-      palette: { items: palette },
-      layers: {
-        items: [
-          {
-            fullstitches: threads.map(
-              (palindex, x) => new FullStitch({ x, y: 0, palindex, kind: FullStitchKind.Full }),
-            ),
-          },
-        ],
-      },
-    } as unknown as Pattern;
-    const select = (x: number, tolerance: number, contiguous?: boolean) => [
-      ...similarColorMask(pattern, x, 0, tolerance, contiguous).cells,
-    ];
-
-    expect(select(0, 0)).toEqual([1, 0, 0, 0, 0]);
-    expect(select(0, 0.4)).toEqual([1, 1, 0, 0, 0]);
-    expect(select(0, 0.4, false)).toEqual([1, 1, 0, 1, 0]);
-    expect(select(4, 0.4)).toEqual([0, 0, 0, 0, 0]);
-    expect(select(5, 0.4)).toEqual([0, 0, 0, 0, 0]);
   });
 
   test("are skipped until they have a color", () => {

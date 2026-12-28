@@ -16,7 +16,7 @@ import { computed, useTemplateRef, watch } from "vue";
 import { CanvasLayers } from "~/components/canvas/";
 import { useI18n } from "~/composables/";
 import { DisplayMode } from "~/lib/pattern/";
-import { useEditorStateStore, usePatternStore } from "~/stores/";
+import { useColorCorrectionStore, useEditorStateStore, usePatternStore } from "~/stores/";
 
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface WorkspaceCanvasPanelProps extends SplitterPanelProps {}
@@ -29,6 +29,7 @@ const emits = defineEmits<WorkspaceCanvasPanelEmits>();
 
 const splitterPanelProps = useForwardPropsEmits(props, emits);
 
+const colorCorrectionStore = useColorCorrectionStore();
 const editorStateStore = useEditorStateStore();
 const patternStore = usePatternStore();
 
@@ -67,6 +68,11 @@ const displayModeOptions = computed<ToolToggleItem[]>(() => [
     shortcut: "Shift+V-X",
   },
 ]);
+
+const showColorCorrection = computed({
+  get: () => !disabled.value && colorCorrectionStore.open,
+  set: (value: boolean) => colorCorrectionStore.toggle(value),
+});
 
 const showGaps = computed({
   get: () => (disabled.value ? undefined : editorStateStore.showGaps),
@@ -158,6 +164,18 @@ watch(collapsed, (value) => {
         icon="rulers"
         :tooltip="collapsed ? $t('canvas-rulers') : undefined"
         :label="collapsed ? undefined : $t('canvas-rulers')"
+        :disabled="disabled"
+        :delay-duration="200"
+        :tooltip-options="{ side: 'left' }"
+      />
+
+      <Separator />
+
+      <ToolToggle
+        v-model="showColorCorrection"
+        icon="tune"
+        :tooltip="collapsed ? $t('color-correction') : undefined"
+        :label="collapsed ? undefined : $t('color-correction')"
         :disabled="disabled"
         :delay-duration="200"
         :tooltip-options="{ side: 'left' }"

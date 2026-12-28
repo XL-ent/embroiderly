@@ -1,5 +1,5 @@
 import { FullStitchKind } from "~/lib/pattern/";
-import { magicWandMask, SelectionCombineMode, SelectionMask } from "~/lib/selection/";
+import { magicWandMask, similarColorMask, SelectionCombineMode, SelectionMask } from "~/lib/selection/";
 
 import type { PatternEditorTool, PatternEditorToolContext } from "./index.ts";
 
@@ -94,7 +94,17 @@ export class SelectionTool implements PatternEditorTool {
           if (!hasCross) return this.commit(context, undefined);
         }
 
-        if (inside) this.commit(context, magicWandMask(layer ? [layer] : [], width, height, x, y, contiguous));
+        if (!inside) return;
+        const layers = layer ? [layer] : [];
+        const { wand } = context.ui.selection;
+        const similar = (tolerance: number) =>
+          similarColorMask(layers, pattern.palette.items, width, height, x, y, tolerance, contiguous);
+        // An empty cell has no color to compare, so it always selects empty cells.
+        const hasColor = wand && !similar(0).isEmpty;
+        const mask = hasColor ? similar(wand.tolerance) : magicWandMask(layers, width, height, x, y, contiguous);
+        this.commit(context, mask);
+        if (hasColor)
+          wand.used((tolerance) => (current ? current.combine(similar(tolerance), mode) : similar(tolerance)));
         return;
       }
     }
@@ -131,6 +141,7 @@ export class SelectionTool implements PatternEditorTool {
     }
     context.ui.selection.set(
       current ? current.combine(mask, this.mode) : this.mode === SelectionCombineMode.Subtract ? undefined : mask,
+      { refine: this.mode !== SelectionCombineMode.Replace },
     );
     context.ui.selection.selected(this);
   }

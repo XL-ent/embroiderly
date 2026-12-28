@@ -35,7 +35,7 @@ import { PatternCanvas } from "~/components/canvas/";
 import DialogWindowControls from "~/components/DialogWindowControls.vue";
 import { useEditor, useI18n } from "~/composables/";
 import { DisplayMode, DisplaySettings, Pattern } from "~/lib/pattern/";
-import { SelectionCombineMode, SelectionMask } from "~/lib/selection/";
+import { SelectionCombineMode, SelectionMask, similarColorMask } from "~/lib/selection/";
 import { loadToolCursor } from "~/lib/tools/cursors.ts";
 import type { ToolEventDetail } from "~/lib/types/";
 import { LoggerService } from "~/services/";
@@ -45,14 +45,7 @@ import { PaletteSelect } from "../palette/";
 
 import { detectBackgroundColor, hexToRgb, loadImagePixels, pickPixelColor, rgbToHex } from "./image-pixels.ts";
 import ImageCropper from "./ImageCropper.vue";
-import {
-  changeRecolorArea,
-  createRecolorArea,
-  similarColorMask,
-  toImageArea,
-  toPatternMask,
-  toRecolorOptions,
-} from "./recolor-areas.ts";
+import { changeRecolorArea, createRecolorArea, toImageArea, toPatternMask, toRecolorOptions } from "./recolor-areas.ts";
 import type { Point, RecolorArea, RecolorSelectionTool, RecolorTool } from "./recolor-areas.ts";
 import RecolorAreas from "./RecolorAreas.vue";
 import type { ImageImportSettings, ImageImportState } from "./state.ts";
@@ -651,7 +644,16 @@ function applyWand({ x, y }: Point, options: WandOptions, before = activeRecolor
   if (!preview.value) return;
   const { pattern, crop } = preview.value;
   const { width, height } = pattern.fabric;
-  const mask = similarColorMask(pattern, Math.floor(x), Math.floor(y), wandTolerance.value, options.contiguous);
+  const mask = similarColorMask(
+    pattern.layers.items,
+    pattern.palette.items,
+    width,
+    height,
+    Math.floor(x),
+    Math.floor(y),
+    wandTolerance.value,
+    options.contiguous,
+  );
   if (mask.isEmpty) {
     if (options.mode === SelectionCombineMode.Replace) deselect();
     return;

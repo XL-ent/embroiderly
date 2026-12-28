@@ -1,5 +1,5 @@
 import { Bounds, Container, Rectangle, RenderLayer } from "pixi.js";
-import type { DestroyOptions } from "pixi.js";
+import type { ColorSource, DestroyOptions } from "pixi.js";
 
 import {
   DisplayMode,
@@ -60,6 +60,15 @@ const FADED_STITCH_ALPHA = 0.15;
 
 const STITCH_TYPES_AFTER_GRID = ["backstitches", "straightstitches", "frenchknots", "beads"] as const;
 
+/** Other colors shown for the full crosses of a layer, while a change of their threads is only being previewed. */
+export interface ColorPreview {
+  layerIndex: number;
+  /** The cells to show in other colors. All cells if omitted. */
+  mask?: SelectionMask;
+  /** The colors by the palette index. */
+  colors: ReadonlyMap<number, ColorSource>;
+}
+
 interface LayerContainers {
   fullstitches: StitchParticleContainer;
   petitestitches: StitchParticleContainer;
@@ -113,6 +122,8 @@ export class PatternView extends Container {
 
   /** The palette item whose stitches stay vivid while all other stitches are faded. */
   #highlightedPalindex: number | undefined;
+
+  #colorPreview: ColorPreview | undefined;
 
   #referenceImage = new ReferenceImageView();
 
@@ -276,6 +287,25 @@ export class PatternView extends Container {
         lc.symbols.removeStitch(symbol.stitch);
         this.addSymbol(symbol.stitch, lc);
       }
+    }
+  }
+
+  /** Shows full crosses in other colors (`undefined` brings back their own ones). The stitches stay the same. */
+  setColorPreview(preview: ColorPreview | undefined) {
+    const layers = new Set([this.#colorPreview?.layerIndex, preview?.layerIndex]);
+    this.#colorPreview = preview;
+    for (const index of layers) {
+      const container = index === undefined ? undefined : this.#layerContainers.get(index)?.fullstitches;
+      if (!container) continue;
+      const active = preview?.layerIndex === index ? preview : undefined;
+      for (const child of container.particleChildren) {
+        const { stitch } = child as StitchParticle;
+        const { x, y, palindex } = stitch as FullStitch;
+        const color = !active || (active.mask && !active.mask.has(x, y)) ? undefined : active.colors.get(palindex);
+        (child as StitchParticle).tint = color ?? this.#palette[palindex]!.color;
+      }
+      // Particles have static colors, so the container must be told to re-upload them.
+      container.update();
     }
   }
 
