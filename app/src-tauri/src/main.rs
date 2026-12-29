@@ -1,6 +1,7 @@
 // Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod file_handle;
 mod plugins;
 mod services;
 
@@ -28,6 +29,17 @@ fn main() {
 
 /// Configures the application.
 fn setup_app<R: tauri::Runtime>(mut builder: tauri::Builder<R>) -> tauri::App<R> {
+  // Must be the first plugin: a second instance hands its files over and exits before it sets anything up.
+  #[cfg(any(target_os = "windows", target_os = "linux"))]
+  {
+    builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+      open_files_in_running_app(
+        app,
+        collect_files_from_args(args.into_iter().skip(1), std::path::Path::new(&cwd)),
+      );
+    }));
+  }
+
   builder = builder.setup(|app| {
     let app_handle = app.handle();
 
@@ -35,7 +47,7 @@ fn setup_app<R: tauri::Runtime>(mut builder: tauri::Builder<R>) -> tauri::App<R>
 
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     {
-      let files = collect_files_from_args(std::env::args().skip(1));
+      let files = collect_files_from_args(std::env::args().skip(1), &std::env::current_dir().unwrap_or_default());
       create_webview_window(app_handle, MAIN_WINDOW_LABEL, files, &[], None)?;
     }
 
@@ -69,17 +81,30 @@ fn setup_app<R: tauri::Runtime>(mut builder: tauri::Builder<R>) -> tauri::App<R>
     open_tool_window,
     window_labels,
     open_log_dir,
-    monitor_dpi
+    monitor_dpi,
+    take_opened_files,
+    file_handle::send_file_handle
   ]);
 
-  builder
-    .build(tauri::generate_context!())
-    .expect("Failed to build Embroiderly")
+  builder = builder.manage(PendingFiles::default());
+
+  #[allow(unused_mut)]
+  let mut context = tauri::generate_context!();
+  // The installed application and a development build share the identifier, so tell them apart by the version:
+  // otherwise, one of them would hand its files over to the other instead of starting.
+  // The single instance plugin treats a pre-release as an application of its own.
+  #[cfg(debug_assertions)]
+  if let Ok(pre) = "dev".parse() {
+    context.package_info_mut().version.pre = pre;
+  }
+
+  builder.build(context).expect("Failed to build Embroiderly")
 }
 
 /// Collects file paths from command line arguments.
 /// Handles both plain paths and `file://` URLs; skips flags starting with `-`.
-fn collect_files_from_args(args: impl IntoIterator<Item = String>) -> Vec<std::path::PathBuf> {
+/// Relative paths are resolved against `cwd`, the directory the arguments were given in.
+fn collect_files_from_args(args: impl IntoIterator<Item = String>, cwd: &std::path::Path) -> Vec<std::path::PathBuf> {
   let mut files = Vec::new();
 
   for maybe_file in args {
@@ -94,11 +119,70 @@ fn collect_files_from_args(args: impl IntoIterator<Item = String>) -> Vec<std::p
         files.push(path);
       }
     } else {
-      files.push(maybe_file.into());
+      files.push(cwd.join(maybe_file));
     }
   }
 
   files
+}
+
+/// Files passed to the application while it is already running, waiting for a window to take them.
+#[derive(Default)]
+struct PendingFiles(std::sync::Mutex<Vec<String>>);
+
+/// Tells a window that there are files to take (see the `take_opened_files` command).
+const FILES_OPENED_EVENT: &str = "files-opened";
+
+/// Opens files in the running application and brings its window to the front.
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+fn open_files_in_running_app<R: tauri::Runtime>(app: &tauri::AppHandle<R>, files: Vec<std::path::PathBuf>) {
+  use tauri::Emitter as _;
+  use tauri_plugin_fs::FsExt as _;
+
+  // Tool windows show a single dialog and can't open patterns.
+  let window = app.get_webview_window(MAIN_WINDOW_LABEL).or_else(|| {
+    app
+      .webview_windows()
+      .into_iter()
+      .find_map(|(label, window)| label.starts_with("window-").then_some(window))
+  });
+
+  let Some(window) = window else {
+    // Creating a window from an event handler would block the event loop on Windows.
+    let app = app.clone();
+    std::thread::spawn(move || {
+      if let Err(e) = create_webview_window(&app, MAIN_WINDOW_LABEL, files, &[], None) {
+        tracing::error!("Failed to open a window for the files: {e}");
+      }
+    });
+    return;
+  };
+
+  for file in files {
+    // Allow the file to be read from the frontend.
+    if let Err(e) = app.fs_scope().allow_file(&file) {
+      tracing::error!("Failed to allow reading the file: {e}");
+    }
+    if let Ok(mut pending) = app.state::<PendingFiles>().0.lock() {
+      pending.push(file.to_string_lossy().into_owned());
+    }
+  }
+
+  let result = window
+    .unminimize()
+    .and_then(|()| window.set_focus())
+    .and_then(|()| app.emit_to(window.label(), FILES_OPENED_EVENT, ()));
+  if let Err(e) = result {
+    tracing::error!("Failed to bring the running application to the front: {e}");
+  }
+}
+
+/// Returns the files passed to the application since the last call.
+/// A window calls it on `files-opened` and once it has started, as it could miss the event while loading.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn take_opened_files(pending: tauri::State<'_, PendingFiles>) -> Vec<String> {
+  pending.0.lock().map_or_default(|mut files| std::mem::take(&mut *files))
 }
 
 /// The label of the window created on application startup.
@@ -279,3 +363,7 @@ fn create_webview_window<R: tauri::Runtime>(
 
   Ok(webview_window)
 }
+
+#[cfg(test)]
+#[path = "./main.test.rs"]
+mod tests;

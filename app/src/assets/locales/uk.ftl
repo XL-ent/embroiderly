@@ -153,6 +153,7 @@ pattern-save-unsupported-type =
 
 pattern-save-success = Схему збережено
 pattern-save-failure = Схему не вдалося зберегти
+pattern-file-changed = Файл схеми «{ $pattern }» змінено поза програмою, а тут є незбережені зміни. Збереження замінить файл. Щоб лишити обидві версії, скористайтеся «Зберегти як».
 
 pattern-export-success = Схему експортовано
 pattern-export-failure = Схему не вдалося експортувати
