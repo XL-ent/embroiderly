@@ -55,7 +55,10 @@ app-menu-window-layout-rows = Одна під одною
 
 toolbar = Панель інструментів
 toolbar-show-all = Показати всі
-toolbar-reset-layout = Скинути розташування
+toolbar-save-layout = Зберегти положення
+toolbar-restore-layout = Повернути збережене
+toolbar-reset-layout = Скинути до стандартного
+toolbar-custom-group = Моя група { $number }
 toolbar-move-group = Перетягни, щоб перемістити групу: { $group }
 toolbar-stitches = Стібки
 toolbar-quick-access = Швидкий доступ

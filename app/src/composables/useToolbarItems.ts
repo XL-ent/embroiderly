@@ -1,16 +1,20 @@
 import type { ToolSelectItem } from "@embroiderly/ui";
 
-import { isEqual } from "es-toolkit";
-import { computed } from "vue";
+import { cloneDeep, isEqual, mapValues } from "es-toolkit";
+import { computed, toRaw } from "vue";
 
 import {
   DEFAULT_TOOLBAR_LAYOUT,
   QUICK_ACCESS_GROUP,
-  TOOLBAR_DOCKS,
+  customGroupNumber,
+  insertBefore,
   moveToolbarGroup,
+  moveToolbarItem,
+  newCustomGroupId,
+  normalizeToolbarItems,
   normalizeToolbarLayout,
 } from "~/lib/toolbar-layout.ts";
-import type { ToolbarDock, ToolbarPosition } from "~/lib/toolbar-layout.ts";
+import type { ToolbarArrangement, ToolbarDock, ToolbarPosition } from "~/lib/toolbar-layout.ts";
 import type { PatternEditorTool } from "~/lib/tools/";
 import { useSettingsStore } from "~/settings/";
 import { useEditorStateStore } from "~/stores/";
@@ -81,6 +85,7 @@ export function useToolbarItems() {
 
   const actionItems = (...ids: AppActionId[]) => ids.map((id) => actionItem(id));
 
+  /** All buttons in their default groups. */
   const groups = computed<ToolbarGroup[]>(() => {
     const t = toolItems;
     const colored = true;
@@ -165,15 +170,18 @@ export function useToolbarItems() {
     ];
   });
 
+  const itemsById = computed(
+    () => new Map(groups.value.flatMap((group) => group.items).map((item) => [item.id, item])),
+  );
+
   /** The buttons chosen by the user. They are also shown in their own groups, unless hidden there. */
   const quickAccess = computed<ToolbarGroup>(() => {
-    const byId = new Map(groups.value.flatMap((group) => group.items).map((item) => [item.id, item]));
     return {
       id: QUICK_ACCESS_GROUP,
       label: fluent.$t("toolbar-quick-access"),
       hidden: isHidden(QUICK_ACCESS_GROUP),
       items: settingsStore.toolbar.quickItems.flatMap((id) => {
-        const item = byId.get(id);
+        const item = itemsById.value.get(id);
         return item ? [{ ...item, hidden: false }] : [];
       }),
     };
@@ -209,23 +217,21 @@ export function useToolbarItems() {
 
   const isQuickItem = (id: string) => settingsStore.toolbar.quickItems.includes(id);
 
-  /** Adds a button to the quick access group or removes it from there. */
-  function toggleQuickItem(id: string) {
-    const { toolbar } = settingsStore;
-    if (isQuickItem(id)) {
-      toolbar.quickItems = toolbar.quickItems.filter((item) => item !== id);
-      return;
-    }
-    toolbar.quickItems = [...toolbar.quickItems, id];
+  /** Puts a button in the quick access group: before the given one or at the end. */
+  function placeQuickItem(id: string, before?: string) {
+    settingsStore.toolbar.quickItems = insertBefore(settingsStore.toolbar.quickItems, id, before);
     // Show where the button has been added.
     if (isHidden(QUICK_ACCESS_GROUP)) toggleItem(QUICK_ACCESS_GROUP);
   }
 
-  /** Moves a button of the quick access group. Positions are the ones of the shown buttons. */
-  function moveQuickItem(oldPosition: number, newPosition: number) {
-    const ids = quickAccess.value.items.map((item) => item.id);
-    ids.splice(newPosition, 0, ...ids.splice(oldPosition, 1));
-    settingsStore.toolbar.quickItems = ids;
+  function removeQuickItem(id: string) {
+    settingsStore.toolbar.quickItems = settingsStore.toolbar.quickItems.filter((item) => item !== id);
+  }
+
+  /** Adds a button to the quick access group or removes it from there. */
+  function toggleQuickItem(id: string) {
+    if (isQuickItem(id)) removeQuickItem(id);
+    else placeQuickItem(id);
   }
 
   const hasHiddenItems = computed(
@@ -242,24 +248,83 @@ export function useToolbarItems() {
     settingsStore.toolbar.hiddenItems = [];
   }
 
-  const layout = computed(() => normalizeToolbarLayout(settingsStore.toolbar.layout));
+  const defaultItems = computed(() =>
+    Object.fromEntries(groups.value.map((group) => [group.id, group.items.map(({ id }) => id)])),
+  );
+  /** Buttons of every group as arranged by the user. */
+  const groupItems = computed(() => normalizeToolbarItems(settingsStore.toolbar.items, defaultItems.value));
+  const layout = computed(() =>
+    normalizeToolbarLayout(
+      settingsStore.toolbar.layout,
+      Object.keys(groupItems.value).filter((id) => customGroupNumber(id) !== undefined),
+    ),
+  );
 
   /** Groups in every lane of every dock. */
   const docks = computed(() => {
-    const byId = new Map([quickAccess.value, ...groups.value].map((group) => [group.id, group]));
-    return Object.fromEntries(
-      TOOLBAR_DOCKS.map((dock) => [dock, layout.value[dock].map((lane) => lane.map((id) => byId.get(id)!))]),
-    ) as Record<ToolbarDock, ToolbarGroup[][]>;
+    const labels = new Map(groups.value.map((group) => [group.id, group.label]));
+    const getGroup = (id: string): ToolbarGroup => {
+      if (id === QUICK_ACCESS_GROUP) return quickAccess.value;
+      const label = labels.get(id) ?? fluent.$t("toolbar-custom-group", { number: customGroupNumber(id)! });
+      return { id, label, items: groupItems.value[id]!.map((item) => itemsById.value.get(item)!) };
+    };
+    return mapValues(layout.value, (lanes) => lanes.map((lane) => lane.map((id) => getGroup(id)))) as Record<
+      ToolbarDock,
+      ToolbarGroup[][]
+    >;
   });
 
-  const isDefaultLayout = computed(() => isEqual(layout.value, DEFAULT_TOOLBAR_LAYOUT));
-
-  function moveGroup(id: string, to: ToolbarPosition) {
-    settingsStore.toolbar.layout = moveToolbarGroup(layout.value, id, to);
+  /** Moves a group and changes the empty space before the given groups. */
+  function moveGroup(id: string, to: ToolbarPosition, gaps: Record<string, number>) {
+    const { toolbar } = settingsStore;
+    toolbar.layout = moveToolbarGroup(layout.value, id, to);
+    toolbar.gaps = { ...toolbar.gaps, ...gaps };
   }
 
+  /** Moves a button to a group: before the given button or to the end. */
+  function moveItem(id: string, group: string, before?: string) {
+    settingsStore.toolbar.items = moveToolbarItem(groupItems.value, id, group, before);
+  }
+
+  /** Moves a button to a new group. The gap of the new group is passed under the ID of the button. */
+  function moveItemToNewGroup(id: string, to: ToolbarPosition, { [id]: gap = 0, ...gaps }: Record<string, number>) {
+    const group = newCustomGroupId(groupItems.value);
+    moveGroup(group, to, { ...gaps, [group]: gap });
+    moveItem(id, group);
+  }
+
+  /** The current arrangement without meaningless differences, so it can be compared. */
+  const arrangement = computed<ToolbarArrangement>(() => ({
+    layout: layout.value,
+    items: groupItems.value,
+    // Groups of the user which no longer exist may still have gaps.
+    gaps: Object.fromEntries(
+      Object.values(layout.value)
+        .flat(2)
+        .flatMap((id) => (settingsStore.toolbar.gaps[id] ? [[id, settingsStore.toolbar.gaps[id]]] : [])),
+    ),
+    quickItems: settingsStore.toolbar.quickItems,
+  }));
+
+  const isDefaultLayout = computed(() => {
+    const { layout, items, gaps } = arrangement.value;
+    return isEqual(layout, DEFAULT_TOOLBAR_LAYOUT) && isEqual(items, defaultItems.value) && isEqual(gaps, {});
+  });
+  const hasSavedLayout = computed(() => !!settingsStore.toolbar.saved);
+  /** Whether the current arrangement is the saved one. */
+  const isSavedLayout = computed(() => isEqual(arrangement.value, toRaw(settingsStore.toolbar.saved)));
+
   function resetLayout() {
-    settingsStore.toolbar.layout = normalizeToolbarLayout();
+    Object.assign(settingsStore.toolbar, { layout: normalizeToolbarLayout(), items: {}, gaps: {} });
+  }
+
+  function saveLayout() {
+    settingsStore.toolbar.saved = cloneDeep(arrangement.value);
+  }
+
+  function restoreLayout() {
+    const { saved } = settingsStore.toolbar;
+    if (saved) Object.assign(settingsStore.toolbar, cloneDeep(toRaw(saved)));
   }
 
   return {
@@ -269,11 +334,18 @@ export function useToolbarItems() {
     stepQuickTool,
     isQuickItem,
     toggleQuickItem,
-    moveQuickItem,
+    placeQuickItem,
+    removeQuickItem,
     docks,
-    isDefaultLayout,
     moveGroup,
+    moveItem,
+    moveItemToNewGroup,
+    isDefaultLayout,
+    hasSavedLayout,
+    isSavedLayout,
     resetLayout,
+    saveLayout,
+    restoreLayout,
     hasHiddenItems,
     toggleItem,
     showAllItems,

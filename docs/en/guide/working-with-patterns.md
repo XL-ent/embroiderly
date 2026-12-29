@@ -31,14 +31,21 @@ You can hide the buttons you don't need in the **Window** → **Toolbar** menu.
 Shortcuts of the hidden tools and actions keep working.
 To bring all buttons back, choose **Show all**.
 
-Drag a group of buttons by the handle at its start to change the order of groups or move the group to any edge of the canvas: left, right, top, or bottom.
+Drag a group of buttons by the handle at its start to put it anywhere along any edge of the canvas: left, right, top, or bottom.
+Groups don't have to be next to each other. If the window becomes smaller, the empty space between them shrinks.
+
+Drag a button to reorder it or to move it to another group.
+Drop it outside of groups to make a new group of your own. The group disappears when its last button leaves it.
 
 The **quick access** panel above the canvas holds the buttons you use most.
-Right-click any button on the toolbar and choose **Add to quick access** or **Remove from quick access**, and drag the buttons of the panel to reorder them.
+Right-click any button on the toolbar and choose **Add to quick access** or **Remove from quick access**, or drag a button there: it's copied, and the original stays in its group.
+To remove a button from the panel, drag it out.
 Turn the mouse wheel with `Shift` over the canvas to switch between the tools of this panel. Actions (such as **Cut**) are skipped and run only by a click.
 With the checkbox on the panel turned on, the tools are also shown at the cursor while `Shift` is held.
 
-To restore the original layout, choose **Window** → **Toolbar** → **Reset layout**.
+The arrangement is remembered automatically.
+To have a point to return to, choose **Window** → **Toolbar** → **Save layout**, and then **Restore saved layout** when you need it.
+To restore the original layout, choose **Reset layout** in the same menu.
 
 ### Tool Selection
 

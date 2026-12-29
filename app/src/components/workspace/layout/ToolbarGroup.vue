@@ -2,10 +2,11 @@
 import { Button, Checkbox, ContextMenu, ToolSelect, Tooltip, useRemToPx } from "@embroiderly/ui";
 import type { ContextMenuItem, ToolSelectProps } from "@embroiderly/ui";
 
-import { insertNodeAt, removeNode, useSortable } from "@vueuse/integrations/useSortable";
+import { useSortable } from "@vueuse/integrations/useSortable";
 import { computed, nextTick, shallowRef, useTemplateRef } from "vue";
 
 import { useI18n } from "~/composables/";
+import { isToolbarGroupVisible, useToolbarDrag } from "~/composables/useToolbarDrag.ts";
 import { useToolbarItems } from "~/composables/useToolbarItems.ts";
 import type { ToolbarGroup } from "~/composables/useToolbarItems.ts";
 import { QUICK_ACCESS_GROUP } from "~/lib/toolbar-layout.ts";
@@ -31,11 +32,13 @@ const patternStore = usePatternStore();
 const settingsStore = useSettingsStore();
 
 const { fluent } = useI18n();
-const { isQuickItem, toggleQuickItem, moveQuickItem } = useToolbarItems();
+const { isQuickItem, toggleQuickItem, placeQuickItem, removeQuickItem, moveItem, moveItemToNewGroup } =
+  useToolbarItems();
+const { startGroupDrag, startItemDrag, endItemDrag } = useToolbarDrag();
 
 const { remToPx } = useRemToPx();
 
-const visible = computed(() => !group.hidden && group.items.some((item) => !item.hidden));
+const visible = computed(() => isToolbarGroupVisible(group));
 const isQuickAccess = computed(() => group.id === QUICK_ACCESS_GROUP);
 
 /** The side of tooltips and dropdowns: towards the canvas. */
@@ -97,22 +100,43 @@ const contextMenuItems = computed<ContextMenuItem[][]>(() => {
   return items;
 });
 
-// Buttons of the quick access group are reordered by dragging.
+// Buttons are dragged within the group, to other groups and outside of them, which makes a new group.
 const root = useTemplateRef<HTMLElement>("root");
+/** The node (maybe an empty one made by Vue) before which the dragged button was. */
+let nextNode: Node | null = null;
 useSortable(root, [], {
-  disabled: group.id !== QUICK_ACCESS_GROUP,
+  group: "toolbar-items",
   draggable: "[data-toolbar-slot]",
   animation: 100,
   forceFallback: true, // Use custom implementation instead of built-in HTML5 features.
   fallbackOnBody: true, // Docks clip their content.
   fallbackTolerance: 5,
-  onUpdate({ from, item, oldIndex, oldDraggableIndex, newDraggableIndex }) {
-    if (oldIndex === undefined || oldDraggableIndex === undefined || newDraggableIndex === undefined) return;
+  onStart({ item }) {
+    nextNode = item.nextSibling;
+    startItemDrag(item, isQuickAccess.value);
+  },
+  onUpdate: () => {}, // The default handler changes the passed list, but there is none.
+  onEnd({ from, to, item }) {
+    const newGroup = endItemDrag();
+
+    const id = item.dataset["toolbarSlot"]!;
+    const target = to.dataset["toolbarGroup"]!;
+    let next = item.nextElementSibling;
+    while (next && !next.matches("[data-toolbar-slot]")) next = next.nextElementSibling;
+    const before = (next as HTMLElement | null)?.dataset["toolbarSlot"];
 
     // Restore the original DOM position, so Vue can properly re-render the buttons.
-    removeNode(item);
-    insertNodeAt(from, item, oldIndex);
-    void nextTick(() => moveQuickItem(oldDraggableIndex, newDraggableIndex));
+    from.insertBefore(item, nextNode);
+
+    void nextTick(() => {
+      if (isQuickAccess.value) {
+        // The button stays in its own group, so its copy is only removed.
+        if (newGroup || target !== QUICK_ACCESS_GROUP) removeQuickItem(id);
+        else placeQuickItem(id, before);
+      } else if (newGroup) moveItemToNewGroup(id, newGroup.position, newGroup.gaps);
+      else if (target === QUICK_ACCESS_GROUP) placeQuickItem(id, before);
+      else moveItem(id, target, before);
+    });
   },
 });
 </script>
@@ -124,11 +148,17 @@ useSortable(root, [], {
       ref="root"
       v-bind="$attrs"
       role="group"
+      :data-toolbar-group="group.id"
       :aria-label="group.label"
       :class="[$style.root, dock === 'top' || dock === 'bottom' ? $style.horizontal : $style.vertical]"
       @contextmenu.capture="handleContextMenu"
     >
-      <div data-toolbar-handle :title="$t('toolbar-move-group', { group: group.label })" :class="$style.handle"></div>
+      <div
+        data-toolbar-handle
+        :title="$t('toolbar-move-group', { group: group.label })"
+        :class="$style.handle"
+        @pointerdown="(event) => startGroupDrag(event, group.id)"
+      ></div>
 
       <template v-for="item in group.items" :key="item.id">
         <!-- Tool selects register shortcuts of their tools, so the hidden ones must stay mounted. -->
@@ -189,17 +219,23 @@ useSortable(root, [], {
 
   background-color: var(--background-color-default);
 
+  /* An empty group is shown while a button is dragged. */
   &.vertical {
     flex-direction: column;
+
+    min-height: calc(var(--spacing) * 10);
   }
 
   &.horizontal {
     align-items: center;
+
+    min-width: calc(var(--spacing) * 10);
   }
 }
 
 /* It also separates the group from the previous one. */
 .handle {
+  touch-action: none;
   cursor: grab;
 
   position: relative;

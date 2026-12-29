@@ -1,11 +1,12 @@
 <script lang="ts" setup>
-import { insertNodeAt, removeNode } from "@vueuse/integrations/useSortable";
-import Sortable from "sortablejs";
-import { computed, nextTick, onBeforeUnmount } from "vue";
-import type { ComponentPublicInstance } from "vue";
+import { computed } from "vue";
 
+import { isToolbarGroupVisible, useToolbarDrag } from "~/composables/useToolbarDrag.ts";
 import { useToolbarItems } from "~/composables/useToolbarItems.ts";
+import type { ToolbarGroup as Group } from "~/composables/useToolbarItems.ts";
+import { MIN_GROUP_GAP, QUICK_ACCESS_GROUP } from "~/lib/toolbar-layout.ts";
 import type { ToolbarDock } from "~/lib/toolbar-layout.ts";
+import { useSettingsStore } from "~/settings/";
 
 import ToolbarGroup from "./ToolbarGroup.vue";
 
@@ -17,62 +18,41 @@ export interface ToolbarDockProps {
   dropZoneTarget: HTMLElement | null;
 }
 
-/** Whether a group of any dock is being dragged. */
-const dragging = defineModel<boolean>("dragging", { required: true });
 const { dock } = defineProps<ToolbarDockProps>();
 
-const { docks, moveGroup } = useToolbarItems();
+const settingsStore = useSettingsStore();
+const { docks } = useToolbarItems();
+const { dragged, target } = useToolbarDrag();
 
 const horizontal = computed(() => dock === "top" || dock === "bottom");
 
 const lanes = computed(() =>
-  docks.value[dock].map((groups) => ({
-    groups,
-    visible: groups.some((group) => !group.hidden && group.items.some((item) => !item.hidden)),
-  })),
+  docks.value[dock].map((groups) => {
+    const firstVisible = groups.find((group) => isToolbarGroupVisible(group));
+    return {
+      visible: !!firstVisible,
+      groups: groups.map((group) => {
+        const min = group === firstVisible ? 0 : MIN_GROUP_GAP;
+        const gap = settingsStore.toolbar.gaps[group.id] ?? 0;
+        const [size, minSize] = horizontal.value ? ["width", "min-width"] : ["height", "min-height"];
+        return {
+          group,
+          visible: isToolbarGroupVisible(group),
+          gapStyle: { [size!]: `${min + gap}rem`, [minSize!]: `${min}rem` },
+        };
+      }),
+    };
+  }),
 );
 const visible = computed(() => lanes.value.some((lane) => lane.visible));
 
-const sortables = new Map<HTMLElement, Sortable>();
-onBeforeUnmount(() => sortables.forEach((sortable) => sortable.destroy()));
+/** The tour shows stitch tools, wherever they are placed. */
+const isTourTarget = ({ id, items }: Group) =>
+  id !== QUICK_ACCESS_GROUP && items.some((item) => item.id === "tool-full");
 
-/** Makes a lane (or the drop zone for a new lane) accept groups of all docks. */
-function setupLane(ref: Element | ComponentPublicInstance | null) {
-  // Drop instances of removed lanes.
-  for (const [el, sortable] of sortables) {
-    if (el.isConnected || el === ref) continue;
-    sortable.destroy();
-    sortables.delete(el);
-  }
-
-  if (!(ref instanceof HTMLElement) || sortables.has(ref)) return;
-  const sortable = Sortable.create(ref, {
-    group: "toolbar",
-    draggable: "[data-toolbar-group]",
-    handle: "[data-toolbar-handle]",
-    animation: 100,
-    forceFallback: true, // Use custom implementation instead of built-in HTML5 features.
-    fallbackOnBody: true, // Docks clip their content.
-    fallbackTolerance: 3,
-    onStart: () => (dragging.value = true),
-    onEnd({ from, to, item, oldIndex }) {
-      dragging.value = false;
-
-      const id = item.dataset["toolbarGroup"];
-      const target = to.dataset as { dock?: ToolbarDock; lane?: string };
-      const index = [...to.querySelectorAll(":scope > [data-toolbar-group]")].indexOf(item);
-
-      // Restore the original DOM position, so Vue can properly re-render the docks.
-      removeNode(item);
-      insertNodeAt(from, item, oldIndex!);
-
-      if (!id || !target.dock) return;
-      const position = { dock: target.dock, lane: Number(target.lane), index };
-      void nextTick(() => moveGroup(id, position));
-    },
-  });
-  sortables.set(ref, sortable);
-}
+const isDropZoneActive = computed(
+  () => target.value?.position.dock === dock && target.value.position.lane === lanes.value.length,
+);
 </script>
 
 <template>
@@ -85,31 +65,35 @@ function setupLane(ref: Element | ComponentPublicInstance | null) {
         v-for="(lane, index) in lanes"
         v-show="lane.visible"
         :key="index"
-        :ref="setupLane"
         :data-dock="dock"
         :data-lane="index"
         :class="$style.lane"
       >
-        <ToolbarGroup
-          v-for="group in lane.groups"
-          :key="group.id"
-          :group="group"
-          :dock="dock"
-          :disabled="disabled"
-          :data-toolbar-group="group.id"
-          :data-tour="group.id === 'stitches' ? 'toolbar' : undefined"
-        />
+        <template v-for="{ group, visible: groupVisible, gapStyle } in lane.groups" :key="group.id">
+          <div v-show="groupVisible" :class="$style.gap" :style="gapStyle"></div>
+          <ToolbarGroup
+            :group="group"
+            :dock="dock"
+            :disabled="disabled"
+            :data-tour="isTourTarget(group) ? 'toolbar' : undefined"
+          />
+        </template>
       </div>
     </div>
 
     <!-- It's placed over the canvas, so the canvas isn't resized when dragging starts. -->
     <Teleport v-if="dropZoneTarget" :to="dropZoneTarget">
       <div
-        v-show="dragging"
-        :ref="setupLane"
+        v-show="dragged === 'group' || dragged === 'item'"
         :data-dock="dock"
         :data-lane="lanes.length"
-        :class="[$style.dropZone, $style[dock], horizontal ? $style.horizontal : $style.vertical]"
+        data-drop-zone
+        :class="[
+          $style.dropZone,
+          $style[dock],
+          horizontal ? $style.horizontal : $style.vertical,
+          isDropZoneActive && $style.active,
+        ]"
       ></div>
     </Teleport>
   </div>
@@ -168,21 +152,24 @@ function setupLane(ref: Element | ComponentPublicInstance | null) {
 
 .lane {
   display: flex;
-  gap: calc(var(--spacing) * 1);
 
+  /* Groups which don't fit the lane overflow it and are scrolled. */
   .vertical & {
     flex-direction: column;
 
     min-width: calc(var(--spacing) * 7);
-    height: fit-content;
-    min-height: 100%;
+    height: 100%;
   }
 
   .horizontal & {
-    width: fit-content;
-    min-width: 100%;
+    width: 100%;
     min-height: calc(var(--spacing) * 7);
   }
+}
+
+/* The empty space before a group. It shrinks if the window becomes smaller. */
+.gap {
+  flex: 0 1 auto;
 }
 
 .drop-zone {
@@ -200,6 +187,10 @@ function setupLane(ref: Element | ComponentPublicInstance | null) {
   border-radius: var(--radius-md);
 
   background-color: color-mix(in oklab, var(--color-primary) 15%, var(--background-color-default));
+
+  &.active {
+    background-color: color-mix(in oklab, var(--color-primary) 35%, var(--background-color-default));
+  }
 
   &.vertical {
     inset-block: var(--zone-inset);
