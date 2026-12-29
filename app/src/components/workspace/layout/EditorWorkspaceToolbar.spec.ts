@@ -97,6 +97,36 @@ describe("EditorWorkspaceToolbar", () => {
     expect(item("tool-eraser")!.checkVisibility()).toBe(true);
   });
 
+  test("saves and restores the arrangement", async () => {
+    const { settings } = await renderToolbar();
+    const groupOf = (id: string) => item(id)!.closest<HTMLElement>("[data-toolbar-group]")!.dataset["toolbarGroup"];
+    expect(toolbar.isDefaultLayout.value).toBe(true);
+
+    toolbar.moveItem("tool-eraser", "stitches", "tool-petite");
+    toolbar.moveItemToNewGroup("file-save", { dock: "right", lane: 0, index: 0 }, { "file-save": 5 });
+    await nextTick();
+    expect(groupOf("tool-eraser")).toBe("stitches");
+    expect(groupOf("file-save")).toBe("custom-1");
+    expect(settings.toolbar.gaps).toEqual({ "custom-1": 5 });
+    expect(toolbar.isDefaultLayout.value).toBe(false);
+
+    toolbar.saveLayout();
+    expect(toolbar.isSavedLayout.value).toBe(true);
+    toolbar.resetLayout();
+    await nextTick();
+    expect(groupOf("tool-eraser")).toBe("tools");
+    expect(toolbar.isDefaultLayout.value).toBe(true);
+
+    toolbar.restoreLayout();
+    await nextTick();
+    expect(groupOf("file-save")).toBe("custom-1");
+    expect(toolbar.isSavedLayout.value).toBe(true);
+    // The last button leaves the group of the user, so the group disappears.
+    toolbar.moveItem("file-save", "file");
+    await nextTick();
+    expect(document.querySelector('[data-toolbar-group="custom-1"]')).toBeNull();
+  });
+
   describe("quick access", () => {
     const quickGroup = () => page.getByRole("group", { name: "Quick access" });
     const quickIds = () =>

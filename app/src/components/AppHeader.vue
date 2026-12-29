@@ -54,7 +54,11 @@ const {
   toggleItem,
   showAllItems,
   isDefaultLayout,
+  hasSavedLayout,
+  isSavedLayout,
   resetLayout,
+  saveLayout,
+  restoreLayout,
 } = useToolbarItems();
 
 /** The submenu which chooses the buttons of the toolbar. It stays open, so several buttons can be toggled at once. */
@@ -68,6 +72,24 @@ const toolbarMenuItem = computed<MenubarItem>(() => ({
         onSelect(event) {
           event.preventDefault();
           showAllItems();
+        },
+      },
+    ],
+    [
+      {
+        label: fluent.$t("toolbar-save-layout"),
+        disabled: isSavedLayout.value,
+        onSelect(event) {
+          event.preventDefault();
+          saveLayout();
+        },
+      },
+      {
+        label: fluent.$t("toolbar-restore-layout"),
+        disabled: !hasSavedLayout.value || isSavedLayout.value,
+        onSelect(event) {
+          event.preventDefault();
+          restoreLayout();
         },
       },
       {

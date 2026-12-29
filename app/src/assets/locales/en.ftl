@@ -55,7 +55,10 @@ app-menu-window-layout-rows = One under another
 
 toolbar = Toolbar
 toolbar-show-all = Show all
+toolbar-save-layout = Save layout
+toolbar-restore-layout = Restore saved layout
 toolbar-reset-layout = Reset layout
+toolbar-custom-group = My group { $number }
 toolbar-move-group = Drag to move the group: { $group }
 toolbar-stitches = Stitches
 toolbar-quick-access = Quick access

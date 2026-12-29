@@ -1,8 +1,9 @@
 <script lang="ts" setup>
 import { useShortcuts } from "@embroiderly/ui";
 
-import { ref, useTemplateRef } from "vue";
+import { useTemplateRef } from "vue";
 
+import { useToolbarDrag } from "~/composables/useToolbarDrag.ts";
 import { tools } from "~/lib/tools/";
 import { useEditorStateStore } from "~/stores/";
 
@@ -20,8 +21,7 @@ defineSlots<{ default(): unknown }>();
 
 const editorStateStore = useEditorStateStore();
 
-/** Whether a group is being dragged, so all docks show where it can be dropped. */
-const dragging = ref(false);
+const { preview } = useToolbarDrag();
 
 /** Drop zones for new lanes are shown over the canvas, so they don't cover neighboring docks. */
 const canvas = useTemplateRef("canvas");
@@ -39,24 +39,17 @@ useShortcuts({
 <template>
   <!-- It's focusable, so a press on it keeps the focus inside the application, where shortcuts are handled. -->
   <div tabindex="-1" :class="$style.root">
-    <ToolbarDock
-      v-model:dragging="dragging"
-      dock="top"
-      :disabled="disabled"
-      :drop-zone-target="canvas"
-      :class="$style.top"
-    />
-    <ToolbarDock v-model:dragging="dragging" dock="left" :disabled="disabled" :drop-zone-target="canvas" />
+    <ToolbarDock dock="top" :disabled="disabled" :drop-zone-target="canvas" :class="$style.top" />
+    <ToolbarDock dock="left" :disabled="disabled" :drop-zone-target="canvas" />
     <div ref="canvas" :class="$style.canvas"><slot></slot></div>
     <QuickAccessStrip :area="canvas" :disabled="disabled" />
-    <ToolbarDock v-model:dragging="dragging" dock="right" :disabled="disabled" :drop-zone-target="canvas" />
-    <ToolbarDock
-      v-model:dragging="dragging"
-      dock="bottom"
-      :disabled="disabled"
-      :drop-zone-target="canvas"
-      :class="$style.bottom"
-    />
+    <ToolbarDock dock="right" :disabled="disabled" :drop-zone-target="canvas" />
+    <ToolbarDock dock="bottom" :disabled="disabled" :drop-zone-target="canvas" :class="$style.bottom" />
+
+    <!-- The place where the dragged group will be. -->
+    <Teleport to="body">
+      <div v-if="preview" data-testid="toolbar-drop-preview" :class="$style.preview" :style="preview"></div>
+    </Teleport>
   </div>
 </template>
 
@@ -75,6 +68,16 @@ useShortcuts({
 .top,
 .bottom {
   grid-column: 1 / -1;
+}
+
+.preview {
+  pointer-events: none;
+
+  position: fixed;
+  z-index: 20;
+
+  border: 2px dashed var(--color-primary);
+  border-radius: var(--radius-md);
 }
 
 .canvas {

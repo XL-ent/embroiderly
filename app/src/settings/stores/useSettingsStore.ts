@@ -8,7 +8,7 @@ import { useCloseAllPatterns } from "~/composables/core/";
 import { DEFAULT_FLOSS_ESTIMATE_SETTINGS } from "~/lib/pattern/floss-estimate.ts";
 import type { FlossEstimateSettings } from "~/lib/pattern/floss-estimate.ts";
 import { DEFAULT_QUICK_ACCESS_ITEMS, normalizeToolbarLayout } from "~/lib/toolbar-layout.ts";
-import type { ToolbarLayout } from "~/lib/toolbar-layout.ts";
+import type { ToolbarArrangement } from "~/lib/toolbar-layout.ts";
 import { LayerLayout, WheelAction } from "~/lib/types/";
 import type { PatternOptions, RenderOptions, ViewportOptions } from "~/lib/types/";
 
@@ -69,7 +69,7 @@ export interface TelemetryOptions {
   metrics: boolean;
 }
 
-export interface ToolbarOptions {
+export interface ToolbarOptions extends ToolbarArrangement {
   /**
    * IDs of the toolbar buttons hidden by the user.
    * Hidden (not visible) ones are stored, so buttons added in new versions are shown by default.
@@ -77,11 +77,8 @@ export interface ToolbarOptions {
    */
   hiddenItems: string[];
 
-  /** Where the groups of buttons are placed around the canvas. */
-  layout: ToolbarLayout;
-
-  /** IDs of the buttons in the quick access group, in the order they are shown. */
-  quickItems: string[];
+  /** The arrangement saved by the user. */
+  saved: ToolbarArrangement | null;
 
   /**
    * Whether to show the quick access tools at the cursor while `Shift` is held.
@@ -94,6 +91,9 @@ function defaultToolbarOptions(): ToolbarOptions {
   return {
     hiddenItems: [],
     layout: normalizeToolbarLayout(),
+    items: {},
+    gaps: {},
+    saved: null,
     quickItems: [...DEFAULT_QUICK_ACCESS_ITEMS],
     quickAccessAtCursor: false,
   };
