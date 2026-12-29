@@ -40,6 +40,8 @@ interface WindowRequests {
   "save-pdf": { params: { patternId: string; base: Uint8Array; pdf: Uint8Array }; result: void };
   /** Opens the imported pattern. Answered by the opener. */
   "finish-import": { params: { opener: string; pattern: Uint8Array }; result: void };
+  /** Switches to the pattern. Answered by the window where the pattern is open. */
+  "show-pattern": { params: { patternId: string }; result: void };
 }
 type RequestMethod = keyof WindowRequests;
 

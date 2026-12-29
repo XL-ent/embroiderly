@@ -8,13 +8,21 @@ import { markRaw, ref, shallowReactive } from "vue";
 import { useEditor, useEditorModals, useFilePicker, useI18n } from "~/composables/";
 import { NoFileHandleError, UnsavedChangesError, UnsupportedPatternTypeError } from "~/lib/errors.ts";
 import { Fabric, Pattern, isStandInTitle, ownPatternTitle, stripPatternExtension } from "~/lib/pattern/";
-import { MetricsService } from "~/services/";
-import { PATTERN_FILES_STORE_ID, openWindow, patternFilesStorageKey } from "~/utils/windows.ts";
+import { LoggerService, MetricsService } from "~/services/";
+import { findByFile, getFileHandleByPath, lastModified } from "~/utils/file-handles.ts";
+import { sendWindowRequest } from "~/utils/tool-windows.ts";
+import { PATTERN_FILES_STORE_ID, openWindow, patternFilesStorageKey, patternsInOtherWindows } from "~/utils/windows.ts";
 
 export interface OpenPattern {
   id: string;
   title: string;
   dirty: boolean;
+  /** When the file was changed last, as of the moment it was opened or saved here. */
+  fileModified?: number;
+}
+
+function isProjectFile(name: string) {
+  return name.toLowerCase().endsWith(".embproj");
 }
 
 export const usePatternFileStore = defineStore(
@@ -141,10 +149,19 @@ export const usePatternFileStore = defineStore(
         } else if ("filePath" in options) {
           if (!__TAURI__) return;
 
-          const data = await readFile(options.filePath);
-
           fileName = options.filePath.replaceAll("\\", "/").split("/").pop() ?? options.filePath;
-          result = await editor.openPatternFromData(data, fileName);
+
+          // Other formats don't keep everything about the pattern, so it is not saved back to such a file.
+          const handle = isProjectFile(fileName) ? await projectFileHandle(options.filePath) : undefined;
+          if (handle) {
+            const opened = await findByFile(openedPatterns.value, handle, (id) => editor.getFileHandle(id));
+            if (opened) return await reopenPattern(opened.id);
+            if (await showInOtherWindow(handle)) return;
+
+            result = await openFile(handle);
+          } else {
+            result = await editor.openPatternFromData(await readFile(options.filePath), fileName);
+          }
         } else if ("template" in options) {
           const data = await files.loadPatternTemplate(options.template);
 
@@ -176,6 +193,60 @@ export const usePatternFileStore = defineStore(
       } finally {
         loading.value = false;
       }
+    }
+
+    /** Opens the pattern so that it is saved back to this file. */
+    async function openFile(handle: FileSystemFileHandle) {
+      const modified = await lastModified(handle);
+      const result = await editor.openPattern(handle);
+      addOpenedPattern(result.id, ownPatternTitle(result.title) || handle.name);
+      const pattern = openedPatterns.value.find((p) => p.id === result.id);
+      if (pattern) pattern.fileModified = modified;
+      return result;
+    }
+
+    /** Without the handle, the pattern can still be opened, but saving asks for the file. */
+    async function projectFileHandle(path: string) {
+      try {
+        return await getFileHandleByPath(path);
+      } catch (error) {
+        LoggerService.warn(`Failed to get the handle of the opened file: ${error}`);
+        return undefined;
+      }
+    }
+
+    /** Shows the pattern of the file in the window where it is already open. Returns `false` if there is none. */
+    async function showInOtherWindow(handle: FileSystemFileHandle) {
+      const opened = await findByFile(await patternsInOtherWindows(), handle, (id) => editor.getFileHandle(id));
+      if (!opened) return false;
+      await sendWindowRequest("show-pattern", { patternId: opened.id });
+      return true;
+    }
+
+    /**
+     * Handles opening the file of a pattern which is already open here. Returns the ID of the pattern to show.
+     * If something else has changed the file, the pattern is read again, so that saving doesn't bring the old one back.
+     * Unsaved changes are never dropped: the user is only warned.
+     */
+    async function reopenPattern(id: string): Promise<string | undefined> {
+      const pattern = openedPatterns.value.find((p) => p.id === id);
+      const handle = await editor.getFileHandle(id);
+      const modified = await lastModified(handle);
+      if (!pattern || !handle || !modified || !pattern.fileModified || modified === pattern.fileModified) return id;
+
+      if (pattern.dirty) {
+        toast.add({
+          color: "warning",
+          title: fluent.$t("pattern-file-changed", { pattern: pattern.title }),
+          duration: 10_000,
+        });
+        return id;
+      }
+
+      // Open the new one first: if the file is broken, the opened pattern stays.
+      const result = await openFile(handle);
+      await closePattern(id, { force: true });
+      return result.id;
     }
 
     async function createPattern(fabric = new Fabric()) {
@@ -270,7 +341,7 @@ export const usePatternFileStore = defineStore(
      */
     async function getProjectFile(id: string): Promise<FileSystemFileHandle | undefined> {
       const handle = await editor.getFileHandle(id);
-      return handle?.name.toLowerCase().endsWith(".embproj") ? handle : undefined;
+      return handle && isProjectFile(handle.name) ? handle : undefined;
     }
 
     /** A pattern without its own title is shown under the name of its file, the same as when it is opened. */
@@ -402,6 +473,13 @@ export const usePatternFileStore = defineStore(
       if (pattern) pattern.dirty = false;
     });
 
+    // It is emitted for auto-saves too.
+    events.on("app:pattern-saved", async (id) => {
+      const modified = await lastModified(await editor.getFileHandle(id));
+      const pattern = openedPatterns.value.find((p) => p.id === id);
+      if (pattern) pattern.fileModified = modified;
+    });
+
     return {
       currentPatternId,
       openedPatterns,
@@ -413,6 +491,7 @@ export const usePatternFileStore = defineStore(
       getPattern,
       addPattern,
       openPattern,
+      reopenPattern,
       createPattern,
       savePattern,
       onPatternSaved: patternSaved.on,

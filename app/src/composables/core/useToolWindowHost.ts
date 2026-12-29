@@ -9,7 +9,7 @@ import { usePatternFileStore, usePatternStore } from "~/stores/";
 import { notifyPatternChanged, onWindowRequest } from "~/utils/tool-windows.ts";
 import { currentWindowLabel } from "~/utils/windows.ts";
 
-/** Serves the tool windows (see `utils/tool-windows.ts`): applies their results to the patterns of this window. */
+/** Serves other windows (see `utils/tool-windows.ts`): applies the results of tool windows to the patterns of this one. */
 export function useToolWindowHost() {
   if (!__TAURI__) return;
 
@@ -36,6 +36,17 @@ export function useToolWindowHost() {
       return (async () => {
         patternFileStore.switchPattern(await patternFileStore.addPattern(await assignSymbols(pattern)));
         await getCurrentWebviewWindow().setFocus();
+      })();
+    }),
+
+    // Not from a tool window: the file of the pattern was opened once more, and another window has got it.
+    onWindowRequest("show-pattern", ({ patternId }) => {
+      if (!patternFileStore.openedPatterns.some((p) => p.id === patternId)) return undefined;
+      return (async () => {
+        await getCurrentWebviewWindow().unminimize();
+        await getCurrentWebviewWindow().setFocus();
+        const id = await patternFileStore.reopenPattern(patternId);
+        if (id) patternFileStore.switchPattern(id);
       })();
     }),
   ];

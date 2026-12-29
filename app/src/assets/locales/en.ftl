@@ -153,6 +153,7 @@ pattern-save-unsupported-type =
 
 pattern-save-success = Pattern Saved
 pattern-save-failure = Pattern Save Failed
+pattern-file-changed = The file of “{ $pattern }” was changed outside the application, and you have unsaved changes here. Saving will replace the file. To keep both, use “Save As”.
 
 pattern-export-success = Pattern Exported
 pattern-export-failure = Pattern Export Failed

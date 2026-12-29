@@ -1,13 +1,21 @@
 import { useToast } from "@embroiderly/ui";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
 import { useSessionStorage } from "@vueuse/core";
 import { onMounted } from "vue";
 
 import { useI18n } from "~/composables/";
+import { useTauriListener } from "~/composables/tauri/";
 import { LoggerService } from "~/services/";
 import { StartupAction, useSettingsStore } from "~/settings/";
 import { usePatternFileStore } from "~/stores/";
-import { MAIN_WINDOW_LABEL, isMainWindow, patternFilesStorageKey, windowLabels } from "~/utils/windows.ts";
+import {
+  MAIN_WINDOW_LABEL,
+  isMainWindow,
+  patternFilesStorageKey,
+  takeOpenedFiles,
+  windowLabels,
+} from "~/utils/windows.ts";
 
 /** Handles app startup actions, such as opening a pattern on startup. */
 export function useAppStartup() {
@@ -37,6 +45,21 @@ export function useAppStartup() {
       }
     }
   }
+
+  /** Files are opened one batch at a time, and the first one waits for the startup to finish. */
+  let finishStartup: () => void;
+  let opening = new Promise<void>((resolve) => {
+    finishStartup = resolve;
+  });
+
+  /** Opens the files passed to the application while it is running. */
+  function openPassedFiles() {
+    opening = opening
+      .then(async () => handleFileAssociations(await takeOpenedFiles()))
+      .catch((error) => LoggerService.error(`Failed to open the passed files: ${error}`));
+  }
+
+  if (__TAURI__) useTauriListener(getCurrentWebviewWindow().listen("files-opened", openPassedFiles));
 
   /** Adds patterns handed over from another window. */
   function handleMovedPatterns(patterns: { id: string; title: string }[]) {
@@ -100,7 +123,7 @@ export function useAppStartup() {
     }
   }
 
-  onMounted(async () => {
+  async function handleStartup() {
     if (!startupHandled.value) {
       startupHandled.value = true;
 
@@ -123,6 +146,16 @@ export function useAppStartup() {
 
     if (!patternFileStore.currentPatternId && patternFileStore.openedPatterns.length) {
       patternFileStore.switchPattern(patternFileStore.openedPatterns[0]!.id);
+    }
+  }
+
+  onMounted(async () => {
+    try {
+      await handleStartup();
+    } finally {
+      finishStartup();
+      // Some files could be passed while the window was loading and didn't listen yet.
+      if (__TAURI__) openPassedFiles();
     }
   });
 }

@@ -84,6 +84,7 @@ tauri-runtime-cef = { version = "3.0.0-alpha.7", default-features = false }
 tauri-plugin-fs = "3.0.0-alpha.3"
 tauri-plugin-opener = "3.0.0-alpha.3"
 tauri-plugin-process = "3.0.0-alpha.3"
+tauri-plugin-single-instance = { version = "3.0.0-alpha.3", features = ["semver"] }
 tauri-plugin-updater = "3.0.0-alpha.3"
 ## Third-party Tauri plugins
 # tauri-plugin-prevent-default = "6.0.1" # Return back once Tauri v3 is stable and the plugin uses it.
