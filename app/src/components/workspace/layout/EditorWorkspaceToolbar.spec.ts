@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { defineComponent, nextTick } from "vue";
 
+import { useToolbarItems } from "~/composables/useToolbarItems.ts";
 import { tools } from "~/lib/tools/";
 import { useSettingsStore } from "~/settings/";
 import { WorkspaceLayout, useEditorStateStore } from "~/stores/";
@@ -11,18 +12,24 @@ import { renderComponent } from "~test-utils/render-component.ts";
 
 import EditorWorkspaceToolbar from "./EditorWorkspaceToolbar.vue";
 
+let toolbar: ReturnType<typeof useToolbarItems>;
 const Wrapper = defineComponent({
   components: { App, EditorWorkspaceToolbar },
   inheritAttrs: false,
-  template: `<App><EditorWorkspaceToolbar v-bind="$attrs" /></App>`,
+  setup: () => void (toolbar = useToolbarItems()),
+  template: `<App><EditorWorkspaceToolbar v-bind="$attrs"><div data-testid="canvas"></div></EditorWorkspaceToolbar></App>`,
 });
 
-async function renderToolbar() {
-  await renderComponent(Wrapper, { editorContext: true, pinia: { stubActions: false } });
+async function renderToolbar(props = {}) {
+  await renderComponent(Wrapper, { props, editorContext: true, pinia: { stubActions: false } });
   return { settings: useSettingsStore(), editorState: useEditorStateStore() };
 }
 
-const item = (id: string) => document.querySelector<HTMLElement>(`[data-toolbar-item="${id}"]`);
+/** A button in its own group, not its copy in the quick access. */
+const item = (id: string) =>
+  document.querySelector<HTMLElement>(
+    `[data-toolbar-group]:not([data-toolbar-group="quick-access"]) [data-toolbar-item="${id}"]`,
+  );
 
 describe("EditorWorkspaceToolbar", () => {
   test("shows actions of the menu and disables the ones which need a pattern or a selection", async () => {
@@ -88,5 +95,74 @@ describe("EditorWorkspaceToolbar", () => {
     await nextTick();
     expect(item("file-create")).not.toBeNull();
     expect(item("tool-eraser")!.checkVisibility()).toBe(true);
+  });
+
+  describe("quick access", () => {
+    const quickGroup = () => page.getByRole("group", { name: "Quick access" });
+    const quickIds = () =>
+      [...quickGroup().element().querySelectorAll<HTMLElement>("[data-toolbar-slot]")].map(
+        (el) => el.dataset["toolbarSlot"],
+      );
+
+    test("adds and removes any button with its context menu", async () => {
+      const { settings } = await renderToolbar();
+      expect(quickIds()).toEqual(["tool-full", "tool-eraser", "tool-eyedropper", "tool-bucket", "tool-selection"]);
+
+      await page.getByRole("button", { name: "Create" }).click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Add to quick access" }).click();
+      expect(settings.toolbar.quickItems.at(-1)).toBe("file-create");
+      await expect.poll(() => quickIds().at(-1)).toBe("file-create");
+
+      await quickGroup().getByRole("button", { name: "Create" }).click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Remove from quick access" }).click();
+      await expect.poll(() => quickIds()).not.toContain("file-create");
+    });
+
+    test("shows variants of a tool in its context menu", async () => {
+      const { editorState } = await renderToolbar({ disabled: false });
+
+      await userEvent.click(item("tool-half")!.querySelector("button")!, { button: "right" });
+      await page.getByRole("menuitem", { name: "Forward" }).click();
+      await expect.poll(() => editorState.selectedTool === tools.HalfStitchForward).toBe(true);
+    });
+
+    test("steps through its tools only, with the variant used last", async () => {
+      const { settings, editorState } = await renderToolbar();
+      settings.toolbar.quickItems = ["tool-half", "selection-delete", "tool-eraser"];
+      editorState.selectedTool = tools.HalfStitchBackward;
+      editorState.selectedTool = tools.Cursor;
+
+      toolbar.stepQuickTool(1);
+      expect(editorState.selectedTool === tools.HalfStitchBackward).toBe(true);
+      toolbar.stepQuickTool(1);
+      expect(editorState.selectedTool === tools.Eraser).toBe(true);
+      toolbar.stepQuickTool(1);
+      expect(editorState.selectedTool === tools.HalfStitchBackward).toBe(true);
+      toolbar.stepQuickTool(-1);
+      expect(editorState.selectedTool === tools.Eraser).toBe(true);
+    });
+
+    test("shows the tools at the cursor while Shift is held, if enabled", async () => {
+      const { settings } = await renderToolbar();
+      const strip = () => document.querySelector('[data-testid="quick-access-strip"]');
+      const turnWheel = async () => {
+        const canvas = document.querySelector("[data-testid='canvas']")!;
+        canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 100, shiftKey: true, bubbles: true }));
+        await nextTick();
+      };
+
+      await turnWheel();
+      expect(strip()).toBeNull();
+
+      await page.getByRole("checkbox", { name: "Show the tools at the cursor" }).click();
+      expect(settings.toolbar.quickAccessAtCursor).toBe(true);
+      await turnWheel();
+      expect(strip()!.children).toHaveLength(5);
+      expect(strip()!.querySelectorAll("[data-selected]")).toHaveLength(1);
+
+      window.dispatchEvent(new KeyboardEvent("keyup", { key: "Shift" }));
+      await nextTick();
+      expect(strip()).toBeNull();
+    });
   });
 });

@@ -5,12 +5,15 @@ import { computed } from "vue";
 
 import {
   DEFAULT_TOOLBAR_LAYOUT,
+  QUICK_ACCESS_GROUP,
   TOOLBAR_DOCKS,
   moveToolbarGroup,
   normalizeToolbarLayout,
 } from "~/lib/toolbar-layout.ts";
 import type { ToolbarDock, ToolbarPosition } from "~/lib/toolbar-layout.ts";
+import type { PatternEditorTool } from "~/lib/tools/";
 import { useSettingsStore } from "~/settings/";
+import { useEditorStateStore } from "~/stores/";
 
 import { useAppActions } from "./useAppActions.ts";
 import type { AppAction, AppActionId } from "./useAppActions.ts";
@@ -45,12 +48,15 @@ export interface ToolbarGroup {
   id: string;
   label: string;
   items: ToolbarItem[];
+  /** Whether the user has hidden the whole group. */
+  hidden?: boolean;
 }
 
 /** Buttons of the toolbar and their visibility. */
 export function useToolbarItems() {
   const { fluent } = useI18n();
   const settingsStore = useSettingsStore();
+  const editorStateStore = useEditorStateStore();
   const { actions } = useAppActions();
   const toolItems = useToolItems();
 
@@ -159,7 +165,72 @@ export function useToolbarItems() {
     ];
   });
 
-  const hasHiddenItems = computed(() => groups.value.some((group) => group.items.some((item) => item.hidden)));
+  /** The buttons chosen by the user. They are also shown in their own groups, unless hidden there. */
+  const quickAccess = computed<ToolbarGroup>(() => {
+    const byId = new Map(groups.value.flatMap((group) => group.items).map((item) => [item.id, item]));
+    return {
+      id: QUICK_ACCESS_GROUP,
+      label: fluent.$t("toolbar-quick-access"),
+      hidden: isHidden(QUICK_ACCESS_GROUP),
+      items: settingsStore.toolbar.quickItems.flatMap((id) => {
+        const item = byId.get(id);
+        return item ? [{ ...item, hidden: false }] : [];
+      }),
+    };
+  });
+
+  /** Tools of the quick access group. Actions are left out, so turning the wheel never runs them. */
+  const quickTools = computed(() =>
+    quickAccess.value.items
+      .filter((item) => "tools" in item)
+      .map((item) => {
+        const recent = editorStateStore.recentTools.find((tool) => item.tools.some(({ value }) => value === tool));
+        const variant = item.tools.find(({ value }) => value === recent) ?? item.tools[0]!;
+        const tool = variant.value as PatternEditorTool;
+        return {
+          id: item.id,
+          icon: variant.icon,
+          label: variant.label,
+          colored: item.colored,
+          tool,
+          selected: tool === editorStateStore.selectedTool,
+        };
+      }),
+  );
+
+  /** Selects the next or the previous tool of the quick access group, going around its ends. */
+  function stepQuickTool(step: 1 | -1) {
+    const items = quickTools.value;
+    if (!items.length) return;
+    const index = items.findIndex((item) => item.selected);
+    const next = index === -1 ? (step === 1 ? 0 : items.length - 1) : (index + step + items.length) % items.length;
+    editorStateStore.selectedTool = items[next]!.tool;
+  }
+
+  const isQuickItem = (id: string) => settingsStore.toolbar.quickItems.includes(id);
+
+  /** Adds a button to the quick access group or removes it from there. */
+  function toggleQuickItem(id: string) {
+    const { toolbar } = settingsStore;
+    if (isQuickItem(id)) {
+      toolbar.quickItems = toolbar.quickItems.filter((item) => item !== id);
+      return;
+    }
+    toolbar.quickItems = [...toolbar.quickItems, id];
+    // Show where the button has been added.
+    if (isHidden(QUICK_ACCESS_GROUP)) toggleItem(QUICK_ACCESS_GROUP);
+  }
+
+  /** Moves a button of the quick access group. Positions are the ones of the shown buttons. */
+  function moveQuickItem(oldPosition: number, newPosition: number) {
+    const ids = quickAccess.value.items.map((item) => item.id);
+    ids.splice(newPosition, 0, ...ids.splice(oldPosition, 1));
+    settingsStore.toolbar.quickItems = ids;
+  }
+
+  const hasHiddenItems = computed(
+    () => quickAccess.value.hidden || groups.value.some((group) => group.items.some((item) => item.hidden)),
+  );
 
   /** Shows a hidden button or hides a visible one. */
   function toggleItem(id: string) {
@@ -175,7 +246,7 @@ export function useToolbarItems() {
 
   /** Groups in every lane of every dock. */
   const docks = computed(() => {
-    const byId = new Map(groups.value.map((group) => [group.id, group]));
+    const byId = new Map([quickAccess.value, ...groups.value].map((group) => [group.id, group]));
     return Object.fromEntries(
       TOOLBAR_DOCKS.map((dock) => [dock, layout.value[dock].map((lane) => lane.map((id) => byId.get(id)!))]),
     ) as Record<ToolbarDock, ToolbarGroup[][]>;
@@ -191,5 +262,20 @@ export function useToolbarItems() {
     settingsStore.toolbar.layout = normalizeToolbarLayout();
   }
 
-  return { groups, docks, isDefaultLayout, moveGroup, resetLayout, hasHiddenItems, toggleItem, showAllItems };
+  return {
+    groups,
+    quickAccess,
+    quickTools,
+    stepQuickTool,
+    isQuickItem,
+    toggleQuickItem,
+    moveQuickItem,
+    docks,
+    isDefaultLayout,
+    moveGroup,
+    resetLayout,
+    hasHiddenItems,
+    toggleItem,
+    showAllItems,
+  };
 }

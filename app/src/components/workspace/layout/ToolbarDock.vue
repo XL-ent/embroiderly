@@ -28,7 +28,7 @@ const horizontal = computed(() => dock === "top" || dock === "bottom");
 const lanes = computed(() =>
   docks.value[dock].map((groups) => ({
     groups,
-    visible: groups.some((group) => group.items.some((item) => !item.hidden)),
+    visible: groups.some((group) => !group.hidden && group.items.some((item) => !item.hidden)),
   })),
 );
 const visible = computed(() => lanes.value.some((lane) => lane.visible));

@@ -79,6 +79,10 @@ export class EditorWrapper {
      */
     loadPattern(project_id: string): Promise<Uint8Array>;
     /**
+     * Merges layers at the given indexes into the bottom one of them.
+     */
+    mergeLayers(project_id: string, layer_indexes: Uint32Array): Promise<void>;
+    /**
      * Merges the palette item `from` into the palette item `into`.
      */
     mergePaletteItems(project_id: string, from: number, into: number): Promise<void>;
@@ -359,6 +363,7 @@ export interface InitOutput {
     readonly editorwrapper_hasUnsavedChanges: (a: number, b: number, c: number) => [number, number, number];
     readonly editorwrapper_isTransactionSplit: (a: number, b: number, c: number) => [number, number, number];
     readonly editorwrapper_loadPattern: (a: number, b: number, c: number) => any;
+    readonly editorwrapper_mergeLayers: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly editorwrapper_mergePaletteItems: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly editorwrapper_moveLayer: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly editorwrapper_openPattern: (a: number, b: any) => any;

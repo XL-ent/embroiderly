@@ -58,6 +58,10 @@ toolbar-show-all = Show all
 toolbar-reset-layout = Reset layout
 toolbar-move-group = Drag to move the group: { $group }
 toolbar-stitches = Stitches
+toolbar-quick-access = Quick access
+toolbar-quick-access-add = Add to quick access
+toolbar-quick-access-remove = Remove from quick access
+toolbar-quick-access-at-cursor = Show the tools at the cursor while Shift is held
 toolbar-export-oxs = Export to OXS
 toolbar-export-pdf = Export to PDF
 toolbar-export-image = Export chart as image
@@ -405,6 +409,12 @@ canvas-layers-hidden = The layer "{ $name }" is hidden. Show it to edit
 canvas-layers-nothing-selected = The layer "{ $name }" has no crosses in the selection. Select the layer they are on
 
 canvas-layers-add = Add Layer
+canvas-layers-merge-down = Merge with Layer Below
+canvas-layers-merge-visible = Merge Visible Layers
+canvas-layers-merge-covered = { $count ->
+    [one] { $count } covered stitch was removed. Ctrl+Z brings the layers back
+   *[other] { $count } covered stitches were removed. Ctrl+Z brings the layers back
+  }
 canvas-layers-remove = Remove Layer "{ $name }"
 canvas-layers-remove-confirm =
   .title = Remove Layer
@@ -616,6 +626,7 @@ palette-order = Sort
 palette-order-custom = My order
 palette-order-number = Number
 palette-order-saturation = Saturation
+palette-order-hue = Hue
 
 ## Working palette context menu.
 

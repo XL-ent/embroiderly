@@ -32,6 +32,12 @@ Shortcuts of the hidden tools and actions keep working.
 To bring all buttons back, choose **Show all**.
 
 Drag a group of buttons by the handle at its start to change the order of groups or move the group to any edge of the canvas: left, right, top, or bottom.
+
+The **quick access** panel above the canvas holds the buttons you use most.
+Right-click any button on the toolbar and choose **Add to quick access** or **Remove from quick access**, and drag the buttons of the panel to reorder them.
+Turn the mouse wheel with `Shift` over the canvas to switch between the tools of this panel. Actions (such as **Cut**) are skipped and run only by a click.
+With the checkbox on the panel turned on, the tools are also shown at the cursor while `Shift` is held.
+
 To restore the original layout, choose **Window** → **Toolbar** → **Reset layout**.
 
 ### Tool Selection
@@ -375,6 +381,8 @@ Selecting a different custom layer before drawing lets you keep different parts 
   New layers appear at the top of the list and become the active drawing target.
 - **Remove a layer.** Select the layer and click the trash button.
   Note that you can't remove the last remaining layer.
+- **Merge layers.** Click **Merge with Layer Below** to merge the active layer into the one under it, or **Merge Visible Layers** to merge all visible layers at once. Hidden layers are not changed.
+  Where stitches overlap, the ones of the upper layer are kept. Undo brings the layers back.
 - **Rename a layer.** Double-click the layer name to edit it in place.
   Press `Enter` or click outside the field to confirm.
 - **Reorder layers.** Drag a custom layer up or down to change its position.

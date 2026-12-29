@@ -47,6 +47,7 @@ PNG has no fabric behind the stitches, and JPEG has the fabric color.
 ## Real Size of the Sheet
 
 At 100%, the preview shows the sheet at its real size. Type the zoom you need into the zoom field, or change it by 1% with `Ctrl` + mouse wheel.
+The mouse wheel alone turns the pages; a page higher than the preview is scrolled to its edge first.
 If the size on the screen doesn't match a real sheet, click the ruler button next to the zoom field and fit the frame to a bank card.
 
 ## PDF Content

@@ -8,6 +8,7 @@ import { computed, shallowRef, useTemplateRef, watch } from "vue";
 import { PatternCanvas } from "~/components/canvas/";
 import type { PatternCanvasProps } from "~/components/canvas/";
 import { useEditor, useFilePicker, useI18n, usePaletteTransfer, useToolItems } from "~/composables/";
+import { useToolbarItems } from "~/composables/useToolbarItems.ts";
 import type { Pattern } from "~/lib/pattern/";
 import { FullStitchKind, Guides, orderPaletteItems, stepPaletteItem } from "~/lib/pattern/";
 import { StitchGraphics } from "~/lib/pixi/";
@@ -56,6 +57,7 @@ const patternStore = usePatternStore();
 const selectionStore = useSelectionStore();
 const colorCorrectionStore = useColorCorrectionStore();
 
+const { stepQuickTool } = useToolbarItems();
 const toolItemGroups = useToolItems();
 const toolItems = computed(() => Object.values(toolItemGroups).flatMap((group) => group.value));
 
@@ -587,6 +589,7 @@ async function loadSymbolFonts(fonts: string[]) {
       @tool-release="handleToolRelease"
       @transform="handleTransform"
       @wheel-step="handleWheelStep"
+      @tool-step="stepQuickTool"
       @update-guides="patternStore.updateGuides"
     />
   </ContextMenu>

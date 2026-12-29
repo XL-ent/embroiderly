@@ -6,6 +6,7 @@ import { ref, useTemplateRef } from "vue";
 import { tools } from "~/lib/tools/";
 import { useEditorStateStore } from "~/stores/";
 
+import QuickAccessStrip from "./QuickAccessStrip.vue";
 import ToolbarDock from "./ToolbarDock.vue";
 
 export interface EditorWorkspaceToolbarProps {
@@ -47,6 +48,7 @@ useShortcuts({
     />
     <ToolbarDock v-model:dragging="dragging" dock="left" :disabled="disabled" :drop-zone-target="canvas" />
     <div ref="canvas" :class="$style.canvas"><slot></slot></div>
+    <QuickAccessStrip :area="canvas" :disabled="disabled" />
     <ToolbarDock v-model:dragging="dragging" dock="right" :disabled="disabled" :drop-zone-target="canvas" />
     <ToolbarDock
       v-model:dragging="dragging"

@@ -13,9 +13,20 @@ export interface ToolbarPosition {
   index: number;
 }
 
+/** The group with the buttons chosen by the user. Its tools are switched with `Shift` + wheel. */
+export const QUICK_ACCESS_GROUP = "quick-access";
+
+export const DEFAULT_QUICK_ACCESS_ITEMS: readonly string[] = Object.freeze([
+  "tool-full",
+  "tool-eraser",
+  "tool-eyedropper",
+  "tool-bucket",
+  "tool-selection",
+]);
+
 /** The left dock is split so that both columns are about the same height. */
 export const DEFAULT_TOOLBAR_LAYOUT: Readonly<ToolbarLayout> = Object.freeze({
-  top: [],
+  top: [[QUICK_ACCESS_GROUP]],
   left: [
     ["stitches", "tools", "file"],
     ["pattern", "selection", "window"],

@@ -293,6 +293,10 @@ class MetricsServiceClass {
     this.#capture("layer_removed");
   }
 
+  captureLayersMerged() {
+    this.#capture("layers_merged");
+  }
+
   captureLayerRenamed() {
     this.#capture("layer_renamed");
   }

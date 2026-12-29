@@ -57,7 +57,7 @@ describe("WorkspaceCanvasPanel", () => {
 
     // Inline layers tree instead of popover button.
     await expect.element(screen.getByRole("tree")).toBeVisible();
-    await expect.element(screen.getByRole("button", { name: "Layers" })).not.toBeInTheDocument();
+    await expect.element(screen.getByRole("button", { name: "Layers", exact: true })).not.toBeInTheDocument();
   });
 
   test("renders correctly in a collapsed state", async () => {
@@ -86,7 +86,7 @@ describe("WorkspaceCanvasPanel", () => {
     await expect.element(screen.getByRole("button", { name: "Rulers" })).toBeVisible();
 
     // Layers popover button instead of inline tree.
-    await expect.element(screen.getByRole("button", { name: "Layers" })).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Layers", exact: true })).toBeVisible();
     await expect.element(screen.getByRole("tree")).not.toBeInTheDocument();
   });
 
@@ -114,7 +114,7 @@ describe("WorkspaceCanvasPanel", () => {
 
     // Inline layers tree / layers popover button.
     const tree = screen.getByRole("tree");
-    const button = screen.getByRole("button", { name: "Layers", includeHidden: true });
+    const button = screen.getByRole("button", { name: "Layers", exact: true, includeHidden: true });
 
     useEditorStateStore().canvasPanelCollapsed = false;
     await expect.element(tree).toHaveAttribute("data-disabled");
@@ -295,7 +295,7 @@ describe("WorkspaceCanvasPanel", () => {
 
         if (mode === "collapsed") {
           useEditorStateStore().canvasPanelCollapsed = true;
-          await userEvent.click(screen.getByRole("button", { name: "Layers" }));
+          await userEvent.click(screen.getByRole("button", { name: "Layers", exact: true }));
         }
 
         return screen;

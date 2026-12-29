@@ -249,6 +249,7 @@ The buttons under the palette list in the editing mode change the order in which
 - **My order** (default): the order you set by dragging colors;
 - **Number**: by the thread brand and number;
 - **Saturation**: from muted to vivid colors.
+- **Hue**: as in a rainbow, from dark to light within a hue. Grays, black and white are at the end.
 
 They affect only the list: your order, the file, and the PDF legend stay the same.
 Colors can be dragged only in **My order**.

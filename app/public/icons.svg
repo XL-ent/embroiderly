@@ -193,6 +193,17 @@
       ></path>
     </symbol>
 
+    <symbol id="layer-merge-down" viewBox="0 0 24 24">
+      <path fill="currentColor" d="M11 3h2v8.2l2.6-2.6L17 10l-5 5l-5-5l1.4-1.4l2.6 2.6zM4 18h16v2H4z"></path>
+    </symbol>
+
+    <symbol id="layers-merge" viewBox="0 0 24 24">
+      <path
+        fill="currentColor"
+        d="m12 9.4l-5-5L8.4 3L12 6.6L15.6 3L17 4.4zm0 6l-5-5L8.4 9l3.6 3.6L15.6 9l1.4 1.4zM4 18h16v2H4z"
+      ></path>
+    </symbol>
+
     <symbol id="visibility" viewBox="0 0 24 24">
       <!-- https://icones.js.org/collection/material-symbols?icon=material-symbols:visibility-rounded -->
       <path

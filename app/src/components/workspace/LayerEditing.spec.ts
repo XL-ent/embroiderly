@@ -140,4 +140,30 @@ describe("editing of layers", () => {
     editorState.selectedLayerIndex = 1;
     await expect.element(screen.getByTestId("active-layer")).toMatchTextContent("Top");
   });
+
+  test("merges visible layers only and tells about covered crosses", async () => {
+    const { store, pattern, bottom, top, editorState } = await setup();
+    const merge = vi.spyOn(usePatternStore(), "mergeLayers").mockImplementation(() => {
+      bottom.fullstitches.pop();
+      return Promise.resolve();
+    });
+
+    pattern.layers.positions = [1, 0];
+    top.visible = false;
+    await store.mergeVisibleLayers();
+    await store.mergeLayerDown(1);
+    expect(merge).not.toHaveBeenCalled();
+    expect(toasts()).toEqual(["layer-hidden"]);
+
+    top.visible = true;
+    editorState.selectedLayerIndex = 1;
+    // There is nothing below the bottom layer.
+    await store.mergeLayerDown(0);
+    expect(merge).not.toHaveBeenCalled();
+    await store.mergeLayerDown(1);
+    expect(merge).toHaveBeenLastCalledWith([1, 0]);
+    expect(toasts()).toContain("layers-merged");
+    await store.mergeVisibleLayers();
+    expect(merge).toHaveBeenCalledTimes(2);
+  });
 });

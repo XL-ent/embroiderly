@@ -1,4 +1,4 @@
-use embroiderly_pattern::EmbroiderlyProject;
+use embroiderly_pattern::{Coord, EmbroiderlyProject, FullStitch, FullStitchKind, Layer, Stitch};
 
 use crate::actions::LayerAction;
 use crate::actions::layers::LayerVisibility;
@@ -228,4 +228,118 @@ fn test_move_layer_action() {
 
     assert!(matches!(events.last(), Some(EditorEvent::PatternChanged(id)) if *id == embproj.id));
   }
+}
+
+fn full(x: f32, palindex: u32) -> Stitch {
+  Stitch::Full(FullStitch {
+    x: Coord::new(x).unwrap(),
+    y: Coord::new(0.0).unwrap(),
+    palindex,
+    kind: FullStitchKind::Full,
+  })
+}
+
+fn stitches(layer: &Layer) -> Vec<Stitch> {
+  layer.all_stitches().collect()
+}
+
+/// Three layers with overlapping stitches: at 0 all of them, at 1 the lower two, at 2 only the top one.
+fn create_layered_project() -> EmbroiderlyProject {
+  let mut embproj = create_pattern_project();
+  let layers = &mut embproj.pattern.layers;
+  layers.push(Layer::new("Middle"));
+  layers.push(Layer::new("Top"));
+  layers[0].name = String::from("Bottom");
+  layers[0].add_stitches(vec![full(0.0, 0), full(1.0, 0), full(5.0, 0)]);
+  layers[1].add_stitches(vec![full(0.0, 1), full(1.0, 1)]);
+  layers[2].add_stitches(vec![full(0.0, 2), full(2.0, 2)]);
+  embproj
+}
+
+fn merge(layer_indexes: &[u32]) -> EditorAction {
+  EditorAction::Layer(LayerAction::Merge {
+    layer_indexes: layer_indexes.to_vec(),
+    merged: None,
+  })
+}
+
+#[test]
+fn test_merge_layers_keeps_upper_stitches() {
+  let mut embproj = create_layered_project();
+  let mut action = merge(&[0, 1, 2]);
+
+  // The second round is a redo.
+  for _ in 0..2 {
+    action.perform(&mut embproj).unwrap();
+    let layers = &embproj.pattern.layers;
+    assert_eq!(layers.len(), 1);
+    assert_eq!(layers.positions(), &[0]);
+    assert_eq!(layers[0].name, "Bottom");
+    assert_eq!(
+      stitches(&layers[0]),
+      vec![full(0.0, 2), full(1.0, 1), full(2.0, 2), full(5.0, 0)]
+    );
+
+    action.revoke(&mut embproj).unwrap();
+    let (layers, original) = (&embproj.pattern.layers, create_layered_project().pattern.layers);
+    assert_eq!(layers.positions(), original.positions());
+    for (layer, original) in layers.iter().zip(original.iter()) {
+      assert_eq!(layer.name, original.name);
+      assert_eq!(stitches(layer), stitches(original));
+    }
+  }
+}
+
+#[test]
+fn test_merge_layers_follows_visual_order() {
+  let mut embproj = create_layered_project();
+  // From top to bottom: Bottom, Top, Middle.
+  embproj.pattern.layers.set_positions(vec![0, 2, 1]);
+
+  let mut action = merge(&[0, 1]);
+  let events = action.perform(&mut embproj).unwrap();
+  assert!(events.iter().any(|event| matches!(event, EditorEvent::LayerRemove(0))));
+
+  let layers = &embproj.pattern.layers;
+  // "Middle" is the base now, and "Top" isn't affected.
+  assert_eq!(layers[0].name, "Middle");
+  assert_eq!(stitches(&layers[0]), vec![full(0.0, 0), full(1.0, 0), full(5.0, 0)]);
+  assert_eq!(layers[1].name, "Top");
+  assert_eq!(layers.positions(), &[1, 0]);
+
+  let events = action.revoke(&mut embproj).unwrap();
+  assert!(
+    events
+      .iter()
+      .any(|event| matches!(event, EditorEvent::LayerMove(p) if p == &[0, 2, 1]))
+  );
+  let layers = &embproj.pattern.layers;
+  assert_eq!(layers.positions(), &[0, 2, 1]);
+  assert_eq!(layers[0].name, "Bottom");
+  assert_eq!(stitches(&layers[1]), vec![full(0.0, 1), full(1.0, 1)]);
+}
+
+#[test]
+fn test_merge_layers_keeps_visible_stitches_visible() {
+  let mut embproj = create_layered_project();
+  // Full stitches of the base are hidden, the ones of the upper layer are visible.
+  embproj.pattern.layers[0].fullstitches_visible = false;
+  merge(&[0, 1]).perform(&mut embproj).unwrap();
+  assert!(embproj.pattern.layers[0].fullstitches_visible);
+
+  // A hidden stitch on top doesn't replace the visible one below.
+  let mut embproj = create_layered_project();
+  embproj.pattern.layers[1].fullstitches_visible = false;
+  merge(&[0, 1]).perform(&mut embproj).unwrap();
+  assert_eq!(
+    stitches(&embproj.pattern.layers[0]),
+    vec![full(0.0, 0), full(1.0, 0), full(5.0, 0)]
+  );
+}
+
+#[test]
+fn test_merge_unknown_layer_changes_nothing() {
+  let mut embproj = create_layered_project();
+  assert!(merge(&[0, 7]).perform(&mut embproj).is_err());
+  assert_eq!(embproj.pattern.layers.len(), 3);
 }

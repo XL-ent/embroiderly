@@ -12,7 +12,7 @@ describe("normalizeToolbarLayout", () => {
   test("drops unknown and repeated groups and empty lanes, and adds missing groups", () => {
     const stored = { bottom: [["file", "unknown", "file"], []], left: [["tools", "stitches"], ["selection"]] };
     expect(normalizeToolbarLayout(stored)).toEqual({
-      top: [],
+      top: [["quick-access"]],
       left: [
         ["tools", "stitches"],
         ["selection", "pattern", "window"],
