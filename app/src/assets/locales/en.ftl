@@ -38,6 +38,7 @@ selection-invert = Invert selection
 selection-delete = Delete selected
 selection-flip-horizontal = Flip horizontally
 selection-flip-vertical = Flip vertically
+selection-outside = Only the selection can be edited. Press Esc to drop it
 selection-fill = Fill with the selected color
 
 selection-tool-move = Move selected crosses

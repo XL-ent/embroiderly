@@ -38,6 +38,7 @@ selection-invert = Інвертувати виділення
 selection-delete = Видалити виділене
 selection-flip-horizontal = Віддзеркалити горизонтально
 selection-flip-vertical = Віддзеркалити вертикально
+selection-outside = Малювати й стирати можна лише у виділенні. Натисни Esc, щоб зняти його
 selection-fill = Залити вибраним кольором
 
 selection-tool-move = Перемістити виділене

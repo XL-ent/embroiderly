@@ -6,6 +6,8 @@ import {
   Layer,
   LineStitch,
   LineStitchKind,
+  NodeStitch,
+  NodeStitchKind,
   PaletteItem,
   PartStitch,
   PartStitchDirection,
@@ -18,6 +20,7 @@ import {
   deleteSelection,
   fillSelection,
   flipSelection,
+  isStitchSelected,
   emptyCellsMask,
   magicWandMask,
   moveSelection,
@@ -163,5 +166,33 @@ describe("selection operations", () => {
     const rotated = rotateFragment(fragment);
     expect([rotated.width, rotated.height, rotated.origin.x, rotated.origin.y]).toEqual([1, 3, 1, -1]);
     expect(rotated.stitches.map((s) => `${s.x},${s.y}:${s.palindex}`)).toEqual(["0,0:1", "0,1:2", "0,2:3"]);
+  });
+});
+
+describe("isStitchSelected", () => {
+  // Cells 2..3 of the first two rows.
+  const mask = SelectionMask.rect(6, 4, 2, 0, 3, 1);
+
+  test("crosses and their parts belong to one cell", () => {
+    const petite = (x: number) => new FullStitch({ x, y: 1.5, palindex: 0, kind: FullStitchKind.Petite });
+    expect([1.5, 2, 3.5, 4].map((x) => isStitchSelected(mask, petite(x)))).toEqual([false, true, true, false]);
+  });
+
+  test("knots and beads may be on the outline", () => {
+    const bead = (x: number) => new NodeStitch({ x, y: 2, palindex: 0, kind: NodeStitchKind.Bead, rotated: false });
+    expect([1.5, 2, 3.5, 4, 4.5].map((x) => isStitchSelected(mask, bead(x)))).toEqual([false, true, true, true, false]);
+  });
+
+  test("lines may go along the outline, but not leave the selection", () => {
+    const line = (x: [number, number], y: [number, number], selection = mask) =>
+      isStitchSelected(selection, new LineStitch({ x, y, palindex: 0, kind: LineStitchKind.Straight }));
+    expect(line([2, 4], [2, 2])).toBe(true);
+    expect(line([2, 4], [0, 2])).toBe(true);
+    expect(line([3, 5], [1, 1])).toBe(false);
+    expect(line([4, 5], [2, 2])).toBe(false);
+    // Two separate areas.
+    const ends = new SelectionMask(6, 1);
+    ends.cells[0] = ends.cells[5] = 1;
+    expect(line([0, 6], [0, 0], ends)).toBe(false);
   });
 });

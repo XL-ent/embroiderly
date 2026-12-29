@@ -231,6 +231,16 @@ let isPickingCorrectionTarget = false;
 let isErasingWithRightButton = false;
 /** Whether the current press edits a hidden layer, so it's ignored until the release. */
 let isEditBlocked = false;
+/** Whether the current stroke has already drawn or erased something, or told why it can't. */
+let isStrokeExplained = false;
+
+/** Whether a stroke may draw or erase there. If it starts outside the selection, explains it once. */
+function allowsEditing(target: Parameters<typeof selectionStore.allowsEditing>[0]) {
+  const allowed = selectionStore.allowsEditing(target);
+  if (!allowed && !isStrokeExplained) selectionStore.notifyOutsideSelection();
+  isStrokeExplained = true;
+  return allowed;
+}
 
 /** Whether a press with the tool changes the stitches of the active layer. Selection tools check the layer themselves. */
 function isEditingTool(tool: PatternEditorTool) {
@@ -328,6 +338,7 @@ async function pickPaletteItemIntoActivePattern({ event, end }: ToolEventDetail)
 }
 
 async function handleToolMainAction(detail: ToolEventDetail) {
+  if (detail.event.type === "pointerdown") isStrokeExplained = false;
   // The color can be taken from any open pattern.
   if (detail.event.type === "pointerdown") isPickingCorrectionTarget = colorCorrectionStore.picking;
   if (isPickingCorrectionTarget) {
@@ -356,6 +367,7 @@ async function handleToolMainAction(detail: ToolEventDetail) {
 }
 
 async function handleToolAntiAction(detail: ToolEventDetail) {
+  if (detail.event.type === "pointerdown") isStrokeExplained = false;
   if (!active) {
     if (detail.event.type === "pointerdown") emit("activate");
     return;
@@ -479,16 +491,16 @@ function createPatternEditorToolContext(detail: ToolEventDetail): PatternEditorT
     api: {
       async addStitch(stitch) {
         const palindex = editorStateStore.selectedPaletteItemIndex;
-        if (palindex !== undefined) {
+        if (palindex !== undefined && allowsEditing(stitch)) {
           stitch.palindex = palindex;
           await patternStore.addStitch(editorStateStore.selectedLayerIndex, stitch);
         }
       },
       async removeStitch(stitch) {
-        await patternStore.removeStitch(editorStateStore.selectedLayerIndex, stitch);
+        if (allowsEditing(stitch)) await patternStore.removeStitch(editorStateStore.selectedLayerIndex, stitch);
       },
       async removeStitchAt(x, y) {
-        await patternStore.removeStitchAt(editorStateStore.selectedLayerIndex, x, y);
+        if (allowsEditing({ x, y })) await patternStore.removeStitchAt(editorStateStore.selectedLayerIndex, x, y);
       },
       recolorAt: selectionStore.recolorAt,
 

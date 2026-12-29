@@ -202,6 +202,9 @@ To draw a stitch:
 For most stitches, each click places one stitch.
 You can hold down the left mouse button and drag to draw multiple stitches quickly.
 
+If something is selected, stitches are drawn and erased only inside the selection.
+Press `Esc` to drop it.
+
 ### Picking a Color from the Canvas
 
 To select the color of a stitch on the canvas in the palette panel, do one of the following:
