@@ -400,6 +400,9 @@ canvas-layers-french-knots = French Knots
 canvas-layers-beads = Beads
 
 canvas-layers-placeholder = Layer { $index }
+canvas-layers-active = The active layer: you draw on it
+canvas-layers-hidden = The layer "{ $name }" is hidden. Show it to edit
+canvas-layers-nothing-selected = The layer "{ $name }" has no crosses in the selection. Select the layer they are on
 
 canvas-layers-add = Add Layer
 canvas-layers-remove = Remove Layer "{ $name }"
@@ -593,7 +596,7 @@ palette-panel-menu = Palette menu
 palette-toolbar-eraser = Eraser
 palette-toolbar-cursor = Cursor
 palette-toolbar-eyedropper = Eyedropper
-palette-toolbar-bucket = Bucket: recolor crosses (Ctrl: the whole color)
+palette-toolbar-bucket = Bucket: recolor crosses or fill an empty selection (Ctrl: the whole color)
 
 ## Palette display options.
 

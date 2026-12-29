@@ -337,3 +337,20 @@ fn counts_only_visible_stitches() {
       .all(|color| color.counts == stitch_counts::StitchCounts::default())
   );
 }
+
+#[test]
+fn chart_frames_end_at_the_pattern_edge() {
+  let mut exporter = PdfExporter::init(load_pattern(), vec![], vec![load_fixel_normal_font()]);
+  let CompilationOutput { diagnostics, .. } = exporter.compile_document_impl(String::from(
+    r#"#import "draw.typ": frame-bounds
+#let frames(width, height, size) = frame-bounds((width: width, height: height), frame-size: size, preserved-overlap: 3).map(b => (b.x, b.y, b.width, b.height))
+// The second frame reaches the edge, so there is no third one with nothing but the overlap.
+#assert.eq(frames(150, 10, (77, 20)), ((0, 0, 77, 10), (74, 0, 76, 10)))
+#assert.eq(frames(10, 150, (20, 77)), ((0, 0, 10, 77), (0, 74, 10, 76)))
+#assert.eq(frames(20, 20, (20, 20)), ((0, 0, 20, 20),))
+// One cell more than the frames hold still needs a frame.
+#assert.eq(frames(152, 10, (77, 20)), ((0, 0, 77, 10), (74, 0, 77, 10), (148, 0, 4, 10)))
+text"#,
+  ));
+  assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
