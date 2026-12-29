@@ -1,6 +1,16 @@
 import { describe, expect, test } from "vitest";
 
-import { FullStitch, FullStitchKind, Layer, LineStitch, LineStitchKind, PaletteItem } from "~/lib/pattern/";
+import {
+  FullStitch,
+  FullStitchKind,
+  Layer,
+  LineStitch,
+  LineStitchKind,
+  PaletteItem,
+  PartStitch,
+  PartStitchDirection,
+  PartStitchKind,
+} from "~/lib/pattern/";
 
 import { SelectionMask } from "./mask.ts";
 import {
@@ -8,6 +18,7 @@ import {
   deleteSelection,
   fillSelection,
   flipSelection,
+  emptyCellsMask,
   magicWandMask,
   moveSelection,
   fitFragment,
@@ -75,6 +86,22 @@ describe("selection operations", () => {
     // An empty cell selects the connected empty cells.
     const empty = magicWandMask([wandLayer], 4, 2, 3, 1, true);
     expect([...empty.cells]).toEqual([0, 0, 0, 0, 0, 1, 1, 1]);
+  });
+
+  test("the empty area ends at crosses of any kind", () => {
+    // A wall of a full cross, a petite and a half stitch between the left and the right column.
+    const layer = new Layer(0);
+    layer.fullstitches = [full(1, 0, 1), new FullStitch({ x: 1.5, y: 1.5, palindex: 1, kind: FullStitchKind.Petite })];
+    layer.partstitches = [
+      new PartStitch({ x: 1, y: 2, palindex: 1, kind: PartStitchKind.Half, direction: PartStitchDirection.Forward }),
+    ];
+    const select = (x: number, y: number, contiguous: boolean) => [
+      ...emptyCellsMask(layer, 3, 3, x, y, contiguous).cells,
+    ];
+
+    expect(select(0, 1, true)).toEqual([1, 0, 0, 1, 0, 0, 1, 0, 0]);
+    expect(select(0, 1, false)).toEqual([1, 0, 1, 1, 0, 1, 1, 0, 1]);
+    expect(select(1, 1, true)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0]);
   });
 
   test("magic wand with a tolerance selects similar colors", () => {

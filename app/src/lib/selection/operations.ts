@@ -227,6 +227,25 @@ export function magicWandMask(
   return mask;
 }
 
+/**
+ * Selects the cells without crosses of any kind on the layer, so filling them replaces nothing.
+ * An occupied cell selects nothing.
+ *
+ * @param contiguous Whether to select only the cells connected to the clicked one (by sides), or all empty cells.
+ */
+export function emptyCellsMask(layer: Layer, width: number, height: number, x: number, y: number, contiguous: boolean) {
+  const occupied = new SelectionMask(width, height);
+  for (const stitches of [layer.fullstitches, layer.partstitches]) {
+    // Small stitches have fractional coordinates.
+    for (const s of stitches) {
+      const [cx, cy] = [Math.floor(s.x), Math.floor(s.y)];
+      if (cx >= 0 && cy >= 0 && cx < width && cy < height) occupied.cells[cy * width + cx] = 1;
+    }
+  }
+  if (x < 0 || y < 0 || x >= width || y >= height || occupied.has(x, y)) return new SelectionMask(width, height);
+  return contiguous ? floodMask(width, height, x, y, (index) => occupied.cells[index] !== 1) : occupied.invert();
+}
+
 /** Selects the given cell and the matching cells connected to it (by sides). */
 export function floodMask(width: number, height: number, x: number, y: number, matches: (index: number) => boolean) {
   const mask = new SelectionMask(width, height);
