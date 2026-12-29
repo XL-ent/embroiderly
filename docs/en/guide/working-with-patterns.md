@@ -381,7 +381,8 @@ Within the same stitch type, a higher layer always appears in front of a lower o
 #### Custom Layers and Stitch Layers
 
 A **custom layer** is a layer you create yourself.
-Each custom layer automatically contains a fixed set of **stitch layers**---one for each stitch type.
+Each custom layer automatically contains **stitch layers**---one for each stitch type used on it.
+A stitch layer appears in the list with the first stitch of its type and disappears with the last one.
 
 You draw on the currently selected custom layer.
 Selecting a different custom layer before drawing lets you keep different parts of your work isolated from each other.

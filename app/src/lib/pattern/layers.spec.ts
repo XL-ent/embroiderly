@@ -4,7 +4,7 @@ import overlapping from "../../../../testdata/layers/overlapping.json" with { ty
 
 import { calculateFlossUsage } from "./floss-usage.ts";
 import { Layer, Layers } from "./layers.ts";
-import { FullStitch, FullStitchKind } from "./stitches.ts";
+import { FullStitch, FullStitchKind, NodeStitchKind } from "./stitches.ts";
 
 describe("Layers", () => {
   test("creates with no layers when no data provided", () => {
@@ -117,6 +117,14 @@ describe("Layer", () => {
     expect(vis.straightstitchesVisible).toBe(true);
     expect(vis.frenchknotsVisible).toBe(true);
     expect(vis.beadsVisible).toBe(true);
+  });
+
+  test("hasStitchKind tells apart the kinds stored together", () => {
+    const petite = new FullStitch({ x: 0, y: 0, palindex: 0, kind: FullStitchKind.Petite });
+    const layer = new Layer(0, { fullstitches: [petite] });
+    expect(layer.hasStitchKind(FullStitchKind.Petite)).toBe(true);
+    expect(layer.hasStitchKind(FullStitchKind.Full)).toBe(false);
+    expect(layer.hasStitchKind(NodeStitchKind.Bead)).toBe(false);
   });
 
   test("setVisibility updates all flags", () => {

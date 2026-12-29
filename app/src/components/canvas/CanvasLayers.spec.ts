@@ -4,7 +4,18 @@ import { describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { defineComponent } from "vue";
 
-import { Layer } from "~/lib/pattern/";
+import {
+  FullStitch,
+  FullStitchKind,
+  Layer,
+  LineStitch,
+  LineStitchKind,
+  NodeStitch,
+  NodeStitchKind,
+  PartStitch,
+  PartStitchDirection,
+  PartStitchKind,
+} from "~/lib/pattern/";
 import { renderComponent } from "~test-utils/render-component.ts";
 import { withBidi } from "~test-utils/with-bidi.ts";
 
@@ -16,10 +27,25 @@ const CanvasLayersWrapper = defineComponent({
   template: `<App><CanvasLayers v-bind="$attrs" /></App>`,
 });
 
+const fullstitches = [new FullStitch({ x: 0, y: 0, palindex: 0, kind: FullStitchKind.Full })];
+
+/** The stitches of all types. */
+function allStitches() {
+  const base = { x: 0, y: 0, palindex: 0 };
+  const line = { x: [0, 1] as [number, number], y: [0, 1] as [number, number], palindex: 0 };
+  const direction = PartStitchDirection.Forward;
+  return {
+    fullstitches: Object.values(FullStitchKind).map((kind) => new FullStitch({ ...base, kind })),
+    partstitches: Object.values(PartStitchKind).map((kind) => new PartStitch({ ...base, direction, kind })),
+    linestitches: Object.values(LineStitchKind).map((kind) => new LineStitch({ ...line, kind })),
+    nodestitches: Object.values(NodeStitchKind).map((kind) => new NodeStitch({ ...base, rotated: false, kind })),
+  };
+}
+
 describe("CanvasLayers", () => {
   test("displays header with actions and tree", async () => {
     const screen = await renderComponent(CanvasLayersWrapper, {
-      props: { modelValue: 0, layers: [new Layer(0, { name: "My layer" })] },
+      props: { modelValue: 0, layers: [new Layer(0, { name: "My layer", ...allStitches() })] },
     });
 
     // Header title.
@@ -38,9 +64,29 @@ describe("CanvasLayers", () => {
     await expect.element(screen.getByRole("treeitem", { level: 2, name: "Quarter Stitches" })).toBeVisible();
     await expect.element(screen.getByRole("treeitem", { level: 2, name: "Back Stitches" })).toBeVisible();
     await expect.element(screen.getByRole("treeitem", { level: 2, name: "Straight Stitches" })).toBeVisible();
-    await expect.element(screen.getByRole("treeitem", { level: 2, name: "Special Stitches" })).toBeVisible();
     await expect.element(screen.getByRole("treeitem", { level: 2, name: "French Knots" })).toBeVisible();
     await expect.element(screen.getByRole("treeitem", { level: 2, name: "Beads" })).toBeVisible();
+  });
+
+  test("lists only the stitch types used on each layer", async () => {
+    const { nodestitches } = allStitches();
+    const screen = await renderComponent(CanvasLayersWrapper, {
+      props: {
+        modelValue: 0,
+        layers: [new Layer(0, { fullstitches, nodestitches: [nodestitches[1]!] }), new Layer(1)],
+      },
+    });
+    const types = screen.getByRole("treeitem", { level: 2 });
+
+    await expect.element(types).toHaveLength(2);
+    await expect.element(types.nth(0)).toMatchTextContent("Full Stitches");
+    await expect.element(types.nth(1)).toMatchTextContent("Beads");
+
+    await screen.rerender({ layers: [new Layer(0), new Layer(1)] });
+    await expect.element(types).toHaveLength(0);
+
+    await screen.rerender({ layers: [new Layer(0, { fullstitches }), new Layer(1)] });
+    await expect.element(types).toHaveLength(1);
   });
 
   test("displays placeholder name when layer name is empty", async () => {
@@ -117,7 +163,7 @@ describe("CanvasLayers", () => {
     const onToggleLayerVisibility = vi.fn();
 
     const screen = await renderComponent(CanvasLayersWrapper, {
-      props: { modelValue: 0, layers: [new Layer(0, { name: "Layer A" })], onToggleLayerVisibility },
+      props: { modelValue: 0, layers: [new Layer(0, { name: "Layer A", fullstitches })], onToggleLayerVisibility },
     });
 
     // The second button in the layer element is the visibility toggle button.
@@ -141,7 +187,7 @@ describe("CanvasLayers", () => {
     const onToggleLayerVisibility = vi.fn();
 
     const screen = await renderComponent(CanvasLayersWrapper, {
-      props: { modelValue: 0, layers: [new Layer(0)], onToggleLayerVisibility },
+      props: { modelValue: 0, layers: [new Layer(0, { fullstitches })], onToggleLayerVisibility },
     });
 
     // In stitch layers, there are no chevron buttons for expanding/collapsing layers.
@@ -164,7 +210,7 @@ describe("CanvasLayers", () => {
 
   test("stitch layer items are disabled when the parent layer is hidden", async () => {
     const screen = await renderComponent(CanvasLayersWrapper, {
-      props: { modelValue: 0, layers: [new Layer(0, { name: "Layer A", visible: true })] },
+      props: { modelValue: 0, layers: [new Layer(0, { name: "Layer A", visible: true, fullstitches })] },
     });
 
     const parent = screen.getByRole("treeitem", { name: "Layer A" });
@@ -173,7 +219,7 @@ describe("CanvasLayers", () => {
     await expect.element(parent).not.toHaveAttribute("aria-disabled");
     await expect.element(fullStitches).not.toHaveAttribute("aria-disabled");
 
-    await screen.rerender({ layers: [new Layer(0, { name: "Layer A", visible: false })] });
+    await screen.rerender({ layers: [new Layer(0, { name: "Layer A", visible: false, fullstitches })] });
 
     await expect.element(parent).not.toHaveAttribute("aria-disabled");
     await expect.element(fullStitches).toHaveAttribute("aria-disabled", "true");

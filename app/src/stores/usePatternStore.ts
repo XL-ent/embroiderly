@@ -276,10 +276,17 @@ export const usePatternStore = defineStore("embroiderly-pattern", () => {
     await editor.replaceStitches(pattern.value.id, layerIndex, serializeStitches(remove), serializeStitches(add));
   }
   events.on("stitches:add", ({ layerIndex, stitches }) => {
+    // The layers panel lists only the used stitch types, so it's updated when a layer gets its first stitch of a type.
+    const layer = pattern.value.layers.get(layerIndex);
+    const typesChanged = [...new Set(stitches.map((s) => s.kind))].some((kind) => !layer?.hasStitchKind(kind));
     pattern.value.addStitches(layerIndex, stitches);
+    if (typesChanged) triggerRef(pattern);
   });
   events.on("stitches:remove", ({ layerIndex, stitches }) => {
     pattern.value.removeStitches(layerIndex, stitches);
+    // The same as above, but for the last stitch of a type.
+    const layer = pattern.value.layers.get(layerIndex);
+    if ([...new Set(stitches.map((s) => s.kind))].some((kind) => !layer?.hasStitchKind(kind))) triggerRef(pattern);
   });
 
   async function updateDisplaySettings(settings: DisplaySettings) {
