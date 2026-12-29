@@ -57,7 +57,8 @@ jobs:
           MATRIX=""
           [ "${{ steps.changes.outputs.actions }}" == "true" ] && MATRIX+='{"language":"actions","build-mode":"none"},'
           [ "${{ steps.changes.outputs.javascript }}" == "true" ] && MATRIX+='{"language":"javascript-typescript","build-mode":"none"},'
-          [ "${{ steps.changes.outputs.rust }}" == "true" ] && MATRIX+='{"language":"rust","build-mode":"none"},'
+          # The Rust analysis takes about 15 minutes, so pull requests skip it: it runs on dev right after the merge and in the weekly run.
+          [ "${{ steps.changes.outputs.rust }}" == "true" ] && [ "${{ github.event_name }}" != "pull_request" ] && MATRIX+='{"language":"rust","build-mode":"none"},'
 
           # Remove the trailing comma and construct the array.
           MATRIX="[${MATRIX%,}]"

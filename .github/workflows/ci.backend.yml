@@ -14,6 +14,18 @@ on:
       - rustfmt.toml
       - clippy.toml
       - .github/workflows/ci.backend.yml
+  # Runs on dev fill the Rust cache that every new pull request starts from: caches saved by one pull request are invisible to the others.
+  push:
+    branches: [dev]
+    paths:
+      - "app/src-tauri/**"
+      - "app/src-wasm/**"
+      - "crates/**"
+      - "packages/*/src-wasm/**"
+      - "Cargo.*"
+      - rustfmt.toml
+      - clippy.toml
+      - .github/workflows/ci.backend.yml
 permissions:
   contents: read
 concurrency:
