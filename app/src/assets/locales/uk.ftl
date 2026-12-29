@@ -399,6 +399,9 @@ canvas-layers-french-knots = Фр. вузлики
 canvas-layers-beads = Бісер
 
 canvas-layers-placeholder = Шар { $index }
+canvas-layers-active = Активний шар: на ньому ти малюєш
+canvas-layers-hidden = Шар «{ $name }» прихований. Увімкни його видимість, щоб редагувати
+canvas-layers-nothing-selected = На шарі «{ $name }» у виділенні немає хрестиків. Вибери шар, на якому вони лежать
 
 canvas-layers-add = Додати шар
 canvas-layers-remove = Видалити шар "{ $name }"
@@ -593,7 +596,7 @@ palette-panel-menu = Меню палітри
 palette-toolbar-eraser = Гумка
 palette-toolbar-cursor = Курсор
 palette-toolbar-eyedropper = Піпетка
-palette-toolbar-bucket = Відро: перефарбувати хрестики (Ctrl — увесь колір)
+palette-toolbar-bucket = Відро: перефарбувати хрестики або залити порожнє виділення (Ctrl — увесь колір)
 
 ## Palette display options.
 

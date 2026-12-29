@@ -1,14 +1,24 @@
 <script lang="ts" setup>
-import { ButtonIcon } from "@embroiderly/ui";
+import { ButtonIcon, Icon } from "@embroiderly/ui";
+
+import { computed } from "vue";
 
 import { CanvasZoomControls } from "~/components/canvas/";
-import { PaletteMode, useEditorStateStore } from "~/stores/";
+import { PaletteMode, useEditorStateStore, usePatternStore } from "~/stores/";
 
 const { disabled = false } = defineProps<{
   disabled?: boolean;
 }>();
 
 const editorStateStore = useEditorStateStore();
+const patternStore = usePatternStore();
+
+/** The layer being edited. */
+const activeLayer = computed(() => {
+  const { pattern } = patternStore;
+  const layer = pattern.isNil ? undefined : pattern.layers.get(editorStateStore.selectedLayerIndex);
+  return layer && { index: layer.index, name: layer.name, visible: layer.visible };
+});
 </script>
 
 <template>
@@ -26,6 +36,18 @@ const editorStateStore = useEditorStateStore();
         }
       "
     />
+
+    <div
+      v-if="activeLayer"
+      data-testid="active-layer"
+      :title="$t('canvas-layers-active')"
+      :class="[$style.layer, { [$style.hidden]: !activeLayer.visible }]"
+    >
+      <Icon :name="activeLayer.visible ? 'layers' : 'visibility-off'" :class="$style['layer-icon']" />
+      <span :class="$style['layer-name']">
+        {{ activeLayer.name || $t("canvas-layers-placeholder", { index: activeLayer.index + 1 }) }}
+      </span>
+    </div>
 
     <CanvasZoomControls
       v-model="editorStateStore.canvasZoom"
@@ -60,6 +82,34 @@ const editorStateStore = useEditorStateStore();
   padding-block: calc(var(--spacing) * 1);
   padding-inline: calc(var(--spacing) * 2);
   border-top: 1px solid var(--border-color-default);
+}
+
+.layer {
+  display: flex;
+  gap: calc(var(--spacing) * 1.5);
+  align-items: center;
+
+  min-width: 0;
+
+  font-size: var(--text-sm);
+}
+
+.hidden {
+  color: var(--text-color-dimmed);
+}
+
+.layer-icon {
+  flex-shrink: 0;
+
+  width: calc(var(--spacing) * 4);
+  height: calc(var(--spacing) * 4);
+}
+
+.layer-name {
+  overflow: hidden;
+
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .zoom {

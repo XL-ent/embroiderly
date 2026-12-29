@@ -197,7 +197,7 @@ watch(collapsed, (value) => {
           <ButtonIcon
             color="neutral"
             :variant="open ? 'soft' : 'ghost'"
-            :icon="open ? 'close' : 'layers'"
+            icon="layers"
             :disabled="disabled"
             :tooltip="$t('canvas-layers')"
             side="left"

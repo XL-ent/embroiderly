@@ -341,15 +341,19 @@
   let bounds = ()
   let cx = 0
   let cy = 0
-  while cy < ph {
+  while true {
     let bw = calc.min(fw, pw - cx)
     let bh = calc.min(fh, ph - cy)
     bounds.push((x: cx, y: cy, width: bw, height: bh))
 
-    cx = cx + fw - preserved-overlap
-    if cx >= pw {
+    // Stop at the frame that reaches the edge: the next one would have nothing but the overlap.
+    if cx + fw < pw {
+      cx = cx + fw - preserved-overlap
+    } else if cy + fh < ph {
       cx = 0
       cy = cy + fh - preserved-overlap
+    } else {
+      break
     }
   }
 

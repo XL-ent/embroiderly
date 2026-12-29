@@ -72,13 +72,16 @@ export const useColorCorrectionStore = defineStore(
       { immediate: true },
     );
 
-    /** The crosses to change. A floating fragment isn't a part of the pattern, so there are none until it's placed. */
+    /**
+     * The crosses to change. A floating fragment isn't a part of the pattern, so there are none until it's placed.
+     * A hidden layer has none either, since its changes would not be seen.
+     */
     const scope = computed(() => {
       void revision.value;
       const { pattern } = patternStore;
       const layerIndex = editorStateStore.selectedLayerIndex;
       const layer = pattern.layers.get(layerIndex);
-      if (!open.value || pattern.isNil || !layer || selectionStore.floatingOf(pattern)) return undefined;
+      if (!open.value || pattern.isNil || !layer?.visible || selectionStore.floatingOf(pattern)) return undefined;
 
       const mask = selectionStore.active;
       const { width, height } = pattern.fabric;

@@ -1,9 +1,12 @@
+import { useToast } from "@embroiderly/ui";
+
 import { defineStore } from "pinia";
 import { computed, shallowRef } from "vue";
 
 import { useEditor } from "~/composables/useEditor.ts";
+import { useI18n } from "~/composables/useI18n.ts";
 import { usePaletteTransfer } from "~/composables/usePaletteTransfer.ts";
-import { FullStitch, PaletteItem } from "~/lib/pattern/";
+import { FullStitch, FullStitchKind, PaletteItem } from "~/lib/pattern/";
 import type { BrandPaletteItem, Layer, Pattern } from "~/lib/pattern/";
 import {
   copySelection,
@@ -41,6 +44,8 @@ interface Clipboard {
   palette: Map<number, PaletteItem>;
   /** The pattern it was copied from. */
   patternId: string;
+  /** The layer it was copied from. */
+  layer?: Layer;
 }
 
 /**
@@ -75,7 +80,7 @@ export interface PendingChange {
   cancel: () => boolean;
 }
 
-/** How far a fragment pasted into its own pattern is shifted from the original, so the paste is visible. */
+/** How far a fragment pasted into its own layer is shifted from the original, so the paste is visible. */
 const PASTE_OFFSET = 2;
 
 /**
@@ -89,6 +94,8 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
   const editorStateStore = useEditorStateStore();
   const { events } = useEditor();
   const { ensurePaletteItem } = usePaletteTransfer();
+  const { fluent } = useI18n();
+  const toast = useToast();
 
   const selections = shallowRef(new Map<string, SelectionMask>());
   const histories = new Map<string, SelectionHistory<SelectionSnapshot>>();
@@ -414,6 +421,32 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     return layer ? [{ layer, layerIndex: editorStateStore.selectedLayerIndex }] : [];
   }
 
+  function layerName({ name, index }: Layer) {
+    return name || fluent.$t("canvas-layers-placeholder", { index: index + 1 });
+  }
+
+  /** Shows a message about the active layer. Repeated clicks update the same message instead of piling them up. */
+  function notify(id: string, title: string) {
+    toast.toasts.value = toast.toasts.value.filter((shown) => shown.id !== id);
+    toast.add({ id, title, color: "warning", duration: 5000 });
+  }
+
+  /**
+   * Checks that the active layer can be edited: the changes of a hidden one would not be seen.
+   * If it's hidden, explains why nothing happens.
+   */
+  function ensureLayerVisible() {
+    const layer = patternStore.pattern.layers.get(editorStateStore.selectedLayerIndex);
+    if (!layer || layer.visible) return true;
+    notify("layer-hidden", fluent.$t("canvas-layers-hidden", { name: layerName(layer) }));
+    return false;
+  }
+
+  /** Whether the crosses of the selection can be changed. A floating fragment isn't a part of any layer yet. */
+  function canEditSelection() {
+    return floatingOf(patternStore.pattern) !== undefined || ensureLayerVisible();
+  }
+
   /** Runs an operation for every target layer. */
   function changesOfTargetLayers(operation: (layer: Layer) => Omit<LayerChanges, "layerIndex">): LayerChanges[] {
     return targetLayers().map(({ layer, layerIndex }) => {
@@ -451,6 +484,7 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
       restore(patternStore.pattern.id, {});
       return;
     }
+    if (!ensureLayerVisible()) return;
     await apply(changesOfTargetLayers((layer) => deleteSelection(layer, mask)));
   }
 
@@ -464,6 +498,7 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
       if (!mask) return;
       const f = floatingOf(patternStore.pattern);
       if (f) return setFloating({ ...f, fragment: flipFragment(f.fragment, direction) });
+      if (!ensureLayerVisible()) return;
       await apply(changesOfTargetLayers((layer) => flipSelection(layer, mask, direction)));
       // The selection follows the mirrored crosses.
       set(patternStore.pattern.id, mask.flip(direction));
@@ -477,6 +512,7 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
       if (!mask) return;
       const f = floatingOf(patternStore.pattern);
       if (f) return setFloating({ ...f, fragment: rotateFragment(f.fragment) });
+      if (!ensureLayerVisible()) return;
       await apply(changesOfTargetLayers((layer) => rotateSelection(layer, mask)));
       set(patternStore.pattern.id, rotateMask(mask));
     });
@@ -490,7 +526,7 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
   function move(dx: number, dy: number, { nudge = false } = {}) {
     return perform(
       async () => {
-        if (dx === 0 && dy === 0) return;
+        if ((dx === 0 && dy === 0) || !canEditSelection()) return;
         const f = await liftSelection();
         if (!f) return;
         const { x, y } = f.fragment.origin;
@@ -503,7 +539,7 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
   /** Fills the selection with the selected palette color. */
   async function fill() {
     const palindex = editorStateStore.selectedPaletteItemIndex;
-    if (!active.value || palindex === undefined) return;
+    if (!active.value || palindex === undefined || !ensureLayerVisible()) return;
     await placeFloating();
     await perform(async () => {
       const mask = active.value;
@@ -513,21 +549,26 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
 
   /**
    * Changes the color of the crosses at the given cell to the selected palette color (the bucket tool).
-   * Inside the selection it recolors all selected crosses, otherwise the crosses of the clicked color.
+   * Inside the selection it recolors all selected crosses, or fills the whole selection if the clicked cell is empty.
+   * Outside of it, it recolors the crosses of the clicked color.
    * @param wholeColor Whether to recolor all crosses of the clicked color, not only the connected ones.
    */
   async function recolorAt(x: number, y: number, wholeColor: boolean) {
     const { width, height } = patternStore.pattern.fabric;
     const palindex = editorStateStore.selectedPaletteItemIndex;
-    if (palindex === undefined || x < 0 || y < 0 || x >= width || y >= height) return;
+    if (palindex === undefined || x < 0 || y < 0 || x >= width || y >= height || !ensureLayerVisible()) return;
 
     const selected = active.value?.has(x, y) ? active.value : undefined;
     await placeFloating();
     await perform(() =>
       apply(
-        changesOfTargetLayers((layer) =>
-          recolorSelection(layer, selected ?? magicWandMask([layer], width, height, x, y, !wholeColor), palindex),
-        ),
+        changesOfTargetLayers((layer) => {
+          if (!selected) {
+            return recolorSelection(layer, magicWandMask([layer], width, height, x, y, !wholeColor), palindex);
+          }
+          const isEmpty = !layer.fullstitches.some((s) => s.kind === FullStitchKind.Full && s.x === x && s.y === y);
+          return isEmpty ? fillSelection(layer, selected, palindex) : recolorSelection(layer, selected, palindex);
+        }),
       ),
     );
   }
@@ -550,13 +591,18 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     if (!mask || !target) return false;
     const fragment = copySelection(target.layer, mask);
     if (!fragment) return false;
-    clipboard.value = { fragment, palette: paletteOf(fragment), patternId: pattern.id };
+    if (!fragment.stitches.length) {
+      // The selected crosses may be on another layer. The clipboard is kept.
+      notify("layer-nothing-selected", fluent.$t("canvas-layers-nothing-selected", { name: layerName(target.layer) }));
+      return false;
+    }
+    clipboard.value = { fragment, palette: paletteOf(fragment), patternId: pattern.id, layer: target.layer };
     return true;
   }
 
   function cut() {
     return perform(async () => {
-      if (!copyCrosses()) return;
+      if (!canEditSelection() || !copyCrosses()) return;
       await deleteCrosses();
       set(patternStore.pattern.id, undefined);
     });
@@ -564,17 +610,19 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
 
   /**
    * Pastes the clipboard into the active pattern as a floating fragment (see `FloatingFragment`):
-   * at the place it was copied from (shifted a bit in its own pattern, so the paste is visible), kept inside the pattern.
+   * at the place it was copied from (shifted a bit in its own layer, so the paste is visible), kept inside the pattern.
    * Colors are matched by brand and number when it's placed; missing ones are added to the palette in the same undo step.
    */
   function paste() {
     return perform(async () => {
       const content = clipboard.value;
       const pattern = patternStore.pattern;
-      if (!content || pattern.isNil) return;
+      if (!content || pattern.isNil || !ensureLayerVisible()) return;
       await dropFloating();
 
-      const offset = content.patternId === pattern.id ? PASTE_OFFSET : 0;
+      const isSameLayer =
+        content.patternId === pattern.id && (!content.layer || content.layer === targetLayers()[0]?.layer);
+      const offset = isSameLayer ? PASTE_OFFSET : 0;
       const { origin } = content.fragment;
       const position = fitFragment(
         content.fragment,
@@ -603,6 +651,7 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     get,
     floatingOf,
     placeFloating,
+    ensureLayerVisible,
     setPendingChange,
     commitPending,
     lastSelectionTool,

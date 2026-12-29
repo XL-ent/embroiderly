@@ -227,6 +227,13 @@ let isPickingCorrectionTarget = false;
 
 /** Whether the current pointer gesture erases stitches with the right mouse button. */
 let isErasingWithRightButton = false;
+/** Whether the current press edits a hidden layer, so it's ignored until the release. */
+let isEditBlocked = false;
+
+/** Whether a press with the tool changes the stitches of the active layer. Selection tools check the layer themselves. */
+function isEditingTool(tool: PatternEditorTool) {
+  return tool instanceof StitchTool || tool instanceof BucketTool || tool === tools.Eraser;
+}
 
 const isShiftPressed = useKeyModifier("Shift", { initial: false });
 /** Whether the selected tool paints cells. Such tools have the arrow cursor without an icon, so it doesn't cover the cells. */
@@ -338,6 +345,10 @@ async function handleToolMainAction(detail: ToolEventDetail) {
       (detail.modifiers.mod2 && !isSelectionTool()) || editorStateStore.selectedTool === tools.Eyedropper;
   }
   if (isPickingPaletteItem) return pickPaletteItem(detail);
+  if (detail.event.type === "pointerdown") {
+    isEditBlocked = isEditingTool(editorStateStore.selectedTool) && !selectionStore.ensureLayerVisible();
+  }
+  if (isEditBlocked) return;
   delegateMoveToolPress(detail);
   await editorStateStore.selectedTool.main(createPatternEditorToolContext(detail));
 }
@@ -352,7 +363,9 @@ async function handleToolAntiAction(detail: ToolEventDetail) {
     // The right button erases stitches with any selected tool.
     isErasingWithRightButton = true;
     isPickingPaletteItem = false;
+    isEditBlocked = !selectionStore.ensureLayerVisible();
   }
+  if (isEditBlocked) return;
   if (isErasingWithRightButton) return tools.Eraser.main(createPatternEditorToolContext(detail));
   if (isPickingPaletteItem) return;
   delegateMoveToolPress(detail);
@@ -366,6 +379,11 @@ async function handleToolRelease(detail: ToolEventDetail) {
   }
   if (!active) return;
   if (patternStore.pattern.isNil || editorStateStore.paletteMode === PaletteMode.Editing) return;
+  if (isEditBlocked) {
+    isEditBlocked = false;
+    isErasingWithRightButton = false;
+    return;
+  }
   if (isErasingWithRightButton) {
     // Close the eraser's transaction even if released outside, so the whole stroke is undone in one step.
     isErasingWithRightButton = false;

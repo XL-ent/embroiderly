@@ -161,7 +161,10 @@ const { option: setSortableOption } = useSortable(treeRootEl, [], {
   forceFallback: true, // Use custom implementation instead of built-in HTML5 features.
   avoidImplicitDeselect: true, // Don't deselect items on click outside.
   watchElement: true, // Watch for the the provided element, as it is rendered conditionally, so its ref isn't resolved on setup.
-  filter: '[role="treeitem"]:not([aria-level="1"])', // Ignore nested tree items (_stitch_ layers). Only top-level _custom_ layers should be draggable.
+  // Ignore nested tree items (_stitch_ layers): only top-level _custom_ layers should be draggable.
+  // Also ignore the name being edited, so its text can be selected with the mouse.
+  filter: '[role="treeitem"]:not([aria-level="1"]), input',
+  preventOnFilter: false,
   onUpdate({ from, item, oldIndex, newIndex }) {
     if (oldIndex === undefined || newIndex === undefined) return;
 
