@@ -1,63 +1,17 @@
 import builtinTemplate from "@embroiderly/pdf-export/template.typ?raw";
 
-import { strFromU8, unzipSync } from "fflate";
+import { PatternPdf } from "~/lib/pattern/";
+import type { PdfAsset } from "~/lib/pattern/";
 
-import { PatternPdf, PdfAsset } from "~/lib/pattern/";
-
-/** A template with everything it needs, except for what the app provides itself. */
-export interface PdfTemplate {
-  template: string;
-  files: PdfAsset[];
-  fonts: PdfAsset[];
-  images: PdfAsset[];
-}
-
-/**
- * The template for patterns that have none of their own may be put next to the sources before the build:
- * `app/private/default-template.sgtpl`. It is not in the repository, because the repository is public and
- * the template has the logo and the pictures of the shop. Without the file, the template of the app is used.
- */
-const LOCAL_TEMPLATES = import.meta.glob<string>("/private/default-template.sgtpl", {
-  query: "?url",
-  import: "default",
-  eager: true,
-});
-
-/** Reads a `.sgtpl` file: a ZIP archive with `template.typ` and the `files`, `fonts` and `images` folders. */
-export function unpackPdfTemplate(data: Uint8Array): PdfTemplate {
-  const entries = unzipSync(data);
-  const template = entries["template.typ"];
-  if (!template) throw new Error("No template.typ in the template file");
-  const assets = (folder: string) =>
-    Object.entries(entries)
-      .filter(([path]) => path.startsWith(`${folder}/`) && path.length > folder.length + 1)
-      .map(([path, content]) => new PdfAsset({ fileName: path.slice(folder.length + 1), content }));
-  return { template: strFromU8(template), files: assets("files"), fonts: assets("fonts"), images: assets("images") };
-}
-
-/** The template of the app itself. */
-export const BUILTIN_PDF_TEMPLATE: Readonly<PdfTemplate> = Object.freeze({
-  template: builtinTemplate,
-  files: [],
-  fonts: [],
-  images: [],
-});
-
-/** Loads the template for patterns that have none of their own. */
-export async function loadDefaultPdfTemplate(): Promise<PdfTemplate> {
-  const [url] = Object.values(LOCAL_TEMPLATES);
-  if (!url) return BUILTIN_PDF_TEMPLATE;
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
-  return unpackPdfTemplate(new Uint8Array(await response.arrayBuffer()));
-}
+/** The template for patterns that have none of their own. */
+export const DEFAULT_PDF_TEMPLATE: string = builtinTemplate;
 
 /**
  * Every version the template of the app has had: the beginnings of the SHA-256 hashes, with LF line endings.
  * A new pattern gets a copy of it, so the copy in a pattern file may be of any version, and means "no own template".
  * After changing `pattern.typ`, add its hash here (the test tells it).
  */
-const BUILTIN_TEMPLATE_HASHES: ReadonlySet<string> = new Set([
+export const BUILTIN_TEMPLATE_HASHES: ReadonlySet<string> = new Set([
   "57a114cbe6fc237f", // 2025-06-14
   "fc3a0439a04043bc", // 2025-06-15
   "aee47b53a12926f8", // 2025-06-28
@@ -118,37 +72,16 @@ function isTemplateChangedAfterPreset(ref: PdfAsset) {
  * Prepares the PDF of a pattern for the export: puts in the default template, unless the pattern has its own one,
  * and removes the reference to a preset. The settings stay as they are.
  */
-export async function withDefaultPdfTemplate(pdf: PatternPdf, defaults: PdfTemplate): Promise<PatternPdf> {
+export async function withDefaultPdfTemplate(pdf: PatternPdf): Promise<PatternPdf> {
   const ref = pdf.files.find((file) => file.fileName === PDF_PRESET_REF_FILE_NAME);
   const isOwn =
     pdf.template.trim() !== "" &&
     (!ref || isTemplateChangedAfterPreset(ref)) &&
     !BUILTIN_TEMPLATE_HASHES.has(await pdfTemplateHash(pdf.template));
   return new PatternPdf({
-    template: isOwn ? pdf.template : defaults.template,
+    template: isOwn ? pdf.template : DEFAULT_PDF_TEMPLATE,
     files: pdf.files.filter((file) => file !== ref),
     fonts: pdf.fonts,
     images: pdf.images,
   });
-}
-
-/**
- * The opposite of `withDefaultPdfTemplate`, for saving. The default template is not copied to the pattern,
- * so the pattern gets its new versions, and doesn't carry a template that needs pictures from elsewhere.
- */
-export function withoutDefaultPdfTemplate(pdf: PatternPdf, defaults: PdfTemplate): PatternPdf {
-  if (pdf.template !== defaults.template) return pdf;
-  return new PatternPdf({ template: builtinTemplate, files: pdf.files, fonts: pdf.fonts, images: pdf.images });
-}
-
-/** The assets of the default template that the pattern doesn't replace with its own ones of the same name. */
-export function defaultPdfTemplateAssets(defaults: PdfTemplate, pdf: PatternPdf) {
-  const missing = (assets: PdfAsset[], own: PdfAsset[]) => {
-    const names = new Set(own.map((asset) => asset.fileName));
-    return assets.filter((asset) => !names.has(asset.fileName));
-  };
-  return {
-    files: missing([...defaults.files, ...defaults.images], [...pdf.files, ...pdf.images]),
-    fonts: missing(defaults.fonts, pdf.fonts),
-  };
 }
