@@ -3,6 +3,23 @@
 Changes in the fork XL-ent/embroiderly, made from the pull requests merged into `dev`.
 Do not edit by hand: run `pnpm fork:changelog`.
 
+## 0.15.0 (2026-12-29)
+
+### Нове (0.15.0)
+
+- feat(pdf-export): export with the plain template again ([#103](https://github.com/XL-ent/embroiderly/pull/103))
+- feat(app): show the palette by hue by default ([#105](https://github.com/XL-ent/embroiderly/pull/105))
+- feat(app): list only the used stitch types in the layers panel ([#106](https://github.com/XL-ent/embroiderly/pull/106))
+
+### Виправлення (0.15.0)
+
+- fix(app): owner feedback: visible thread use, drawing inside the selection, copy with layers open ([#102](https://github.com/XL-ent/embroiderly/pull/102))
+- fix(ui): translate tool tooltips when the language is loaded after the toolbar ([#104](https://github.com/XL-ent/embroiderly/pull/104))
+
+### Інше (0.15.0)
+
+- ci: speed up pull request checks ([#107](https://github.com/XL-ent/embroiderly/pull/107))
+
 ## 0.14.0 (2026-12-29)
 
 ### Нове (0.14.0)
@@ -19,6 +36,10 @@ Do not edit by hand: run `pnpm fork:changelog`.
 
 - fix(editor): layers after undo, eyedropper, cursors, import background picker ([#93](https://github.com/XL-ent/embroiderly/pull/93))
 - fix: notice files changed outside after a restart ([#97](https://github.com/XL-ent/embroiderly/pull/97))
+
+### Інше (0.14.0)
+
+- chore: bump version to 0.14.0 ([#101](https://github.com/XL-ent/embroiderly/pull/101))
 
 ## 0.13.0 (2026-12-27)
 
