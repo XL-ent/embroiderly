@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="T extends ToolSelectItem">
 import { unrefElement } from "@vueuse/core";
 import type { DropdownMenuContentProps } from "reka-ui";
-import { ref, computed, toRaw, useTemplateRef, watch } from "vue";
+import { ref, computed, shallowRef, toRaw, useTemplateRef, watch } from "vue";
 import type { MaybeRefOrGetter } from "vue";
 
 import DropdownMenu from "../DropdownMenu/DropdownMenu.vue";
@@ -80,23 +80,23 @@ const dropdownItems = computed<DropdownMenuItem[]>(() => {
 });
 
 // Track the last selected option from this group.
-const lastSelectedOption = ref<T>(props.items[0]!);
+// Only its value is kept, so the label follows the items when the language changes.
+const lastSelectedValue = shallowRef<unknown>(toRaw(props.items[0]!.value));
+
+const findOption = (rawValue: unknown) => props.items.find(({ value }) => toRaw(value) === rawValue);
 
 const currentOption = computed<T>(() => {
-  const rawModelValue = toRaw(model.value);
-  const foundOption = props.items.find(({ value }) => value === rawModelValue);
-  return foundOption ?? lastSelectedOption.value;
+  return findOption(toRaw(model.value)) ?? findOption(lastSelectedValue.value) ?? props.items[0]!;
 });
 
 watch(
   () => toRaw(model.value),
   (rawModelValue) => {
-    const foundOption = props.items.find(({ value }) => value === rawModelValue);
-    if (foundOption) lastSelectedOption.value = foundOption;
+    if (findOption(rawModelValue)) lastSelectedValue.value = rawModelValue;
   },
 );
 
-const selected = computed(() => currentOption.value.value === toRaw(model.value) && !props.disabled);
+const selected = computed(() => toRaw(currentOption.value.value) === toRaw(model.value) && !props.disabled);
 
 const mainButton = useTemplateRef("main-button");
 const dropdownButton = useTemplateRef("dropdown-button") as MaybeRefOrGetter;

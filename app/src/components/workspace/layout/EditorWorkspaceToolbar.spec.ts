@@ -63,6 +63,22 @@ describe("EditorWorkspaceToolbar", () => {
       .toBe(true);
   });
 
+  test("translates tooltips of tools when the language changes", async () => {
+    const { settings } = await renderToolbar({ disabled: false });
+
+    // The saved language is loaded after the toolbar is shown.
+    settings.ui.language = "uk";
+    try {
+      await nextTick();
+      // It isn't the selected tool, so its button shows the last used variant.
+      await userEvent.hover(item("tool-eraser")!.querySelector("button")!);
+      await expect.element(page.getByRole("tooltip")).toHaveTextContent("ГумкаE");
+    } finally {
+      settings.ui.language = "en";
+      await nextTick();
+    }
+  });
+
   test("shows every selection tool as a separate button", async () => {
     const { editorState } = await renderToolbar();
 
