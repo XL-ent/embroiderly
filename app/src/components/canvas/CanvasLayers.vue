@@ -6,8 +6,8 @@ import { insertNodeAt, removeNode, useSortable } from "@vueuse/integrations/useS
 import { computed, nextTick, shallowRef, watch, watchEffect, useTemplateRef } from "vue";
 
 import { useI18n } from "~/composables/";
-import type { LayerVisibility } from "~/lib/pattern/";
-import type { Layer } from "~/lib/pattern/";
+import { FullStitchKind, LineStitchKind, NodeStitchKind, PartStitchKind } from "~/lib/pattern/";
+import type { Layer, LayerVisibility, StitchKind } from "~/lib/pattern/";
 
 interface LayerTreeItem extends TreeItem {
   index: number;
@@ -38,6 +38,32 @@ const emits = defineEmits<CanvasLayersEmits>();
 
 const { fluent } = useI18n();
 
+const STITCH_TYPES = [
+  { kind: FullStitchKind.Full, key: "fullstitches", label: "canvas-layers-full-stitches", icon: "stitch-full" },
+  { kind: FullStitchKind.Petite, key: "petitestitches", label: "canvas-layers-petite-stitches", icon: "stitch-petite" },
+  { kind: PartStitchKind.Half, key: "halfstitches", label: "canvas-layers-half-stitches", icon: "stitch-half" },
+  {
+    kind: PartStitchKind.Quarter,
+    key: "quarterstitches",
+    label: "canvas-layers-quarter-stitches",
+    icon: "stitch-quarter",
+  },
+  { kind: LineStitchKind.Back, key: "backstitches", label: "canvas-layers-back-stitches", icon: "stitch-back" },
+  {
+    kind: LineStitchKind.Straight,
+    key: "straightstitches",
+    label: "canvas-layers-straight-stitches",
+    icon: "stitch-straight",
+  },
+  {
+    kind: NodeStitchKind.FrenchKnot,
+    key: "frenchknots",
+    label: "canvas-layers-french-knots",
+    icon: "stitch-french-knot",
+  },
+  { kind: NodeStitchKind.Bead, key: "beads", label: "canvas-layers-beads", icon: "stitch-bead" },
+] as const satisfies { kind: StitchKind; key: string; label: string; icon: string }[];
+
 const layerItems = computed<LayerTreeItem[]>(() =>
   props.layers.map((layer) => {
     const visibility = layer.getVisibility();
@@ -53,80 +79,16 @@ const layerItems = computed<LayerTreeItem[]>(() =>
       onSelect() {
         modelValue.value = layer.index;
       },
-      children: [
-        {
-          index: layer.index,
-          label: fluent.$t("canvas-layers-full-stitches"),
-          value: `layer-${layer.index}-fullstitches`,
-          icon: "stitch-full",
-          visible: visibility.fullstitchesVisible,
-          toggledVisibility: { ...visibility, fullstitchesVisible: !visibility.fullstitchesVisible },
-          disabled: !visibility.visible,
-        },
-        {
-          index: layer.index,
-          label: fluent.$t("canvas-layers-petite-stitches"),
-          value: `layer-${layer.index}-petitestitches`,
-          icon: "stitch-petite",
-          visible: visibility.petitestitchesVisible,
-          toggledVisibility: { ...visibility, petitestitchesVisible: !visibility.petitestitchesVisible },
-          disabled: !visibility.visible,
-        },
-        {
-          index: layer.index,
-          label: fluent.$t("canvas-layers-half-stitches"),
-          value: `layer-${layer.index}-halfstitches`,
-          icon: "stitch-half",
-          visible: visibility.halfstitchesVisible,
-          toggledVisibility: { ...visibility, halfstitchesVisible: !visibility.halfstitchesVisible },
-          disabled: !visibility.visible,
-        },
-        {
-          index: layer.index,
-          label: fluent.$t("canvas-layers-quarter-stitches"),
-          value: `layer-${layer.index}-quarterstitches`,
-          icon: "stitch-quarter",
-          visible: visibility.quarterstitchesVisible,
-          toggledVisibility: { ...visibility, quarterstitchesVisible: !visibility.quarterstitchesVisible },
-          disabled: !visibility.visible,
-        },
-        {
-          index: layer.index,
-          label: fluent.$t("canvas-layers-back-stitches"),
-          value: `layer-${layer.index}-backstitches`,
-          icon: "stitch-back",
-          visible: visibility.backstitchesVisible,
-          toggledVisibility: { ...visibility, backstitchesVisible: !visibility.backstitchesVisible },
-          disabled: !visibility.visible,
-        },
-        {
-          index: layer.index,
-          label: fluent.$t("canvas-layers-straight-stitches"),
-          value: `layer-${layer.index}-straightstitches`,
-          icon: "stitch-straight",
-          visible: visibility.straightstitchesVisible,
-          toggledVisibility: { ...visibility, straightstitchesVisible: !visibility.straightstitchesVisible },
-          disabled: !visibility.visible,
-        },
-        {
-          index: layer.index,
-          label: fluent.$t("canvas-layers-french-knots"),
-          value: `layer-${layer.index}-frenchknots`,
-          icon: "stitch-french-knot",
-          visible: visibility.frenchknotsVisible,
-          toggledVisibility: { ...visibility, frenchknotsVisible: !visibility.frenchknotsVisible },
-          disabled: !visibility.visible,
-        },
-        {
-          index: layer.index,
-          label: fluent.$t("canvas-layers-beads"),
-          value: `layer-${layer.index}-beads`,
-          icon: "stitch-bead",
-          visible: visibility.beadsVisible,
-          toggledVisibility: { ...visibility, beadsVisible: !visibility.beadsVisible },
-          disabled: !visibility.visible,
-        },
-      ],
+      // Only the stitch types used on the layer are listed.
+      children: STITCH_TYPES.filter(({ kind }) => layer.hasStitchKind(kind)).map(({ key, label, icon }) => ({
+        index: layer.index,
+        label: fluent.$t(label),
+        value: `layer-${layer.index}-${key}`,
+        icon,
+        visible: visibility[`${key}Visible`],
+        toggledVisibility: { ...visibility, [`${key}Visible`]: !visibility[`${key}Visible`] },
+        disabled: !visibility.visible,
+      })),
     };
   }),
 );
@@ -139,7 +101,11 @@ const selectedLayerDisplayName = computed(
 const highlightedItem = shallowRef(selectedLayerItem.value);
 // The selected layer also changes without a click here, e.g. when adding a layer is undone.
 watch(selectedLayerItem, (item) => {
-  if (highlightedItem.value?.index !== item?.index) highlightedItem.value = item;
+  const highlighted = highlightedItem.value;
+  // The stitch type is no longer listed once its last stitch is gone.
+  const listed =
+    item?.value === highlighted?.value || item?.children?.some(({ value }) => value === highlighted?.value);
+  if (!listed) highlightedItem.value = item;
 });
 
 // Layers are given in the visual order, from top to bottom.

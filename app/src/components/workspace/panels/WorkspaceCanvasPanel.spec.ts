@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { defineComponent } from "vue";
 
-import { DisplayMode, Layer, Layers, Pattern } from "~/lib/pattern/";
+import { DisplayMode, FullStitch, FullStitchKind, Layer, Layers, Pattern } from "~/lib/pattern/";
 import { useEditorStateStore, usePatternStore } from "~/stores/";
 import type { EditorContext } from "~/wasm/";
 import { createMockEditorContext } from "~test-utils/mock-editor-context.ts";
@@ -277,6 +277,34 @@ describe("WorkspaceCanvasPanel", () => {
     expect(editorState.selectedLayerIndex).toBe(1);
   });
 
+  test("lists a stitch type of a layer from its first stitch to the last one", async () => {
+    const editorContext = createMockEditorContext();
+    const { events } = editorContext;
+    const screen = await renderComponent(WorkspaceCanvasPanelWrapper, {
+      editorContext: editorContext as unknown as EditorContext,
+      pinia: {
+        initialState: {
+          "embroiderly-pattern": { pattern: new Pattern({ id: uuidV4(), layers: new Layers([new Layer(0)]) }) },
+        },
+      },
+    });
+    const fullStitches = screen.getByRole("treeitem", { level: 2, name: "Full Stitches" });
+    const stitches = [new FullStitch({ x: 0, y: 0, palindex: 0, kind: FullStitchKind.Full })];
+    await expect.element(fullStitches).not.toBeInTheDocument();
+
+    events.emit("stitches:add", { layerIndex: 0, stitches });
+    await expect.element(fullStitches).toBeVisible();
+
+    // The layer is highlighted instead of the type which is gone.
+    await userEvent.click(fullStitches);
+    events.emit("stitches:remove", { layerIndex: 0, stitches });
+    await expect.element(fullStitches).not.toBeInTheDocument();
+    await expect.element(screen.getByRole("treeitem", { level: 1, selected: true })).toBeVisible();
+
+    events.emit("stitches:add", { layerIndex: 0, stitches });
+    await expect.element(fullStitches).toBeVisible();
+  });
+
   describe.each([{ mode: "expanded" as const }, { mode: "collapsed" as const }])(
     "layer operations ($mode)",
     ({ mode }) => {
@@ -353,7 +381,7 @@ describe("WorkspaceCanvasPanel", () => {
 
         // Click the treeitem first to dismiss any lingering tooltip from the Layers popover trigger button, then click the visibility button.
         await userEvent.click(screen.getByRole("treeitem", { name: "Layer A" }));
-        await userEvent.click(screen.getByRole("treeitem", { name: "Layer A" }).getByRole("button").nth(1));
+        await userEvent.click(screen.getByRole("treeitem", { name: "Layer A" }).getByRole("button").last());
 
         expect(usePatternStore().updateLayerVisibility).toHaveBeenCalledTimes(1);
         expect(usePatternStore().updateLayerVisibility).toHaveBeenCalledWith(

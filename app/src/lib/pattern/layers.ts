@@ -11,7 +11,7 @@ import {
   NodeStitchKind,
   PartStitchDirection,
 } from "./stitches.ts";
-import type { Stitch } from "./stitches.ts";
+import type { Stitch, StitchKind } from "./stitches.ts";
 
 export class LayerVisibility {
   visible: boolean;
@@ -151,6 +151,24 @@ export class Layer {
       frenchKnots: this.nodestitches.filter((s) => s.kind === NodeStitchKind.FrenchKnot).length,
       beads: this.nodestitches.filter((s) => s.kind === NodeStitchKind.Bead).length,
     };
+  }
+
+  /** Whether there is at least one stitch of the kind on this layer. */
+  hasStitchKind(kind: StitchKind): boolean {
+    switch (kind) {
+      case FullStitchKind.Full:
+      case FullStitchKind.Petite:
+        return this.fullstitches.some((s) => s.kind === kind);
+      case PartStitchKind.Half:
+      case PartStitchKind.Quarter:
+        return this.partstitches.some((s) => s.kind === kind);
+      case LineStitchKind.Back:
+      case LineStitchKind.Straight:
+        return this.linestitches.some((s) => s.kind === kind);
+      case NodeStitchKind.FrenchKnot:
+      case NodeStitchKind.Bead:
+        return this.nodestitches.some((s) => s.kind === kind);
+    }
   }
 
   getVisibility(): LayerVisibility {
