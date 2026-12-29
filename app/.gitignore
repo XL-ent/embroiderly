@@ -1,4 +1,4 @@
 .vitest/
 
-# The default PDF template of the shop (see src/pdf-export/lib/default-template/).
+# Local files of the shop: the repository is public.
 private/

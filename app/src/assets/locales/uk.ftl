@@ -863,9 +863,6 @@ pdf-export-format-attach-pattern-oxs-confirmation =
 pdf-export-format-insert = Вставити
 pdf-export-format-learn-more = Дізнатися більше
 
-pdf-export-default-template-failed =
-  .title = Помилка
-  .description = Не вдалося завантажити шаблон SoftGrid. Використано простий шаблон програми.
 pdf-export-save-template-failed =
   .title = Помилка
   .description = Не вдалося зберегти шаблон Typst.
