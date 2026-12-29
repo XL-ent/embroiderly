@@ -3,6 +3,23 @@
 Changes in the fork XL-ent/embroiderly, made from the pull requests merged into `dev`.
 Do not edit by hand: run `pnpm fork:changelog`.
 
+## 0.14.0 (2026-12-29)
+
+### Нове (0.14.0)
+
+- feat: color correction panel in the editor ([#92](https://github.com/XL-ent/embroiderly/pull/92))
+- feat(editor): hold Ctrl+Z to undo the rest of the stroke ([#94](https://github.com/XL-ent/embroiderly/pull/94))
+- feat: save a pattern opened by its path to the same file, reuse the running app ([#95](https://github.com/XL-ent/embroiderly/pull/95))
+- feat(app): make working with several layers predictable ([#96](https://github.com/XL-ent/embroiderly/pull/96))
+- feat(app): fill an empty area with the bucket ([#98](https://github.com/XL-ent/embroiderly/pull/98))
+- feat(app): merge layers, quick access panel, rainbow palette order ([#99](https://github.com/XL-ent/embroiderly/pull/99))
+- feat(app): arrange toolbar buttons and groups freely ([#100](https://github.com/XL-ent/embroiderly/pull/100))
+
+### Виправлення (0.14.0)
+
+- fix(editor): layers after undo, eyedropper, cursors, import background picker ([#93](https://github.com/XL-ent/embroiderly/pull/93))
+- fix: notice files changed outside after a restart ([#97](https://github.com/XL-ent/embroiderly/pull/97))
+
 ## 0.13.0 (2026-12-27)
 
 ### Нове (0.13.0)
@@ -14,6 +31,11 @@ Do not edit by hand: run `pnpm fork:changelog`.
 
 - fix: keep logs of previous runs, retry a failed load in dev ([#88](https://github.com/XL-ent/embroiderly/pull/88))
 - fix(pdf-export): export for the studio apart from the preview ([#89](https://github.com/XL-ent/embroiderly/pull/89))
+
+### Інше (0.13.0)
+
+- perf(pdf-export): optimize Typst in development builds ([#90](https://github.com/XL-ent/embroiderly/pull/90))
+- chore: bump version to 0.13.0 ([#91](https://github.com/XL-ent/embroiderly/pull/91))
 
 ## 0.12.0 (2026-12-27)
 
