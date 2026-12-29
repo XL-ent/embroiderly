@@ -54,8 +54,10 @@ function total(uses: ThreadUse[]): ThreadUse {
 /** Calculates the thread use of a pattern for the PDF template. */
 export function calculatePdfFlossUsage(pattern: Pattern, settings: FlossEstimateSettings): PdfFlossUsage {
   const { palette, layers, fabric } = pattern;
+  // The same stitches as in the chart: nobody has to buy thread for hidden and covered ones.
+  const visible = [layers.flattenVisible()];
   const estimateFor = (count: number) =>
-    estimateFloss(calculateFlossUsage(palette.length, layers.items, count), count, settings).map((estimate) =>
+    estimateFloss(calculateFlossUsage(palette.length, visible, count), count, settings).map((estimate) =>
       toThreadUse(estimate),
     );
 

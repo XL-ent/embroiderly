@@ -229,7 +229,8 @@ To change the color of crosses without selecting them:
 
 If something is selected, clicking inside the selection recolors all selected crosses, whatever their color.
 
-The bucket changes only full crosses on the active layer and never fills empty cells.
+Clicking an empty cell fills the empty area around it up to the crosses of the layer, or the whole selection if the cell is selected.
+The bucket works only with full crosses on the active layer.
 Each click is undone in one step.
 
 ### Removing Stitches

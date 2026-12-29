@@ -315,6 +315,38 @@ fn does_not_mark_pages_without_studio() {
   assert!(roles.iter().all(Option::is_none));
 }
 
+/// The thread use is calculated in the app, so it must count the same stitches: `layers.spec.ts` reads the same file.
+#[test]
+fn counts_the_same_stitches_as_the_thread_use() {
+  #[derive(serde::Deserialize)]
+  struct Fixture {
+    /// From the oldest to the newest one.
+    layers: Vec<embroiderly_pattern::Layer>,
+    positions: Vec<u32>,
+    /// The expected counts by the palette index.
+    counts: serde_json::Value,
+  }
+
+  let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../testdata/layers/overlapping.json");
+  let fixture: Fixture = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+
+  let mut pattern = load_pattern().pattern;
+  pattern.layers = embroiderly_pattern::Layers::new();
+  for layer in fixture.layers {
+    pattern.layers.push(layer);
+  }
+  pattern.layers.set_positions(fixture.positions);
+
+  let mut counts = stitch_counts::count_stitches(&pattern)
+    .into_iter()
+    .zip(pattern.palette.positions())
+    .map(|(color, &index)| (index, color.counts))
+    .collect::<Vec<_>>();
+  counts.sort_by_key(|(index, _)| *index);
+  let counts = counts.iter().take(4).map(|(_, counts)| counts).collect::<Vec<_>>();
+  assert_eq!(serde_json::to_value(counts).unwrap(), fixture.counts);
+}
+
 #[test]
 fn counts_only_visible_stitches() {
   let mut embproj = load_pattern();

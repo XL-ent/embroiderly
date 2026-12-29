@@ -383,7 +383,9 @@ function handleSelectionKeys(e: KeyboardEvent) {
   if (e.defaultPrevented || patternStore.pattern.isNil) return;
   const target = e.target as HTMLElement | null;
   if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
-  if (document.querySelector("[role='dialog'], [role='alertdialog']")) return;
+  // Popovers have the same role, but they don't take over the canvas: the one with layers stays open while drawing.
+  const dialogs = document.querySelectorAll("[role='dialog'], [role='alertdialog']");
+  if ([...dialogs].some((dialog) => !dialog.closest("[data-reka-popper-content-wrapper]"))) return;
 
   const mod = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
   const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;

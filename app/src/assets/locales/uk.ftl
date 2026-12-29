@@ -566,7 +566,7 @@ floss-estimate-reset = Скинути
 floss-estimate-meters = Нитка (м)
 floss-estimate-yards = Нитка (ярди)
 floss-estimate-skeins = Мотків
-floss-estimate-note = Довжина нитки — це довжина нитки з мотка в повну товщину (усі складення). Це оцінка: запас покриває хвостики, закріплення й переходи на виворіт. Канва тут не змінює схему.
+floss-estimate-note = Довжина нитки — це довжина нитки з мотка в повну товщину (усі складення). Це оцінка: запас покриває хвостики, закріплення й переходи на виворіт. Канва тут не змінює схему. Приховані шари й хрестики, перекриті верхніми шарами, не рахуються, як і в PDF.
 
 ## Grid properties.
 
@@ -611,7 +611,7 @@ palette-panel-menu = Меню палітри
 palette-toolbar-eraser = Гумка
 palette-toolbar-cursor = Курсор
 palette-toolbar-eyedropper = Піпетка
-palette-toolbar-bucket = Відро: перефарбувати хрестики або залити порожню ділянку (Ctrl — увесь колір)
+palette-toolbar-bucket = Заливка: перефарбувати хрестики або залити порожню ділянку (Ctrl — увесь колір)
 
 ## Palette display options.
 

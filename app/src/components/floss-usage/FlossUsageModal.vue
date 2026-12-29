@@ -40,10 +40,13 @@ function resetSettings() {
   settingsStore.flossEstimate = { ...DEFAULT_FLOSS_ESTIMATE_SETTINGS };
 }
 
+// The same stitches as in the chart: without hidden layers and stitches covered by upper layers.
+const visibleLayers = computed(() => [props.pattern.layers.flattenVisible()]);
+
 const rows = computed(() => {
-  const { palette, layers } = props.pattern;
+  const { palette } = props.pattern;
   // Line lengths depend on the fabric count, so stitches are counted for the selected one.
-  const usage = calculateFlossUsage(palette.length, layers.items, fabricCount.value);
+  const usage = calculateFlossUsage(palette.length, visibleLayers.value, fabricCount.value);
   const estimate = estimateFloss(usage, fabricCount.value, estimateSettings.value);
   return palette.itemsInVisualOrder.map((item) => ({
     item,
@@ -69,9 +72,9 @@ const tabs = computed<TabsItem[]>(() => [
 
 // Thread use of every color for every Aida count, so it can be compared or put into a listing.
 const byFabric = computed(() => {
-  const { palette, layers } = props.pattern;
+  const { palette } = props.pattern;
   const perCount = AIDA_COUNTS.map((count) =>
-    estimateFloss(calculateFlossUsage(palette.length, layers.items, count), count, estimateSettings.value),
+    estimateFloss(calculateFlossUsage(palette.length, visibleLayers.value, count), count, estimateSettings.value),
   );
   const rows = palette.itemsInVisualOrder.map((item) => ({
     item,

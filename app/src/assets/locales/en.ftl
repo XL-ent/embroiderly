@@ -565,7 +565,7 @@ floss-estimate-reset = Reset
 floss-estimate-meters = Thread (m)
 floss-estimate-yards = Thread (yd)
 floss-estimate-skeins = Skeins
-floss-estimate-note = Thread length is the length of a full skein thread (all strands). It is an estimate: the reserve covers tails, starts and travelling on the back. The fabric count here doesn't change the pattern.
+floss-estimate-note = Thread length is the length of a full skein thread (all strands). It is an estimate: the reserve covers tails, starts and travelling on the back. The fabric count here doesn't change the pattern. Hidden layers and crosses covered by upper layers are not counted, as in the PDF.
 
 ## Grid properties.
 

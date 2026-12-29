@@ -43,11 +43,13 @@ indexmap = { workspace = true }
 
 [dev-dependencies]
 # Embroiderly Core
+embroiderly_pattern = { workspace = true, features = ["serde"] }
 embroiderly_parsers = { workspace = true }
 
 # Testing utilities
 image = { workspace = true }
 insta = { workspace = true }
+serde_json = { workspace = true }
 
 [package.metadata.wasm-pack.profile.dev]
 wasm-opt = false
