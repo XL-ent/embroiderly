@@ -596,7 +596,7 @@ palette-panel-menu = Palette menu
 palette-toolbar-eraser = Eraser
 palette-toolbar-cursor = Cursor
 palette-toolbar-eyedropper = Eyedropper
-palette-toolbar-bucket = Bucket: recolor crosses or fill an empty selection (Ctrl: the whole color)
+palette-toolbar-bucket = Bucket: recolor crosses or fill an empty area (Ctrl: the whole color)
 
 ## Palette display options.
 

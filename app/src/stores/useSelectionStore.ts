@@ -14,6 +14,7 @@ import {
   flipFragment,
   rotateFragment,
   deleteSelection,
+  emptyCellsMask,
   fillSelection,
   magicWandMask,
   recolorSelection,
@@ -550,8 +551,8 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
   /**
    * Changes the color of the crosses at the given cell to the selected palette color (the bucket tool).
    * Inside the selection it recolors all selected crosses, or fills the whole selection if the clicked cell is empty.
-   * Outside of it, it recolors the crosses of the clicked color.
-   * @param wholeColor Whether to recolor all crosses of the clicked color, not only the connected ones.
+   * Outside of it, it recolors the crosses of the clicked color, or fills the empty area around the clicked cell.
+   * @param wholeColor Whether to change all crosses of the clicked color (or all empty cells), not only the connected ones.
    */
   async function recolorAt(x: number, y: number, wholeColor: boolean) {
     const { width, height } = patternStore.pattern.fabric;
@@ -563,11 +564,13 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     await perform(() =>
       apply(
         changesOfTargetLayers((layer) => {
-          if (!selected) {
-            return recolorSelection(layer, magicWandMask([layer], width, height, x, y, !wholeColor), palindex);
-          }
           const isEmpty = !layer.fullstitches.some((s) => s.kind === FullStitchKind.Full && s.x === x && s.y === y);
-          return isEmpty ? fillSelection(layer, selected, palindex) : recolorSelection(layer, selected, palindex);
+          if (isEmpty) {
+            const area = selected ?? emptyCellsMask(layer, width, height, x, y, !wholeColor);
+            return fillSelection(layer, area, palindex);
+          }
+          const crosses = selected ?? magicWandMask([layer], width, height, x, y, !wholeColor);
+          return recolorSelection(layer, crosses, palindex);
         }),
       ),
     );

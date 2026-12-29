@@ -63,6 +63,25 @@ describe("editing of layers", () => {
     expect(replace).toHaveBeenLastCalledWith(1, [], [cross(0, 1), cross(1, 1), cross(2, 1)]);
   });
 
+  test("without a selection, the bucket fills the empty area up to the crosses of the active layer", async () => {
+    const { store, pattern, bottom, replace } = await setup();
+    const { width, height } = pattern.fabric;
+    await store.clear();
+    // Closes the first cell of the second row.
+    for (const [x, y] of [
+      [1, 1],
+      [0, 2],
+    ])
+      bottom.fullstitches.push(new FullStitch({ ...cross(x!, 0), y: y! }));
+
+    await store.recolorAt(0, 1, false);
+    expect(replace).toHaveBeenLastCalledWith(0, [], [new FullStitch({ ...cross(0, 1), y: 1 })]);
+
+    await store.recolorAt(5, 5, false);
+    expect(replace.mock.lastCall![2]).toHaveLength(width * height - 5);
+    expect(replace).toHaveBeenCalledTimes(2);
+  });
+
   test("a fragment is pasted in place into another layer, and shifted into its own one", async () => {
     const { store, pattern, editorState } = await setup();
     await store.copy();
