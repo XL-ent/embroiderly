@@ -7,7 +7,7 @@ import { useEditor } from "~/composables/useEditor.ts";
 import { useI18n } from "~/composables/useI18n.ts";
 import { usePaletteTransfer } from "~/composables/usePaletteTransfer.ts";
 import { FullStitch, FullStitchKind, PaletteItem } from "~/lib/pattern/";
-import type { BrandPaletteItem, Layer, Pattern } from "~/lib/pattern/";
+import type { BrandPaletteItem, Layer, Pattern, Stitch } from "~/lib/pattern/";
 import {
   copySelection,
   fitFragment,
@@ -20,6 +20,7 @@ import {
   recolorSelection,
   selectedFullStitches,
   flipSelection,
+  isStitchSelected,
   placeFragment,
   rotateMask,
   rotateSelection,
@@ -477,6 +478,23 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     return false;
   }
 
+  /**
+   * Checks that a stitch may be drawn or erased: with a selection, only inside it.
+   * @param target The stitch, or the point where stitches are erased.
+   */
+  function allowsEditing(target: Stitch | { x: number; y: number }) {
+    const mask = active.value;
+    if (!mask) return true;
+    // The point is raw, so it's never on the border of cells.
+    if ("palindex" in target) return isStitchSelected(mask, target);
+    return mask.has(Math.floor(target.x), Math.floor(target.y));
+  }
+
+  /** Explains why nothing is drawn outside the selection. */
+  function notifyOutsideSelection() {
+    notify("outside-selection", fluent.$t("selection-outside"), "info");
+  }
+
   /** Whether the crosses of the selection can be changed. A floating fragment isn't a part of any layer yet. */
   function canEditSelection() {
     return floatingOf(patternStore.pattern) !== undefined || ensureLayerVisible();
@@ -691,6 +709,8 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     mergeLayerDown,
     mergeVisibleLayers,
     ensureLayerVisible,
+    allowsEditing,
+    notifyOutsideSelection,
     setPendingChange,
     commitPending,
     lastSelectionTool,

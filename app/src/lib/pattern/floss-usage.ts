@@ -26,7 +26,10 @@ interface StitchesSource {
 }
 
 /**
- * Counts stitches of every palette color across all layers (hidden layers included).
+ * Counts stitches of every palette color in all given layers.
+ *
+ * For the thread use pass `Layers.flattenVisible`, so that it has exactly the stitches of the chart:
+ * without hidden layers and stitches covered by upper layers.
  *
  * @param paletteSize - The number of palette items. Every item gets a row, even if it is not used.
  * @param layers - The layers to count stitches in.

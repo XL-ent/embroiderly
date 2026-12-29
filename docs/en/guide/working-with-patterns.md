@@ -202,6 +202,9 @@ To draw a stitch:
 For most stitches, each click places one stitch.
 You can hold down the left mouse button and drag to draw multiple stitches quickly.
 
+If something is selected, stitches are drawn and erased only inside the selection.
+Press `Esc` to drop it.
+
 ### Picking a Color from the Canvas
 
 To select the color of a stitch on the canvas in the palette panel, do one of the following:
@@ -229,7 +232,8 @@ To change the color of crosses without selecting them:
 
 If something is selected, clicking inside the selection recolors all selected crosses, whatever their color.
 
-The bucket changes only full crosses on the active layer and never fills empty cells.
+Clicking an empty cell fills the empty area around it up to the crosses of the layer, or the whole selection if the cell is selected.
+The bucket works only with full crosses on the active layer.
 Each click is undone in one step.
 
 ### Removing Stitches

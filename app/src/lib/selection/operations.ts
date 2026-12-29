@@ -1,5 +1,5 @@
-import { FullStitch, FullStitchKind, toOklab } from "~/lib/pattern/";
-import type { Layer, PaletteItem } from "~/lib/pattern/";
+import { FullStitch, FullStitchKind, LineStitch, NodeStitch, toOklab } from "~/lib/pattern/";
+import type { Layer, PaletteItem, Stitch } from "~/lib/pattern/";
 
 import { flipCell, rotationTransform, SelectionMask } from "./mask.ts";
 
@@ -19,6 +19,26 @@ export interface LayerChanges {
  */
 export function selectedFullStitches(layer: Layer, mask: SelectionMask) {
   return layer.fullstitches.filter((s) => s.kind === FullStitchKind.Full && mask.has(s.x, s.y));
+}
+
+/**
+ * Whether a stitch of any kind is inside the selection.
+ * Lines, knots and beads may lie on the borders of cells, so the outline of the selection is inside too.
+ */
+export function isStitchSelected(mask: SelectionMask, stitch: Stitch): boolean {
+  const touches = (x: number, y: number) =>
+    [Math.floor(x), Math.ceil(x) - 1].some((cx) => [Math.floor(y), Math.ceil(y) - 1].some((cy) => mask.has(cx, cy)));
+
+  if (stitch instanceof NodeStitch) return touches(stitch.x, stitch.y);
+  if (stitch instanceof LineStitch) {
+    const [dx, dy] = [stitch.x[1] - stitch.x[0], stitch.y[1] - stitch.y[0]];
+    // A line may start and end in the selection, but leave it on the way.
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) * 4));
+    return Array.from({ length: steps }, (_, i) => (i + 0.5) / steps).every((t) =>
+      touches(stitch.x[0] + dx * t, stitch.y[0] + dy * t),
+    );
+  }
+  return mask.has(Math.floor(stitch.x), Math.floor(stitch.y));
 }
 
 /** Removes the full crosses in the selection. */

@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
 
+import overlapping from "../../../../testdata/layers/overlapping.json" with { type: "json" };
+
+import { calculateFlossUsage } from "./floss-usage.ts";
 import { Layer, Layers } from "./layers.ts";
+import { FullStitch, FullStitchKind } from "./stitches.ts";
 
 describe("Layers", () => {
   test("creates with no layers when no data provided", () => {
@@ -139,5 +143,48 @@ describe("Layer", () => {
     expect(vis.straightstitchesVisible).toBe(false);
     expect(vis.frenchknotsVisible).toBe(false);
     expect(vis.beadsVisible).toBe(false);
+  });
+});
+
+describe("Layers.flattenVisible", () => {
+  const cross = (x: number, palindex: number) => new FullStitch({ x, y: 0, palindex, kind: FullStitchKind.Full });
+
+  test("leaves out hidden and covered crosses, and follows the order of layers", () => {
+    const layers = new Layers([
+      new Layer(0, { fullstitches: [cross(0, 0), cross(1, 0)] }),
+      new Layer(1, { fullstitches: [cross(1, 1), cross(2, 1)] }),
+      new Layer(2, { fullstitches: [cross(0, 2), cross(5, 2)], visible: false }),
+    ]);
+    const colors = () => Object.fromEntries(layers.flattenVisible().fullstitches.map((s) => [s.x, s.palindex]));
+
+    layers.positions = [2, 1, 0];
+    expect(colors()).toEqual({ 0: 0, 1: 1, 2: 1 });
+    layers.positions = [0, 1, 2];
+    expect(colors()).toEqual({ 0: 0, 1: 0, 2: 1 });
+    expect(layers.get(0)!.fullstitches).toHaveLength(2);
+  });
+
+  // The counts come from the backend, which makes the chart: see `counts_the_same_stitches_as_the_thread_use`.
+  test("gives the same stitches as the chart for every kind of overlapping stitches", () => {
+    const layers = new Layers(
+      overlapping.layers.map((data, index) => new Layer(index, data as unknown as Partial<Layer>)),
+    );
+    layers.positions = overlapping.positions;
+
+    const visible = layers.flattenVisible();
+    const usage = calculateFlossUsage(4, [visible], 2.54);
+    const lines = (palindex: number, kind: string) =>
+      visible.linestitches.filter((s) => s.palindex === palindex && s.kind === kind).length;
+    const counts = usage.map(({ palindex, full, petite, half, quarter, frenchKnots, beads }) => ({
+      full,
+      petite,
+      half,
+      quarter,
+      back: lines(palindex, "Back"),
+      straight: lines(palindex, "Straight"),
+      frenchKnots,
+      beads,
+    }));
+    expect(counts).toEqual(overlapping.counts);
   });
 });

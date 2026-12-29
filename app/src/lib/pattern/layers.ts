@@ -9,7 +9,9 @@ import {
   LineStitchKind,
   NodeStitch,
   NodeStitchKind,
+  PartStitchDirection,
 } from "./stitches.ts";
+import type { Stitch } from "./stitches.ts";
 
 export class LayerVisibility {
   visible: boolean;
@@ -186,6 +188,68 @@ export class Layer {
   }
 }
 
+/** The stitches of a layer which are not hidden, in the order they are flattened on the backend. */
+function visibleStitches(layer: Layer): Stitch[] {
+  if (!layer.visible) return [];
+  return [
+    ...layer.fullstitches.filter((s) =>
+      s.kind === FullStitchKind.Full ? layer.fullstitchesVisible : layer.petitestitchesVisible,
+    ),
+    ...layer.partstitches.filter((s) =>
+      s.kind === PartStitchKind.Half ? layer.halfstitchesVisible : layer.quarterstitchesVisible,
+    ),
+    ...layer.linestitches.filter((s) =>
+      s.kind === LineStitchKind.Back ? layer.backstitchesVisible : layer.straightstitchesVisible,
+    ),
+    ...layer.nodestitches.filter((s) =>
+      s.kind === NodeStitchKind.FrenchKnot ? layer.frenchknotsVisible : layer.beadsVisible,
+    ),
+  ];
+}
+
+/** The key of the place a stitch takes: only one stitch may have it. */
+function positionKey(stitch: Stitch): string {
+  if (stitch instanceof LineStitch) return `line:${stitch.x.join()}:${stitch.y.join()}`;
+  if (stitch instanceof NodeStitch) return `node:${stitch.x}:${stitch.y}`;
+  if (stitch instanceof FullStitch) return `${stitch.kind}:${stitch.x}:${stitch.y}`;
+  return `${stitch.kind}:${stitch.x}:${stitch.y}:${stitch.direction}`;
+}
+
+/** The keys of other stitches a stitch can't share the cell with. Lines and nodes lie over crosses and cover nothing. */
+function conflictKeys(stitch: Stitch): string[] {
+  if (stitch instanceof LineStitch || stitch instanceof NodeStitch) return [];
+
+  const [x, y] = [Math.trunc(stitch.x), Math.trunc(stitch.y)];
+  const { Forward, Backward } = PartStitchDirection;
+  const full = `${FullStitchKind.Full}:${x}:${y}`;
+  const half = (direction: PartStitchDirection) => `${PartStitchKind.Half}:${x}:${y}:${direction}`;
+  /** The petite and the quarter stitch of a quarter of the cell. */
+  const corner = (cx: number, cy: number) => [
+    `${FullStitchKind.Petite}:${cx}:${cy}`,
+    `${PartStitchKind.Quarter}:${cx}:${cy}:${cornerDirection(cx, cy)}`,
+  ];
+
+  switch (stitch.kind) {
+    case FullStitchKind.Full:
+      return [
+        half(Forward),
+        half(Backward),
+        ...[x, x + 0.5].flatMap((cx) => [y, y + 0.5].flatMap((cy) => corner(cx, cy))),
+      ];
+    case PartStitchKind.Half: {
+      const isForward = (stitch as PartStitch).direction === Forward;
+      return [full, ...corner(x, isForward ? y + 0.5 : y), ...corner(x + 0.5, isForward ? y : y + 0.5)];
+    }
+    default:
+      return [full, half(cornerDirection(stitch.x, stitch.y)), ...corner(stitch.x, stitch.y)];
+  }
+}
+
+/** The direction of the diagonal which goes through a quarter of a cell. */
+function cornerDirection(x: number, y: number): PartStitchDirection {
+  return x % 1 < 0.5 === y % 1 < 0.5 ? PartStitchDirection.Backward : PartStitchDirection.Forward;
+}
+
 export class Layers {
   #items: Layer[];
   #positions: number[];
@@ -230,6 +294,29 @@ export class Layers {
   /** Layers in visual order. */
   get itemsInVisualOrder(): Layer[] {
     return this.#positions.map((index) => this.#items[index]!);
+  }
+
+  /**
+   * Merges all visible stitches into one layer, leaving out the ones covered by upper layers.
+   * Charts are made from the same stitches: see `Pattern::flatten_visible_layers` on the backend.
+   */
+  flattenVisible(): Layer {
+    const result = new Layer(0, { name: "Flattened" });
+    const stitches = new Map<string, Stitch>();
+    // From bottom to top: a stitch replaces the ones it conflicts with.
+    for (const layer of this.itemsInVisualOrder.reverse()) {
+      for (const stitch of visibleStitches(layer)) {
+        for (const key of conflictKeys(stitch)) stitches.delete(key);
+        stitches.set(positionKey(stitch), stitch);
+      }
+    }
+    for (const stitch of stitches.values()) {
+      if (stitch instanceof FullStitch) result.fullstitches.push(stitch);
+      else if (stitch instanceof PartStitch) result.partstitches.push(stitch);
+      else if (stitch instanceof LineStitch) result.linestitches.push(stitch);
+      else result.nodestitches.push(stitch);
+    }
+    return result;
   }
 
   // === Ordering Methods ===
