@@ -131,7 +131,8 @@ describe("WorkspacePalettePanel", () => {
 
       await userEvent.click(screen.getByRole("option").nth(0));
 
-      expect(editorState.selectedPaletteItemIndex).toBe(0);
+      // Red is shown first in the default order (by hue), but the selected index is its place in the pattern.
+      expect(editorState.selectedPaletteItemIndex).toBe(1);
     });
   });
 
@@ -381,8 +382,8 @@ describe("WorkspacePalettePanel", () => {
       });
       const first = screen.getByRole("option").first();
 
-      await expect.element(screen.getByRole("button", { name: "My order" })).toHaveAttribute("aria-pressed", "true");
-      await expect.element(first).toHaveTextContent("436, Tan");
+      await expect.element(screen.getByRole("button", { name: "Hue" })).toHaveAttribute("aria-pressed", "true");
+      await expect.element(first).toHaveTextContent("321, Red");
 
       await userEvent.click(screen.getByRole("button", { name: "Number", exact: true }));
       await expect.element(first).toHaveTextContent("310, Black");

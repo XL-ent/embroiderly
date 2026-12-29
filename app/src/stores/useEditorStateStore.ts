@@ -53,7 +53,7 @@ export const useEditorStateStore = defineStore(
 
     const paletteMode = ref(PaletteMode.Regular);
     /** The order in which the palette panel shows colors. The order in the pattern stays the same. */
-    const paletteOrder = ref(PaletteOrder.Custom);
+    const paletteOrder = ref(PaletteOrder.Hue);
 
     /** Whether to fade stitches of all colors except the selected one. */
     const highlightSelectedColor = ref(false);
