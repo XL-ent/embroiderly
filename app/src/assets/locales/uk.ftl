@@ -58,6 +58,10 @@ toolbar-show-all = Показати всі
 toolbar-reset-layout = Скинути розташування
 toolbar-move-group = Перетягни, щоб перемістити групу: { $group }
 toolbar-stitches = Стібки
+toolbar-quick-access = Швидкий доступ
+toolbar-quick-access-add = Додати у швидкий доступ
+toolbar-quick-access-remove = Прибрати зі швидкого доступу
+toolbar-quick-access-at-cursor = Показувати інструменти біля курсора, поки затиснуто Shift
 toolbar-export-oxs = Експортувати в OXS
 toolbar-export-pdf = Експортувати в PDF
 toolbar-export-image = Зберегти схему як зображення
@@ -405,6 +409,13 @@ canvas-layers-hidden = Шар «{ $name }» прихований. Увімкни
 canvas-layers-nothing-selected = На шарі «{ $name }» у виділенні немає хрестиків. Вибери шар, на якому вони лежать
 
 canvas-layers-add = Додати шар
+canvas-layers-merge-down = Об'єднати з нижнім шаром
+canvas-layers-merge-visible = Об'єднати всі видимі шари
+canvas-layers-merge-covered = { $count ->
+    [one] Прибрано { $count } перекритий стібок. Ctrl+Z поверне шари
+    [few] Прибрано { $count } перекриті стібки. Ctrl+Z поверне шари
+   *[other] Прибрано { $count } перекритих стібків. Ctrl+Z поверне шари
+  }
 canvas-layers-remove = Видалити шар "{ $name }"
 canvas-layers-remove-confirm =
   .title = Видалити шар
@@ -617,6 +628,7 @@ palette-order = Сортування
 palette-order-custom = Мій порядок
 palette-order-number = За номером
 palette-order-saturation = За насиченістю
+palette-order-hue = За відтінком
 
 ## Working palette context menu.
 

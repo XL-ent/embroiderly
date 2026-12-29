@@ -16,9 +16,9 @@ import {
   Separator,
 } from "@embroiderly/ui";
 
-import { refAutoReset, useDebounceFn, useDevicePixelRatio, useElementSize, useThrottleFn } from "@vueuse/core";
+import { refAutoReset, useDebounceFn, useDevicePixelRatio, useElementSize, until } from "@vueuse/core";
 import { isEqual } from "es-toolkit";
-import { ref, computed, onMounted, onUnmounted, shallowRef, toRaw, watch, useTemplateRef } from "vue";
+import { ref, computed, nextTick, onMounted, onUnmounted, shallowRef, toRaw, watch, useTemplateRef } from "vue";
 
 import DialogWindowControls from "~/components/DialogWindowControls.vue";
 import { useEditor, useEditorModals, useFilePicker, useI18n } from "~/composables/";
@@ -51,7 +51,13 @@ import {
   readPatternMeta,
   withPatternMeta,
 } from "../lib/meta/";
-import { POINTS_PER_INCH, pdfPreviewPixelPerPt, pdfPreviewScale, wheelPdfPreviewZoom } from "../lib/preview-zoom/";
+import {
+  POINTS_PER_INCH,
+  createPageWheel,
+  pdfPreviewPixelPerPt,
+  pdfPreviewScale,
+  wheelPdfPreviewZoom,
+} from "../lib/preview-zoom/";
 import type { PdfPreviewZoom } from "../lib/preview-zoom/";
 import {
   PDF_OUTPUT_SETTINGS_FILE_NAME,
@@ -174,7 +180,7 @@ watch(
 );
 watch(
   currentPage,
-  useThrottleFn((page) => updatePreview({ page }), 1000),
+  useDebounceFn((page) => updatePreview({ page }), 100),
 );
 
 // Preview zoom: the page is rendered at the resolution of its size on the screen.
@@ -223,10 +229,29 @@ watch(
   }, 300),
 );
 
-function onPreviewWheel(event: WheelEvent) {
-  if (!event.ctrlKey) return;
+const pageWheel = createPageWheel();
+/** `Ctrl` + wheel zooms the preview, the wheel alone scrolls the page and then turns to the next or the previous one. */
+async function onPreviewWheel(event: WheelEvent) {
+  if (event.ctrlKey) {
+    event.preventDefault();
+    previewZoom.value = wheelPdfPreviewZoom(previewZoomPercent.value, event.deltaY);
+    return;
+  }
+
+  // The page being turned is not rendered yet.
+  if (!event.deltaY || previewInProgress.value) return;
+  const viewport = event.currentTarget as HTMLElement;
+  const step = pageWheel(event.deltaY, viewport, event.timeStamp);
+  const target = currentPage.value + step;
+  if (!step || target < 1 || target > (totalPages.value ?? 1)) return;
+
   event.preventDefault();
-  previewZoom.value = wheelPdfPreviewZoom(previewZoomPercent.value, event.deltaY);
+  currentPage.value = target;
+  // Continue from the edge at which the page starts in this direction.
+  await until(previewInProgress).toBe(true, { timeout: 1000 });
+  await until(previewInProgress).toBe(false);
+  await nextTick();
+  viewport.scrollTop = step > 0 ? 0 : viewport.scrollHeight;
 }
 
 const previewInProgress = ref(false);

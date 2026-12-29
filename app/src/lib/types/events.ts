@@ -11,6 +11,8 @@ export const enum ToolEvent {
   Ruler = "ruler",
   /** The wheel was turned with `Ctrl`. */
   WheelStep = "wheel-step",
+  /** The wheel was turned with `Shift`. */
+  ToolStep = "tool-step",
 }
 
 /** The detail of the tool event. */

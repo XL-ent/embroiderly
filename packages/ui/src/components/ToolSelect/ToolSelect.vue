@@ -37,6 +37,12 @@ export interface ToolSelectProps<T extends ToolSelectItem = ToolSelectItem> exte
   /** Additional options for the tooltip. */
   tooltipOptions?: Omit<TooltipProps, "text" | "disabled" | "delayDuration">;
 
+  /** Whether to leave the right click to a context menu around the tool select. By default, it opens the variants. */
+  ignoreRightClick?: boolean;
+
+  /** Whether to only show the shortcuts, for a tool select which duplicates another one. */
+  passiveShortcuts?: boolean;
+
   /** Whether the tool select is disabled. */
   disabled?: boolean;
 
@@ -64,7 +70,7 @@ const dropdownItems = computed<DropdownMenuItem[]>(() => {
     return {
       icon,
       label,
-      shortcut,
+      shortcut: props.passiveShortcuts ? undefined : shortcut,
       onSelect() {
         model.value = value;
         dropdownMenuOpen.value = false;
@@ -99,9 +105,11 @@ const dropdownMenuOpen = ref(props.defaultOpen ?? false);
 
 let timeout: ReturnType<typeof setTimeout> | undefined;
 let hasLongPressed = false;
+let pressPoint = { x: 0, y: 0 };
 
 function handlePointerDown(e: PointerEvent) {
-  if (props.disabled) return;
+  if (props.disabled || (props.ignoreRightClick && e.button === 2)) return;
+  pressPoint = { x: e.clientX, y: e.clientY };
   if (props.items.length > 1) {
     timeout = setTimeout(() => {
       hasLongPressed = true;
@@ -110,8 +118,13 @@ function handlePointerDown(e: PointerEvent) {
   }
 }
 
+/** A press which has turned into dragging is not a long press. */
+function handlePointerMove(e: PointerEvent) {
+  if (timeout && Math.hypot(e.clientX - pressPoint.x, e.clientY - pressPoint.y) > 4) clearLongPress();
+}
+
 function handlePointerUp(e: PointerEvent) {
-  if (props.disabled) return;
+  if (props.disabled || (props.ignoreRightClick && e.button === 2)) return;
   handleLongPress(e, hasLongPressed);
   clearLongPress();
 }
@@ -167,9 +180,10 @@ function handleKeydown(e: KeyboardEvent) {
         :class="$style.mainButton"
         :style="{ color: selected ? props.selectionColor : undefined }"
         @pointerdown="handlePointerDown"
+        @pointermove="handlePointerMove"
         @pointerup="handlePointerUp"
         @keydown="handleKeydown"
-        @contextmenu.prevent
+        @contextmenu="(e) => !ignoreRightClick && e.preventDefault()"
       >
         <Icon :name="currentOption.icon" data-slot="main-button-icon" :class="$style.mainButtonIcon" />
       </button>

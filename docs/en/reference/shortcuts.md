@@ -141,6 +141,7 @@ If you wait longer, the sequence resets and you'll need to start over.
 - `G` - Bucket (`Ctrl` + Left-Click recolors the whole color).
 - `Shift` + Left-Click - Select the palette color of the stitch under the cursor.
 - `Ctrl` + Mouse Wheel - Select the next or the previous palette color.
+- `Shift` + Mouse Wheel - Select the next or the previous tool of the quick access panel.
 
 ## Editing & History
 

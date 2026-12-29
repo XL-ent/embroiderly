@@ -64,6 +64,8 @@ export enum PaletteOrder {
   Number = "Number",
   /** From muted to vivid colors. */
   Saturation = "Saturation",
+  /** By hue as in a rainbow, from dark to light within a hue. Grays are at the end. */
+  Hue = "Hue",
 }
 
 export class Blend {
@@ -438,6 +440,26 @@ function getChroma(color: Color) {
   return Math.hypot(a, b);
 }
 
+/** Colors with a lower OKLab chroma look gray, white or black, so their hue means nothing. */
+const GRAY_CHROMA = 0.02;
+
+/**
+ * Upper bounds of hues in the rainbow order, in degrees of the OKLab hue:
+ * reds, oranges and browns, yellows, greens, teals, blues, purples and pinks.
+ * It starts from `HUE_START`, where pinks turn into reds.
+ */
+const HUE_START = 5;
+const HUE_BOUNDS = [42, 78, 118, 170, 225, 285, 325, 360 + HUE_START];
+
+/** Returns the place of a color in the rainbow: the index of its hue (grays are the last) and its lightness. */
+function getRainbowPlace(color: Color) {
+  const [lightness, a, b] = toOklab(color);
+  if (Math.hypot(a, b) < GRAY_CHROMA) return { hue: HUE_BOUNDS.length, lightness };
+  const degrees = (Math.atan2(b, a) * 180) / Math.PI;
+  const angle = ((degrees - HUE_START + 360) % 360) + HUE_START;
+  return { hue: HUE_BOUNDS.findIndex((bound) => angle < bound), lightness };
+}
+
 /**
  * Returns palette items in the requested order, without modifying the source.
  * @param items Palette items in their visual (custom) order. Equal items keep it.
@@ -455,6 +477,13 @@ export function orderPaletteItems(items: readonly PaletteItem[], order: PaletteO
     case PaletteOrder.Saturation: {
       const chroma = new Map(items.map((item) => [item, getChroma(item.color)]));
       return [...items].sort((a, b) => chroma.get(a)! - chroma.get(b)!);
+    }
+    case PaletteOrder.Hue: {
+      const places = new Map(items.map((item) => [item, getRainbowPlace(item.color)]));
+      return [...items].sort((a, b) => {
+        const [first, second] = [places.get(a)!, places.get(b)!];
+        return first.hue - second.hue || first.lightness - second.lightness;
+      });
     }
   }
 }

@@ -8,6 +8,7 @@ import {
   pdfPreviewPixelPerPt,
   pdfPreviewScale,
   wheelPdfPreviewZoom,
+  createPageWheel,
 } from "./index.ts";
 
 const a4 = { width: 595, height: 842 };
@@ -53,6 +54,30 @@ describe("wheelPdfPreviewZoom", () => {
     expect(wheelPdfPreviewZoom(100, -100)).toBe(101);
     expect(wheelPdfPreviewZoom(100, 100)).toBe(99);
     expect(wheelPdfPreviewZoom(10, 100)).toBe(10);
+  });
+});
+
+describe("createPageWheel", () => {
+  const fits = { scrollTop: 0, clientHeight: 500, scrollHeight: 500 };
+
+  test("turns a page which fits by a notch in both directions", () => {
+    const wheel = createPageWheel();
+    expect(wheel(100, fits, 0)).toBe(1);
+    expect(wheel(-100, fits, 300)).toBe(-1);
+  });
+
+  test("lets a high page scroll to its edge first", () => {
+    const wheel = createPageWheel();
+    expect(wheel(100, { ...fits, scrollHeight: 900 }, 0)).toBe(0);
+    expect(wheel(100, { ...fits, scrollTop: 399.5, scrollHeight: 900 }, 300)).toBe(1);
+    expect(wheel(-100, { ...fits, scrollTop: 399.5, scrollHeight: 900 }, 600)).toBe(0);
+  });
+
+  test("adds up small steps and doesn't skip pages", () => {
+    const wheel = createPageWheel();
+    expect([1, 2, 3].map((i) => wheel(20, fits, i))).toEqual([0, 0, 1]);
+    expect(wheel(100, fits, 50)).toBe(0);
+    expect(wheel(100, fits, 250)).toBe(1);
   });
 });
 

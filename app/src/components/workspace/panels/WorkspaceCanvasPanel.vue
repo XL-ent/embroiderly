@@ -16,7 +16,7 @@ import { computed, useTemplateRef, watch } from "vue";
 import { CanvasLayers } from "~/components/canvas/";
 import { useI18n } from "~/composables/";
 import { DisplayMode } from "~/lib/pattern/";
-import { useColorCorrectionStore, useEditorStateStore, usePatternStore } from "~/stores/";
+import { useColorCorrectionStore, useEditorStateStore, usePatternStore, useSelectionStore } from "~/stores/";
 
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface WorkspaceCanvasPanelProps extends SplitterPanelProps {}
@@ -32,6 +32,7 @@ const splitterPanelProps = useForwardPropsEmits(props, emits);
 const colorCorrectionStore = useColorCorrectionStore();
 const editorStateStore = useEditorStateStore();
 const patternStore = usePatternStore();
+const selectionStore = useSelectionStore();
 
 const { fluent } = useI18n();
 const confirm = useConfirm();
@@ -188,6 +189,8 @@ watch(collapsed, (value) => {
         :class="$style.layers"
         @add-layer="patternStore.addLayer"
         @remove-layer="handleRemoveLayer"
+        @merge-layer-down="selectionStore.mergeLayerDown"
+        @merge-visible-layers="selectionStore.mergeVisibleLayers"
         @rename-layer="patternStore.renameLayer"
         @toggle-layer-visibility="patternStore.updateLayerVisibility"
         @move-layer="patternStore.moveLayer"
@@ -213,6 +216,8 @@ watch(collapsed, (value) => {
               :class="$style.popoverLayers"
               @add-layer="patternStore.addLayer"
               @remove-layer="handleRemoveLayer"
+              @merge-layer-down="selectionStore.mergeLayerDown"
+              @merge-visible-layers="selectionStore.mergeVisibleLayers"
               @rename-layer="patternStore.renameLayer"
               @toggle-layer-visibility="patternStore.updateLayerVisibility"
               @move-layer="patternStore.moveLayer"

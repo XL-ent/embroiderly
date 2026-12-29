@@ -7,7 +7,7 @@ import { useI18n } from "~/composables/";
 import { useCloseAllPatterns } from "~/composables/core/";
 import { DEFAULT_FLOSS_ESTIMATE_SETTINGS } from "~/lib/pattern/floss-estimate.ts";
 import type { FlossEstimateSettings } from "~/lib/pattern/floss-estimate.ts";
-import { normalizeToolbarLayout } from "~/lib/toolbar-layout.ts";
+import { DEFAULT_QUICK_ACCESS_ITEMS, normalizeToolbarLayout } from "~/lib/toolbar-layout.ts";
 import type { ToolbarLayout } from "~/lib/toolbar-layout.ts";
 import { LayerLayout, WheelAction } from "~/lib/types/";
 import type { PatternOptions, RenderOptions, ViewportOptions } from "~/lib/types/";
@@ -79,6 +79,24 @@ export interface ToolbarOptions {
 
   /** Where the groups of buttons are placed around the canvas. */
   layout: ToolbarLayout;
+
+  /** IDs of the buttons in the quick access group, in the order they are shown. */
+  quickItems: string[];
+
+  /**
+   * Whether to show the quick access tools at the cursor while `Shift` is held.
+   * @default false
+   */
+  quickAccessAtCursor: boolean;
+}
+
+function defaultToolbarOptions(): ToolbarOptions {
+  return {
+    hiddenItems: [],
+    layout: normalizeToolbarLayout(),
+    quickItems: [...DEFAULT_QUICK_ACCESS_ITEMS],
+    quickAccessAtCursor: false,
+  };
 }
 
 export interface OtherOptions {
@@ -173,7 +191,7 @@ export const useSettingsStore = defineStore(
       exportForStudioOnSave: false,
     });
 
-    const toolbar = ref<ToolbarOptions>({ hiddenItems: [], layout: normalizeToolbarLayout() });
+    const toolbar = ref<ToolbarOptions>(defaultToolbarOptions());
 
     /** Settings of the skein estimate in the floss usage window. */
     const flossEstimate = ref<FlossEstimateSettings>({ ...DEFAULT_FLOSS_ESTIMATE_SETTINGS });
@@ -296,7 +314,7 @@ export const useSettingsStore = defineStore(
         usePaletteItemColorForStitchTools: true,
         exportForStudioOnSave: false,
       };
-      toolbar.value = { hiddenItems: [], layout: normalizeToolbarLayout() };
+      toolbar.value = defaultToolbarOptions();
       flossEstimate.value = { ...DEFAULT_FLOSS_ESTIMATE_SETTINGS };
     }
 

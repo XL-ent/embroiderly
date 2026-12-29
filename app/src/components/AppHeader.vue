@@ -25,6 +25,7 @@ import { useTour } from "~/composables/core/";
 import { useAppActions } from "~/composables/useAppActions.ts";
 import { useToolbarItems } from "~/composables/useToolbarItems.ts";
 import { Fabric } from "~/lib/pattern/";
+import { QUICK_ACCESS_GROUP } from "~/lib/toolbar-layout.ts";
 import { useSettingsStore } from "~/settings/";
 import { usePatternFileStore, usePatternStore, useSelectionStore } from "~/stores/";
 import { getSystemInfo } from "~/utils/system.ts";
@@ -48,6 +49,7 @@ const isTauri = __TAURI__;
 const { actions } = useAppActions();
 const {
   groups: toolbarGroups,
+  quickAccess,
   hasHiddenItems,
   toggleItem,
   showAllItems,
@@ -74,6 +76,17 @@ const toolbarMenuItem = computed<MenubarItem>(() => ({
         onSelect(event) {
           event.preventDefault();
           resetLayout();
+        },
+      },
+    ],
+    [
+      {
+        type: "checkbox",
+        label: quickAccess.value.label,
+        checked: !quickAccess.value.hidden,
+        onSelect(event) {
+          event.preventDefault();
+          toggleItem(QUICK_ACCESS_GROUP);
         },
       },
     ],

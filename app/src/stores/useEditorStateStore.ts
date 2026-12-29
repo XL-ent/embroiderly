@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { ref, shallowRef } from "vue";
+import { ref, shallowRef, watch } from "vue";
 
 import { PaletteOrder } from "~/lib/pattern/";
 import { tools } from "~/lib/tools/";
@@ -41,6 +41,13 @@ export const useEditorStateStore = defineStore(
 
     /** Shallow, so the tool can be compared with the ones in `tools` (a deep `ref` would wrap it into a proxy). */
     const selectedTool = shallowRef<PatternEditorTool>(tools.FullStitch);
+    /** All tools used so far, starting from the current one. Tells which variant of a tool was used last. */
+    const recentTools = shallowRef<PatternEditorTool[]>([]);
+    watch(
+      selectedTool,
+      (tool) => (recentTools.value = [tool, ...recentTools.value.filter((recent) => recent !== tool)]),
+      { immediate: true, flush: "sync" },
+    );
     const selectedPaletteItemIndex = ref<number>();
     const selectedLayerIndex = ref(0);
 
@@ -74,6 +81,7 @@ export const useEditorStateStore = defineStore(
       canvasPanelCollapsed,
       canvasPanelSize,
       selectedTool,
+      recentTools,
       selectedPaletteItemIndex,
       selectedLayerIndex,
       paletteMode,

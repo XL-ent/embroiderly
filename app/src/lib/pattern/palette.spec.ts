@@ -444,6 +444,29 @@ describe("orderPaletteItems", () => {
     expect(sorted.slice(3)).toEqual(["3371", "1", "666"]);
   });
 
+  test("orders as in a rainbow, from dark to light, grays are the last", () => {
+    const rainbow = [
+      item(0, "310", "000000"),
+      item(1, "796", "11416D"),
+      item(2, "3341", "FC90A2"),
+      item(3, "699", "056517"),
+      item(4, "444", "FFD600"),
+      item(5, "B5200", "FFFFFF"),
+      item(6, "3843", "14AAD0"),
+      item(7, "550", "5C184E"),
+      item(8, "498", "A7132B"),
+      item(9, "970", "F78B13"),
+      item(10, "703", "7BB547"),
+      item(11, "666", "E31D42"),
+      item(12, "809", "94A8C6"),
+    ];
+    const numbers = orderPaletteItems(rainbow, PaletteOrder.Hue).map((pi) => pi.number);
+    // prettier-ignore
+    expect(numbers).toEqual([
+      "498", "666", "3341", "970", "444", "699", "703", "3843", "796", "809", "550", "310", "B5200",
+    ]);
+  });
+
   test("doesn't modify the source", () => {
     orderPaletteItems(items, PaletteOrder.Number);
     expect(items.map((pi) => pi.index)).toEqual([0, 1, 2, 3, 4, 5]);

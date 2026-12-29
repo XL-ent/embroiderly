@@ -36,7 +36,7 @@ export interface PatternCanvasProps {
   floating?: FloatingPreview;
   /** Other colors to show for the crosses of a layer. */
   colorPreview?: ColorPreview;
-  /** Whether the pattern is edited here: guides can be placed on the rulers, and `Ctrl` + wheel emits `wheel-step`. */
+  /** Whether the pattern is edited here: guides can be placed on the rulers, the wheel emits `wheel-step` with `Ctrl` and `tool-step` with `Shift`. */
   editable?: boolean;
   /** Whether to keep the zoom and position when the pattern is replaced with another one of the same size. */
   keepZoom?: boolean;
@@ -48,6 +48,7 @@ export interface PatternCanvasEmits {
   (event: "tool-release", detail: ToolEventDetail): void;
   (event: "transform", detail: TransformEventDetail): void;
   (event: "wheel-step", step: 1 | -1): void;
+  (event: "tool-step", step: 1 | -1): void;
   (event: "update-guides", guides: Guides): void;
 }
 
@@ -273,6 +274,7 @@ useEventListener<CustomEvent<RulerEventDetail>>(patternApplication, ToolEvent.Ru
   guideDrag = undefined;
 });
 useEventListener<CustomEvent<1 | -1>>(patternApplication, ToolEvent.WheelStep, (e) => emit("wheel-step", e.detail));
+useEventListener<CustomEvent<1 | -1>>(patternApplication, ToolEvent.ToolStep, (e) => emit("tool-step", e.detail));
 
 useEventListener<CustomEvent<ToolEventDetail>>(patternApplication, ToolEvent.ToolMainAction, (e) => {
   emit("tool-main-action", e.detail);

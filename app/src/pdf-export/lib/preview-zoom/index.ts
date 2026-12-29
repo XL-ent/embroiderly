@@ -34,6 +34,46 @@ export function wheelPdfPreviewZoom(percent: number, deltaY: number): number {
   return clampPdfPreviewZoom(Math.round(percent) - Math.sign(deltaY));
 }
 
+/** How far (in pixels) the wheel must be turned to turn a page: less than a notch, but more than a jitter of a smooth wheel. */
+const PAGE_WHEEL_DELTA = 50;
+/** The shortest time between page turns, in milliseconds, so a single swipe on a touchpad doesn't skip pages. */
+const PAGE_WHEEL_INTERVAL = 200;
+
+/** The scroll position of the preview. */
+export interface PreviewScroll {
+  scrollTop: number;
+  clientHeight: number;
+  scrollHeight: number;
+}
+
+/**
+ * Creates a handler of the mouse wheel over the preview, which tells when to turn the page.
+ * A page higher than the viewport is scrolled to its edge first.
+ * @returns A function returning `1` for the next page, `-1` for the previous one, `0` to let the page scroll or stay.
+ */
+export function createPageWheel() {
+  let turned = 0;
+  let lastTurn = -Infinity;
+
+  return (deltaY: number, scroll: PreviewScroll, time: number): 1 | 0 | -1 => {
+    const room = deltaY > 0 ? scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop : scroll.scrollTop;
+    // Positions are fractional on scaled displays.
+    if (room > 1) {
+      turned = 0;
+      return 0;
+    }
+
+    if (time - lastTurn < PAGE_WHEEL_INTERVAL) return 0;
+    if (Math.sign(deltaY) !== Math.sign(turned)) turned = 0;
+    turned += deltaY;
+    if (Math.abs(turned) < PAGE_WHEEL_DELTA) return 0;
+
+    turned = 0;
+    lastTurn = time;
+    return deltaY > 0 ? 1 : -1;
+  };
+}
+
 /** The next zoom step above (`direction` 1) or below (-1) the current zoom in percent. */
 export function nextPdfPreviewZoom(percent: number, direction: 1 | -1): number {
   if (direction > 0) return PDF_PREVIEW_ZOOM_STEPS.find((step) => step > percent + 0.5) ?? PDF_PREVIEW_MAX_ZOOM;

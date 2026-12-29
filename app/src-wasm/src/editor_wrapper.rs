@@ -326,6 +326,12 @@ impl EditorWrapper {
     self.move_layer_impl(project_id, old_position, new_position).await
   }
 
+  /// Merges layers at the given indexes into the bottom one of them.
+  #[wasm_bindgen(js_name = "mergeLayers")]
+  pub async fn merge_layers(&self, project_id: &str, layer_indexes: &[u32]) -> Result<(), Error> {
+    self.merge_layers_impl(project_id, layer_indexes).await
+  }
+
   /// Sets the reference image.
   #[wasm_bindgen(js_name = "setReferenceImage")]
   pub async fn set_reference_image(&self, project_id: &str, image_data: &[u8]) -> Result<(), Error> {
@@ -1187,6 +1193,20 @@ impl EditorWrapper {
           old_position,
           new_position,
           old_positions: None,
+        }),
+      )
+      .await
+  }
+
+  #[tracing::instrument(name = "EditorWrapper::merge_layers", level = "debug", skip(self), err)]
+  async fn merge_layers_impl(&self, project_id: &str, layer_indexes: &[u32]) -> Result<(), Error> {
+    let project_id = project_id.parse::<EmbroiderlyProjectId>()?;
+    self
+      .dispatch(
+        project_id,
+        EditorAction::Layer(LayerAction::Merge {
+          layer_indexes: layer_indexes.to_vec(),
+          merged: None,
         }),
       )
       .await

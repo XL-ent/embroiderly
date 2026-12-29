@@ -56,6 +56,7 @@ interface TouchState {
  * - Ctrl + right click -> the context menu.
  * - Wheel -> zoom (or scroll, depending on the `wheelAction`); `Alt` key swaps the two.
  * - Ctrl + wheel -> a "wheel step" (switches colors), if the pattern is editable.
+ * - Shift + wheel -> a "tool step" (switches tools of the quick access panel), if the pattern is editable.
  * - Drag on a ruler -> a "ruler" event (places guides), if the pattern is editable.
  *
  * ### Touch
@@ -73,7 +74,7 @@ export class PatternViewport extends Container {
 
   wheelAction = WheelAction.Zoom;
 
-  /** Whether to handle the rulers and `Ctrl` + wheel. */
+  /** Whether to handle the rulers and the wheel with `Ctrl` or `Shift`. */
   editable = false;
   /** Finds the ruler under a point given in pattern coordinates. */
   findRulerAt?: (point: Point) => GuideAxis | undefined;
@@ -557,7 +558,12 @@ export class PatternViewport extends Container {
     e.preventDefault();
 
     if (this.editable && this.isCtrlPressed && mod1(e)) {
-      this.handleWheelStep(e);
+      this.handleWheelStep(e, ToolEvent.WheelStep);
+      return;
+    }
+    if (this.editable && mod2(e) && !mod1(e) && !mod3(e)) {
+      // A gesture must be finished by the tool which started it.
+      if (!this.mouseGesture) this.handleWheelStep(e, ToolEvent.ToolStep);
       return;
     }
 
@@ -569,12 +575,14 @@ export class PatternViewport extends Container {
     else this.handleWheelZoom(e);
   }
 
-  private handleWheelStep(e: WheelEvent) {
+  private handleWheelStep(e: WheelEvent, type: ToolEvent.WheelStep | ToolEvent.ToolStep) {
+    // Browsers turn the wheel sideways while `Shift` is held.
+    const delta = e.deltaY || e.deltaX;
     // Start over when the direction changes.
-    if (Math.sign(e.deltaY) !== Math.sign(this.wheelDelta)) this.wheelDelta = 0;
-    this.wheelDelta += e.deltaY;
+    if (Math.sign(delta) !== Math.sign(this.wheelDelta)) this.wheelDelta = 0;
+    this.wheelDelta += delta;
     if (Math.abs(this.wheelDelta) < WHEEL_STEP_DELTA) return;
-    this.emit(ToolEvent.WheelStep, this.wheelDelta > 0 ? 1 : -1);
+    this.emit(type, this.wheelDelta > 0 ? 1 : -1);
     this.wheelDelta = 0;
   }
 

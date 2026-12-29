@@ -24,6 +24,9 @@ export interface CanvasLayersProps {
 export interface CanvasLayersEmits {
   addLayer: [];
   removeLayer: [index: number];
+  /** Merge the layer into the one below it. */
+  mergeLayerDown: [index: number];
+  mergeVisibleLayers: [];
   renameLayer: [layerIndex: number, name: string];
   toggleLayerVisibility: [layerIndex: number, visibility: LayerVisibility];
   moveLayer: [oldPosition: number, newPosition: number];
@@ -139,6 +142,13 @@ watch(selectedLayerItem, (item) => {
   if (highlightedItem.value?.index !== item?.index) highlightedItem.value = item;
 });
 
+// Layers are given in the visual order, from top to bottom.
+const canMergeDown = computed(() => {
+  const position = props.layers.findIndex((layer) => layer.index === modelValue.value);
+  return position !== -1 && position < props.layers.length - 1;
+});
+const canMergeVisible = computed(() => props.layers.filter((layer) => layer.visible).length > 1);
+
 const contextMenuItems = computed<ContextMenuItem[]>(() => [
   {
     label: fluent.$t("canvas-layers-add"),
@@ -150,6 +160,18 @@ const contextMenuItems = computed<ContextMenuItem[]>(() => [
     icon: "trash",
     disabled: props.layers.length <= 1,
     onSelect: () => emits("removeLayer", modelValue.value),
+  },
+  {
+    label: fluent.$t("canvas-layers-merge-down"),
+    icon: "layer-merge-down",
+    disabled: !canMergeDown.value,
+    onSelect: () => emits("mergeLayerDown", modelValue.value),
+  },
+  {
+    label: fluent.$t("canvas-layers-merge-visible"),
+    icon: "layers-merge",
+    disabled: !canMergeVisible.value,
+    onSelect: () => emits("mergeVisibleLayers"),
   },
 ]);
 
@@ -195,6 +217,22 @@ watchEffect(() => {
         :disabled="disabled"
         :tooltip="$t('canvas-layers-add')"
         @click="$emit('addLayer')"
+      />
+      <ButtonIcon
+        icon="layer-merge-down"
+        color="neutral"
+        variant="ghost"
+        :disabled="disabled || !canMergeDown"
+        :tooltip="$t('canvas-layers-merge-down')"
+        @click="emits('mergeLayerDown', modelValue)"
+      />
+      <ButtonIcon
+        icon="layers-merge"
+        color="neutral"
+        variant="ghost"
+        :disabled="disabled || !canMergeVisible"
+        :tooltip="$t('canvas-layers-merge-visible')"
+        @click="emits('mergeVisibleLayers')"
       />
       <ButtonIcon
         icon="trash"

@@ -212,6 +212,15 @@ export const usePatternStore = defineStore("embroiderly-pattern", () => {
     await editor.moveLayer(pattern.value.id, oldPosition, newPosition);
     MetricsService.captureLayerMoved();
   }
+  /** Merges layers into the bottom one of them, which becomes the selected layer. */
+  async function mergeLayers(layerIndexes: number[]) {
+    if (pattern.value.isNil || layerIndexes.length < 2) return;
+    const base = [...pattern.value.layers.positions].reverse().find((index) => layerIndexes.includes(index))!;
+    await editor.mergeLayers(pattern.value.id, new Uint32Array(layerIndexes));
+    // The layers with lower indexes merged into it are gone.
+    editorStateStore.selectedLayerIndex = base - layerIndexes.filter((index) => index < base).length;
+    MetricsService.captureLayersMerged();
+  }
   // Layers are also added and removed by undo and redo, so the selected layer is kept up to date here.
   events.on("layers:add", ({ index, layer }) => {
     const appended = index === pattern.value.layers.length;
@@ -385,6 +394,7 @@ export const usePatternStore = defineStore("embroiderly-pattern", () => {
     updateGuides,
     addLayer,
     removeLayer,
+    mergeLayers,
     renameLayer,
     updateLayerVisibility,
     moveLayer,

@@ -398,6 +398,40 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     });
   }
 
+  /** Merges layers into the bottom one of them. Stitches covered by upper layers are lost, which is told to the user. */
+  async function mergeLayers(layers: Layer[]) {
+    const { pattern } = patternStore;
+    const countStitches = () =>
+      pattern.layers.items.reduce(
+        (sum, l) => sum + l.fullstitches.length + l.partstitches.length + l.linestitches.length + l.nodestitches.length,
+        0,
+      );
+
+    await placeFloating();
+    const before = countStitches();
+    await patternStore.mergeLayers(layers.map((layer) => layer.index));
+    const count = before - countStitches();
+    if (count > 0) notify("layers-merged", fluent.$t("canvas-layers-merge-covered", { count }), "info");
+  }
+
+  /** Merges a layer into the one below it. */
+  async function mergeLayerDown(layerIndex: number) {
+    const layers = patternStore.pattern.layers.itemsInVisualOrder;
+    const position = layers.findIndex((layer) => layer.index === layerIndex);
+    const pair = layers.slice(position, position + 2);
+    if (position === -1 || pair.length < 2) return;
+
+    const hidden = pair.find((layer) => !layer.visible);
+    if (hidden) return notify("layer-hidden", fluent.$t("canvas-layers-hidden", { name: layerName(hidden) }));
+    await mergeLayers(pair);
+  }
+
+  /** Merges all visible layers, leaving the hidden ones as they are. */
+  async function mergeVisibleLayers() {
+    const layers = patternStore.pattern.layers.itemsInVisualOrder.filter((layer) => layer.visible);
+    if (layers.length > 1) await mergeLayers(layers);
+  }
+
   function selectAll() {
     const { fabric, isNil } = patternStore.pattern;
     if (!isNil) void setActive(SelectionMask.all(fabric.width, fabric.height));
@@ -426,10 +460,10 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     return name || fluent.$t("canvas-layers-placeholder", { index: index + 1 });
   }
 
-  /** Shows a message about the active layer. Repeated clicks update the same message instead of piling them up. */
-  function notify(id: string, title: string) {
+  /** Shows a message about layers. Repeated clicks update the same message instead of piling them up. */
+  function notify(id: string, title: string, color: "warning" | "info" = "warning") {
     toast.toasts.value = toast.toasts.value.filter((shown) => shown.id !== id);
-    toast.add({ id, title, color: "warning", duration: 5000 });
+    toast.add({ id, title, color, duration: 5000 });
   }
 
   /**
@@ -654,6 +688,8 @@ export const useSelectionStore = defineStore("embroiderly-selection", () => {
     get,
     floatingOf,
     placeFloating,
+    mergeLayerDown,
+    mergeVisibleLayers,
     ensureLayerVisible,
     setPendingChange,
     commitPending,

@@ -119,6 +119,7 @@ const paletteOrderOptions = computed(() => [
   { value: PaletteOrder.Custom, label: fluent.$t("palette-order-custom") },
   { value: PaletteOrder.Number, label: fluent.$t("palette-order-number") },
   { value: PaletteOrder.Saturation, label: fluent.$t("palette-order-saturation") },
+  { value: PaletteOrder.Hue, label: fluent.$t("palette-order-hue") },
 ]);
 
 const paletteDisplaySettings = ref(new PaletteSettings());
