@@ -25,7 +25,7 @@ interface Window {
   /** File paths injected by the Tauri backend for file association handling. */
   openedFiles?: string[];
   /** Patterns handed over from another window, injected by the Tauri backend when opening a new window. */
-  movedPatterns?: { id: string; title: string }[];
+  movedPatterns?: { id: string; title: string; fileModified?: number }[];
   /** Set in the windows showing a single dialog instead of the editor (see `src/utils/tool-windows.ts`). */
   toolWindow?: { token: string; opener: string };
 }

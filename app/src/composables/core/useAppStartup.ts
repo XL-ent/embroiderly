@@ -62,7 +62,7 @@ export function useAppStartup() {
   if (__TAURI__) useTauriListener(getCurrentWebviewWindow().listen("files-opened", openPassedFiles));
 
   /** Adds patterns handed over from another window. */
-  function handleMovedPatterns(patterns: { id: string; title: string }[]) {
+  function handleMovedPatterns(patterns: { id: string; title: string; fileModified?: number }[]) {
     patternFileStore.adoptPatterns(patterns);
     const first = patterns[0];
     if (first) patternFileStore.switchPattern(first.id);
@@ -84,7 +84,7 @@ export function useAppStartup() {
 
       try {
         const state = JSON.parse(localStorage.getItem(key) ?? "{}") as {
-          openedPatterns?: { id: string; title: string; dirty?: boolean }[];
+          openedPatterns?: { id: string; title: string; dirty?: boolean; fileModified?: number }[];
         };
         patternFileStore.adoptPatterns(state.openedPatterns ?? []);
       } catch (error) {

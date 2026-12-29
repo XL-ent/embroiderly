@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { findByFile, getFileHandleByPath } from "./file-handles.ts";
+import { findByFile, getFileHandleByPath, lastModified } from "./file-handles.ts";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -68,4 +68,27 @@ test("findByFile finds the pattern by its file, skipping patterns without one", 
 
   expect(await findByFile(patterns, file("c.embproj"), getHandle)).toEqual({ id: "c" });
   expect(await findByFile(patterns, file("d.embproj"), getHandle)).toBeUndefined();
+});
+
+describe("lastModified", () => {
+  /** After a restart, a remembered file can't be read until the permission is given. */
+  function rememberedFile(permission: Promise<"granted" | "denied">) {
+    let readable = false;
+    return {
+      async requestPermission() {
+        readable = (await permission) === "granted";
+      },
+      getFile: () => (readable ? Promise.resolve({ lastModified: 42 }) : Promise.reject(new Error("NotAllowedError"))),
+    } as unknown as FileSystemFileHandle;
+  }
+
+  test("asks for the permission to read a remembered file", async () => {
+    expect(await lastModified(rememberedFile(Promise.resolve("granted")))).toBe(42);
+  });
+
+  test("returns nothing if the file can't be read", async () => {
+    expect(await lastModified(rememberedFile(Promise.resolve("denied")))).toBeUndefined();
+    expect(await lastModified(rememberedFile(Promise.reject(new Error("SecurityError"))))).toBeUndefined();
+    expect(await lastModified(undefined)).toBeUndefined();
+  });
 });

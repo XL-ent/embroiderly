@@ -140,7 +140,7 @@ export const usePatternFileStore = defineStore(
           if (!fileHandle) return;
 
           fileName = fileHandle.name;
-          result = await editor.openPattern(fileHandle);
+          result = await openFile(fileHandle);
         } else if ("file" in options) {
           const data = new Uint8Array(await options.file.arrayBuffer());
 
@@ -155,8 +155,8 @@ export const usePatternFileStore = defineStore(
           const handle = isProjectFile(fileName) ? await projectFileHandle(options.filePath) : undefined;
           if (handle) {
             const opened = await findByFile(openedPatterns.value, handle, (id) => editor.getFileHandle(id));
-            if (opened) return await reopenPattern(opened.id);
-            if (await showInOtherWindow(handle)) return;
+            if (opened) return await reopenPattern(opened.id, handle);
+            if (await showInOtherWindow(handle, options.filePath)) return;
 
             result = await openFile(handle);
           } else {
@@ -216,10 +216,10 @@ export const usePatternFileStore = defineStore(
     }
 
     /** Shows the pattern of the file in the window where it is already open. Returns `false` if there is none. */
-    async function showInOtherWindow(handle: FileSystemFileHandle) {
+    async function showInOtherWindow(handle: FileSystemFileHandle, filePath: string) {
       const opened = await findByFile(await patternsInOtherWindows(), handle, (id) => editor.getFileHandle(id));
       if (!opened) return false;
-      await sendWindowRequest("show-pattern", { patternId: opened.id });
+      await sendWindowRequest("show-pattern", { patternId: opened.id, filePath });
       return true;
     }
 
@@ -227,12 +227,12 @@ export const usePatternFileStore = defineStore(
      * Handles opening the file of a pattern which is already open here. Returns the ID of the pattern to show.
      * If something else has changed the file, the pattern is read again, so that saving doesn't bring the old one back.
      * Unsaved changes are never dropped: the user is only warned.
+     * @param handle - The just received handle: unlike the remembered one, it can always be read.
      */
-    async function reopenPattern(id: string): Promise<string | undefined> {
+    async function reopenPattern(id: string, handle: FileSystemFileHandle): Promise<string> {
       const pattern = openedPatterns.value.find((p) => p.id === id);
-      const handle = await editor.getFileHandle(id);
       const modified = await lastModified(handle);
-      if (!pattern || !handle || !modified || !pattern.fileModified || modified === pattern.fileModified) return id;
+      if (!pattern || (modified && modified === pattern.fileModified)) return id;
 
       if (pattern.dirty) {
         toast.add({
@@ -409,13 +409,13 @@ export const usePatternFileStore = defineStore(
      * Adds patterns that are already persisted in IndexedDB (e.g. handed over from another window) to this window.
      * Their data is restored lazily, with the full history, when the pattern is switched to.
      */
-    function adoptPatterns(patterns: { id: string; title: string; dirty?: boolean }[]) {
-      for (const { id, title, dirty } of patterns) {
+    function adoptPatterns(patterns: { id: string; title: string; dirty?: boolean; fileModified?: number }[]) {
+      for (const { id, title, dirty, fileModified } of patterns) {
         addOpenedPattern(id, title);
-        if (dirty) {
-          const pattern = openedPatterns.value.find((p) => p.id === id);
-          if (pattern) pattern.dirty = true;
-        }
+        const pattern = openedPatterns.value.find((p) => p.id === id);
+        if (!pattern) continue;
+        if (dirty) pattern.dirty = true;
+        if (fileModified) pattern.fileModified = fileModified;
       }
     }
 
@@ -429,17 +429,17 @@ export const usePatternFileStore = defineStore(
 
       const pattern = openedPatterns.value.find((p) => p.id === id);
       if (!pattern) return;
-      const { title, dirty } = pattern;
+      const { title, dirty, fileModified } = pattern;
 
       editor.detachPattern(id);
       removeOpenedPattern(id);
       if (currentPatternId.value === id) currentPatternId.value = openedPatterns.value[0]?.id;
 
       try {
-        await openWindow([{ id, title }]);
+        await openWindow([{ id, title, fileModified }]);
       } catch (err) {
         // Keep the pattern in this window if the new window could not be created.
-        adoptPatterns([{ id, title, dirty }]);
+        adoptPatterns([{ id, title, dirty, fileModified }]);
         currentPatternId.value = id;
         throw err;
       }
@@ -477,7 +477,8 @@ export const usePatternFileStore = defineStore(
     events.on("app:pattern-saved", async (id) => {
       const modified = await lastModified(await editor.getFileHandle(id));
       const pattern = openedPatterns.value.find((p) => p.id === id);
-      if (pattern) pattern.fileModified = modified;
+      // If the time is unknown, keep the old one: the file then counts as changed, which is the safe side.
+      if (pattern && modified) pattern.fileModified = modified;
     });
 
     return {
@@ -491,7 +492,6 @@ export const usePatternFileStore = defineStore(
       getPattern,
       addPattern,
       openPattern,
-      reopenPattern,
       createPattern,
       savePattern,
       onPatternSaved: patternSaved.on,

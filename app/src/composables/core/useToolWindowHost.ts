@@ -40,12 +40,13 @@ export function useToolWindowHost() {
     }),
 
     // Not from a tool window: the file of the pattern was opened once more, and another window has got it.
-    onWindowRequest("show-pattern", ({ patternId }) => {
+    onWindowRequest("show-pattern", ({ patternId, filePath }) => {
       if (!patternFileStore.openedPatterns.some((p) => p.id === patternId)) return undefined;
       return (async () => {
         await getCurrentWebviewWindow().unminimize();
         await getCurrentWebviewWindow().setFocus();
-        const id = await patternFileStore.reopenPattern(patternId);
+        // The pattern is found among the ones of this window.
+        const id = await patternFileStore.openPattern({ filePath });
         if (id) patternFileStore.switchPattern(id);
       })();
     }),
