@@ -26,7 +26,7 @@ export function patternFilesStorageKey(label = currentWindowLabel()): string {
 }
 
 /** Opens an additional application window, optionally moving the given patterns into it. */
-export function openWindow(patterns: { id: string; title: string }[] = []): Promise<string> {
+export function openWindow(patterns: { id: string; title: string; fileModified?: number }[] = []): Promise<string> {
   return invoke<string>("open_window", { patterns });
 }
 

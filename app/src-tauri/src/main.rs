@@ -192,9 +192,13 @@ const MAIN_WINDOW_LABEL: &str = "main";
 /// A pattern handed over from one window to another.
 /// The pattern data itself stays in the shared IndexedDB and is restored by the new window.
 #[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct MovedPattern {
   id: String,
   title: String,
+  /// When the file of the pattern was changed last, as far as the previous window knew.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  file_modified: Option<f64>,
 }
 
 /// Opens an additional application window.

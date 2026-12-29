@@ -60,9 +60,17 @@ export async function findByFile<T extends { id: string }>(
   return undefined;
 }
 
-/** Returns when the file was changed last, or `undefined` if it can't be read (e.g. it was moved). */
+/**
+ * Returns when the file was changed last, or `undefined` if it can't be read (e.g. it was moved).
+ * After a restart, a remembered file may be written on saving, but reading it needs a permission of its own,
+ * which is only given right after a user action.
+ */
 export async function lastModified(file: FileSystemFileHandle | undefined): Promise<number | undefined> {
   try {
+    const { requestPermission } = (file ?? {}) as {
+      requestPermission?: (options: { mode: "read" }) => Promise<PermissionState>;
+    };
+    await requestPermission?.call(file, { mode: "read" }).catch(() => {});
     return (await file?.getFile())?.lastModified;
   } catch {
     return undefined;

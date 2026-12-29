@@ -41,7 +41,7 @@ interface WindowRequests {
   /** Opens the imported pattern. Answered by the opener. */
   "finish-import": { params: { opener: string; pattern: Uint8Array }; result: void };
   /** Switches to the pattern. Answered by the window where the pattern is open. */
-  "show-pattern": { params: { patternId: string }; result: void };
+  "show-pattern": { params: { patternId: string; filePath: string }; result: void };
 }
 type RequestMethod = keyof WindowRequests;
 
