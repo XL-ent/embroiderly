@@ -146,16 +146,15 @@ function defaultMonoChart(paper: PdfPaper) {
 }
 
 /**
- * The settings of a pattern that has none of its own.
- * SoftGrid Studio puts its own header and footer in the margins, so the chart must not go closer than 12 mm to the edge.
+ * Page margins in millimeters. SoftGrid Studio puts its own header and footer in them, so the chart must not go closer
+ * than 12 mm to the edge. When changing them, increase `SETTINGS_VERSION` and teach `isUntouched` the former value.
  */
+const DEFAULT_MARGIN = 15;
+
+/** The settings of a pattern that has none of its own. */
 const DEFAULT_FLAT_SETTINGS = {
   ...MISSING_SETTINGS,
   paper: "us-letter",
-  marginTop: 12,
-  marginRight: 12,
-  marginBottom: 12,
-  marginLeft: 12,
   scaleMode: "mm",
   cellSize: 2.3,
   labelSize: 7,
@@ -164,19 +163,42 @@ const DEFAULT_FLAT_SETTINGS = {
   centerLineColor: "FF0000",
 } as const satisfies Omit<PdfOutputSettings, "profiles">;
 
-export const DEFAULT_PDF_OUTPUT_SETTINGS: Readonly<PdfOutputSettings> = Object.freeze({
-  ...DEFAULT_FLAT_SETTINGS,
-  profiles: Object.fromEntries(
-    PDF_PAPERS.map((paper) => [
-      paper,
-      pickPdfPaperProfile({
-        ...DEFAULT_FLAT_SETTINGS,
-        cellSize: paper === "a4" ? 2.25 : DEFAULT_FLAT_SETTINGS.cellSize,
-        monoChart: defaultMonoChart(paper),
-      }),
-    ]),
-  ) as unknown as PdfPaperProfiles,
-});
+function createDefaults(margin: number): PdfOutputSettings {
+  const flat = {
+    ...DEFAULT_FLAT_SETTINGS,
+    marginTop: margin,
+    marginRight: margin,
+    marginBottom: margin,
+    marginLeft: margin,
+  };
+  return {
+    ...flat,
+    profiles: Object.fromEntries(
+      PDF_PAPERS.map((paper) => [
+        paper,
+        pickPdfPaperProfile({
+          ...flat,
+          cellSize: paper === "a4" ? 2.25 : flat.cellSize,
+          monoChart: defaultMonoChart(paper),
+        }),
+      ]),
+    ) as unknown as PdfPaperProfiles,
+  };
+}
+
+export const DEFAULT_PDF_OUTPUT_SETTINGS: Readonly<PdfOutputSettings> = Object.freeze(createDefaults(DEFAULT_MARGIN));
+
+/** Saved with the settings. Those without a version may hold the former default margins, 12 mm. */
+const SETTINGS_VERSION = 2;
+
+/** Whether the saved settings are just the defaults of an older version, so they are not a choice of the user. */
+function isUntouched(settings: PdfOutputSettings, version: unknown) {
+  // The dialog used to save the settings even if nothing was changed.
+  if (isEqual(settings, normalizePdfOutputSettings({ paper: settings.paper, design: settings.design }))) return true;
+  // The same margins saved by the current version are chosen on purpose.
+  if (version !== undefined) return false;
+  return isEqual(settings, { ...switchPdfPaper(createDefaults(12), settings.paper), design: settings.design });
+}
 
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
@@ -187,9 +209,9 @@ export function readPdfOutputSettings(files: PdfAsset[]): PdfOutputSettings {
   if (!file) return structuredClone(DEFAULT_PDF_OUTPUT_SETTINGS);
 
   try {
-    const settings = normalizePdfOutputSettings(JSON.parse(decoder.decode(file.content)) as PdfOutputSettingsInput);
-    // The dialog used to save the settings even if nothing was changed: these are not a choice of the user.
-    if (isEqual(settings, normalizePdfOutputSettings({ paper: settings.paper, design: settings.design }))) {
+    const saved = JSON.parse(decoder.decode(file.content)) as PdfOutputSettingsInput & { version?: number };
+    const settings = normalizePdfOutputSettings(saved);
+    if (isUntouched(settings, saved.version)) {
       return { ...switchPdfPaper(DEFAULT_PDF_OUTPUT_SETTINGS, settings.paper), design: settings.design };
     }
     return settings;
@@ -265,9 +287,10 @@ export function switchPdfPaper(settings: PdfOutputSettings, paper: PdfPaper): Pd
 export function createPdfOutputSettingsAsset(settings: PdfOutputSettings, studio = false): PdfAsset {
   // Templates of older versions read a single `margin`: give them the largest one.
   const margin = Math.max(...PDF_MARGIN_KEYS.map((key) => settings[key]));
+  const content = { ...settings, margin, version: SETTINGS_VERSION, ...(studio && { studio }) };
   return new PdfAsset({
     fileName: PDF_OUTPUT_SETTINGS_FILE_NAME,
-    content: encoder.encode(JSON.stringify({ ...settings, margin, ...(studio && { studio }) }, null, 2)),
+    content: encoder.encode(JSON.stringify(content, null, 2)),
   });
 }
 

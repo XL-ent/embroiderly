@@ -2,7 +2,7 @@ import { isEqual } from "es-toolkit";
 import { computed } from "vue";
 
 import { Fabric, deserializeFabricColors, ownPatternTitle, stripPatternExtension } from "~/lib/pattern/";
-import { PATTERN_IMAGE_KINDS, readPatternMeta, suggestPatternMeta } from "~/pdf-export/lib/meta/";
+import { readPatternMeta, suggestPatternMeta } from "~/pdf-export/lib/meta/";
 import {
   WorkspaceLayout,
   useColorCorrectionStore,
@@ -171,20 +171,15 @@ export function useAppActions() {
           const { info, pdf, id } = patternStore.pattern;
           const tabTitle = patternFileStore.openedPatterns.find((p) => p.id === id)?.title;
           const { meta, suggested } = suggestPatternMeta(readPatternMeta(pdf.files), tabTitle, info.title);
-          const patternImages = Object.fromEntries(
-            PATTERN_IMAGE_KINDS.map((kind) => {
-              const asset = meta[kind] ? pdf.files.find((file) => file.fileName === meta[kind]) : undefined;
-              return [kind, asset ? { name: asset.fileName, content: asset.content } : null];
-            }),
-          );
           modals.patternInfoModal.open({
             patternInfo: info,
-            patternMeta: meta,
-            patternImages,
-            suggested,
-            async onSave(patternInfo, patternMeta, images) {
+            sku: meta.sku,
+            skuSuggested: suggested.includes("sku"),
+            async onSave(patternInfo, sku) {
               if (!isEqual(patternInfo, patternStore.pattern.info)) await patternStore.updatePatternInfo(patternInfo);
-              if (patternMeta) await patternStore.updatePatternMeta(patternMeta, images);
+              // The rest of the metadata is not shown here (the studio asks for it), but what was typed earlier stays.
+              const saved = readPatternMeta(patternStore.pattern.pdf.files);
+              if (sku !== undefined) await patternStore.updatePatternMeta({ ...saved, sku });
             },
           });
         },

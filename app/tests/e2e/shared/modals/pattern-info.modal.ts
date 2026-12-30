@@ -22,13 +22,13 @@ export class PatternInfoModal extends BaseModal {
     await this.titleInput.setValue(title);
   }
 
-  get contactsTextarea() {
-    return this.modal.$(`[data-testid="pattern-contacts-textarea"]`);
+  get skuInput() {
+    return this.modal.$(`[data-testid="pattern-sku-input"]`);
   }
 
-  /** Sets the pattern contacts. */
-  async setContacts(contacts: string) {
-    await this.contactsTextarea.setValue(contacts);
+  /** Sets the product code. */
+  async setSku(sku: string) {
+    await this.skuInput.setValue(sku);
   }
 
   get descriptionTextarea() {

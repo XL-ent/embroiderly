@@ -33,7 +33,7 @@ describe("PDF output settings", () => {
 
   test("the defaults leave room for the header and footer of the studio on every paper", () => {
     const { profiles } = DEFAULT_PDF_OUTPUT_SETTINGS;
-    const margins = { marginTop: 12, marginRight: 12, marginBottom: 12, marginLeft: 12 };
+    const margins = { marginTop: 15, marginRight: 15, marginBottom: 15, marginLeft: 15 };
     expect(profiles.a4).toMatchObject({ ...margins, scaleMode: "mm", cellSize: 2.25, monoChart: true });
     expect(profiles["us-letter"]).toMatchObject({ ...margins, scaleMode: "mm", cellSize: 2.3, monoChart: true });
     expect(profiles.fit).toMatchObject({ ...margins, scaleMode: "mm", cellSize: 2.3, monoChart: false });
@@ -68,6 +68,40 @@ describe("PDF output settings", () => {
     expect(read({})).toEqual(switchPdfPaper(DEFAULT_PDF_OUTPUT_SETTINGS, "a4"));
     // Anything changed means that the settings were chosen for the pattern.
     expect(read({ marginTop: 20 })).toMatchObject({ marginTop: 20, marginLeft: 25, scale: 150, labelSize: 8 });
+  });
+
+  describe("the former default margins of 12 mm", () => {
+    const margins = { marginTop: 12, marginRight: 12, marginBottom: 12, marginLeft: 12 };
+    const { profiles } = DEFAULT_PDF_OUTPUT_SETTINGS;
+    const former = normalizePdfOutputSettings({
+      ...DEFAULT_PDF_OUTPUT_SETTINGS,
+      ...margins,
+      profiles: { a4: { ...profiles.a4, ...margins }, fit: { ...profiles.fit, ...margins } },
+    });
+    const readFormer = (settings: PdfOutputSettingsInput) =>
+      readPdfOutputSettings([
+        new PdfAsset({
+          fileName: PDF_OUTPUT_SETTINGS_FILE_NAME,
+          content: new TextEncoder().encode(JSON.stringify(settings)),
+        }),
+      ]);
+
+    test("give way to the current ones if nothing was changed", () => {
+      expect(readFormer(former)).toEqual(DEFAULT_PDF_OUTPUT_SETTINGS);
+      expect(readFormer({ ...switchPdfPaper(former, "a4"), design: { a: 1 } })).toEqual({
+        ...switchPdfPaper(DEFAULT_PDF_OUTPUT_SETTINGS, "a4"),
+        design: { a: 1 },
+      });
+    });
+
+    test("stay together with any other choice", () => {
+      expect(readFormer({ ...former, cellSize: 2.5 })).toMatchObject({ ...margins, cellSize: 2.5 });
+      expect(readFormer({ ...former, marginLeft: 20 })).toMatchObject({ ...margins, marginLeft: 20 });
+    });
+
+    test("stay when they are chosen now", () => {
+      expect(readPdfOutputSettings([createPdfOutputSettingsAsset(former)])).toEqual(former);
+    });
   });
 
   test("drops settings of older versions", () => {

@@ -41,9 +41,11 @@ import {
   DEFAULT_PATTERN_META,
   PATTERN_META_FILE_NAME,
   createPatternMetaAsset,
+  isPatternImageFile,
   patternExportNames,
   readPatternMeta,
   withPatternMeta,
+  withoutPatternImage,
 } from "../lib/meta/";
 import {
   POINTS_PER_INCH,
@@ -477,8 +479,9 @@ function reportStudioSuccess(count: number, folder: string) {
   exportedForStudio.value = true;
   toast.add({
     color: "success",
-    duration: 4000,
+    duration: 8000,
     title: fluent.$t("pdf-export-export-all-done", { count, folder }),
+    description: fluent.$t("pdf-export-studio-draft"),
   });
 }
 
@@ -668,6 +671,12 @@ async function removeAsset(type: TypstAssetType, index: number, fileName: string
       if (fileName === PATTERN_META_FILE_NAME) {
         await service.addFiles(PdfAsset.serialize([createPatternMetaAsset({ ...DEFAULT_PATTERN_META })]));
       }
+      if (isPatternImageFile(fileName)) {
+        const meta = withoutPatternImage(readPatternMeta(pdf.value.files), fileName);
+        pdf.value.files = withPatternMeta(pdf.value.files, meta);
+        await service.removeFile(PATTERN_META_FILE_NAME);
+        await service.addFiles(PdfAsset.serialize([createPatternMetaAsset(meta)]));
+      }
       break;
     }
 
@@ -700,14 +709,12 @@ onMounted(async () => {
       await patternFileStore
         .exportPattern(patternStore.pattern.id, "oxs")
         .then((content) => new PdfAsset({ fileName: "pattern.oxs", content })),
-      ...pdf.value.files,
+      ...pdf.value.files.filter((file) => file.fileName !== PDF_OUTPUT_SETTINGS_FILE_NAME),
       ...pdf.value.images,
       // The thread use is always calculated from the current pattern and the floss usage window settings.
       createPdfFlossUsageAsset(patternStore.pattern, flossEstimate()),
-      // The template always expects the output settings, so provide the defaults if they have not been saved yet.
-      ...(pdf.value.files.some((file) => file.fileName === PDF_OUTPUT_SETTINGS_FILE_NAME)
-        ? []
-        : [createPdfOutputSettingsAsset(structuredClone(DEFAULT_PDF_OUTPUT_SETTINGS))]),
+      // The template always expects the output settings: the same ones as the dialog shows, not the raw saved file.
+      createPdfOutputSettingsAsset(outputSettings.value),
       // The pattern metadata is edited in the "Pattern Information" dialog; the template expects it too.
       ...(pdf.value.files.some((file) => file.fileName === PATTERN_META_FILE_NAME)
         ? []
@@ -905,6 +912,10 @@ async function detach() {
           :can-export-all="filePicker.canPickDirectory"
           @export="exportImages"
         />
+
+        <p v-if="canExportForStudio" :class="$style.studioDraft" data-testid="pdf-export-studio-draft">
+          {{ $t("pdf-export-studio-draft") }}
+        </p>
       </div>
 
       <Splitter direction="horizontal" :class="$style.splitter">
@@ -966,6 +977,14 @@ async function detach() {
 
   padding: calc(var(--spacing) * 2) calc(var(--spacing) * 4);
   border-bottom: 1px solid var(--border-color-default);
+}
+
+.studio-draft {
+  flex-basis: 100%;
+
+  font-size: var(--text-sm);
+  color: var(--text-color-muted);
+  text-align: right;
 }
 
 .aside {
