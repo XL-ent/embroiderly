@@ -28,6 +28,7 @@
     "test": "pnpm -r --workspace-concurrency 1 test",
     "test:unit": "pnpm -r test:unit",
     "|----- FORK -----|": "",
+    "fork:dev": "node scripts/fork/dev.mjs",
     "fork:wasm": "node scripts/fork/wasm.mjs",
     "fork:version": "node scripts/fork/version.mjs",
     "fork:changelog": "node scripts/fork/changelog.mjs",
