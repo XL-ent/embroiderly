@@ -11,6 +11,7 @@ import {
   suggestPatternMeta,
   suggestSku,
   withPatternMeta,
+  withoutPatternImage,
 } from "./index.ts";
 
 const asset = (content: string) =>
@@ -81,6 +82,12 @@ describe("Pattern metadata", () => {
   ])("suggests the collection from %s", (sku, collection) => {
     expect(suggestCollection(sku)).toBe(collection);
   });
+});
+
+test("forgets only the removed image", () => {
+  const meta = { ...DEFAULT_PATTERN_META, sku: "SG04-CR", qr: "pattern-qr.png", cover: "pattern-cover.jpg" };
+  expect(withoutPatternImage(meta, "pattern-qr.png")).toEqual({ ...meta, qr: "" });
+  expect(withoutPatternImage(meta, "pattern-meta.json")).toEqual(meta);
 });
 
 describe("Pattern metadata suggestions", () => {

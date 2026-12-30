@@ -23,8 +23,8 @@ import {
   serializeStitches,
 } from "~/lib/pattern/";
 import type { BrandPaletteItem, Stitch, Symbol } from "~/lib/pattern/";
-import { readPatternMeta, withPatternImages, withPatternMeta } from "~/pdf-export/lib/meta/";
-import type { PatternImageChanges, PatternMeta } from "~/pdf-export/lib/meta/";
+import { readPatternMeta, withPatternMeta } from "~/pdf-export/lib/meta/";
+import type { PatternMeta } from "~/pdf-export/lib/meta/";
 import { MetricsService } from "~/services";
 
 import { useEditorStateStore } from "./useEditorStateStore.ts";
@@ -343,14 +343,11 @@ export const usePatternStore = defineStore("embroiderly-pattern", () => {
    * Stores the publishing metadata (and the QR code image) as PDF assets inside the pattern file.
    * Nothing is changed (and no history entry is added) when nothing differs.
    */
-  async function updatePatternMeta(meta: PatternMeta, images?: PatternImageChanges) {
+  async function updatePatternMeta(meta: PatternMeta) {
     if (pattern.value.isNil) return;
-    images ??= {};
     const { pdf } = pattern.value;
-    const files = withPatternMeta(withPatternImages(pdf.files, images), meta);
-    const sameMeta = isEqual(readPatternMeta(pdf.files), readPatternMeta(files));
-    const sameImages = Object.values(images).every((change) => change.action === "keep");
-    if (sameMeta && sameImages) return;
+    const files = withPatternMeta(pdf.files, meta);
+    if (isEqual(readPatternMeta(pdf.files), readPatternMeta(files))) return;
     await updatePatternPdf(new PatternPdf({ ...pdf, files }));
   }
 

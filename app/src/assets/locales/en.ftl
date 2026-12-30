@@ -451,36 +451,8 @@ pattern-info-title = Title
 pattern-info-author = Author
 pattern-info-copyright = Copyright
 pattern-info-description = Description
-pattern-info-publishing = Publishing
 pattern-info-sku = SKU
 pattern-info-collection = Collection
-pattern-info-set = Set
-pattern-info-level = Difficulty
-pattern-info-level-none = Not set
-pattern-info-level-option = { $level ->
-   [1] Level { $level }/{ $max } · Beginner
-   [2] Level { $level }/{ $max } · Easy
-   [3] Level { $level }/{ $max } · Intermediate
-   [4] Level { $level }/{ $max } · Advanced
-   [5] Level { $level }/{ $max } · Expert
-  *[other] Level { $level }/{ $max }
-  }
-pattern-info-level-label = Difficulty name
-pattern-info-level-label-placeholder = e.g. Beginner
-pattern-info-materials = Materials
-pattern-info-contacts = Contacts
-pattern-info-contacts-hint = Shop, e-mail, social networks, one per line.
-pattern-info-qr = QR code
-pattern-info-qr-hint = An image (PNG, JPG, SVG). The template places it on the page.
-pattern-info-image-choose = Choose image…
-pattern-info-image-replace = Replace…
-pattern-info-image-remove = Remove
-pattern-info-cover = Cover
-pattern-info-cover-hint = A ready image for the whole first page (PNG, JPG), preferably with the proportions of the paper.
-pattern-info-set-image = Set picture
-pattern-info-set-image-hint = The other patterns of the set, to promote them.
-pattern-info-banner = Collection banner
-pattern-info-banner-hint = A wide strip with the works of the collection, under the chart.
 pattern-info-suggested = auto, check it
 
 ## Fabric properties.
@@ -868,6 +840,7 @@ pdf-export-export-all-overwrite =
   .description = The { $folder } folder already has: { $files }.
 pdf-export-studio = For Studio
 pdf-export-studio-hint = Chart pages without a cover, a preview and a data file for SoftGrid Studio, into the Export folder next to the pattern. The previous export is replaced.
+pdf-export-studio-draft = “For Studio” saves drafts, …-chart.pdf. They are not for buyers: SoftGrid Studio puts the final PDF together.
 pdf-export-studio-unsaved =
   .title = Save the pattern and export?
   .description = There are unsaved changes. The { $file } file will be overwritten.
@@ -887,7 +860,7 @@ pdf-export-studio-failed =
   .description = The data file was not updated.
 pdf-export-studio-on-save = After every save
 pdf-export-studio-on-save-hint = When you save a pattern, its files for the studio are updated automatically. Works for patterns already exported with the “For Studio” button.
-pdf-export-studio-updated = The export for the studio is updated
+pdf-export-studio-updated = The drafts for the studio are updated
 pdf-export-studio-finishing = Finishing the export for the studio…
 pdf-export-studio-renamed =
   .title = The export for the studio was not updated

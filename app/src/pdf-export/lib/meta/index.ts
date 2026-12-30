@@ -6,13 +6,15 @@ import { pdfFileBaseName } from "../file-names/";
  * The name of the file through which the publishing metadata of a pattern is passed to the Typst template.
  * The template reads it with `json("pattern-meta.json")`.
  *
- * The metadata is edited in the "Pattern Information" dialog and stored as a PDF asset inside the pattern file,
+ * The SKU is edited in the "Pattern Information" dialog. The other fields are not edited anymore: SoftGrid Studio asks for
+ * them. Their values are kept, and still get into the PDF and the export for the studio.
+ * The metadata is stored as a PDF asset inside the pattern file,
  * so that the pattern data model (and the saved session snapshots) stay unchanged.
  */
 export const PATTERN_META_FILE_NAME = "pattern-meta.json";
 
 /**
- * Images of a pattern, picked in the "Pattern Information" dialog: the QR code, the cover (a whole first page),
+ * Images of a pattern, picked in the "Pattern Information" dialog of older versions: the QR code, the cover (a whole first page),
  * a picture of the set (to promote it) and a banner of the collection.
  * Each is stored as `pattern-<kind>.<extension>` next to the metadata. They belong to the pattern.
  */
@@ -125,34 +127,18 @@ export function readPatternMeta(files: PdfAsset[]): PatternMeta {
   }
 }
 
+/** Forgets an image of the pattern, so that the template doesn't look for the removed file. */
+export function withoutPatternImage(meta: PatternMeta, fileName: string): PatternMeta {
+  const kinds = PATTERN_IMAGE_KINDS.filter((kind) => meta[kind] === fileName);
+  return { ...meta, ...Object.fromEntries(kinds.map((kind) => [kind, ""])) };
+}
+
 /** Creates the PDF asset that carries the metadata into the Typst world. */
 export function createPatternMetaAsset(meta: PatternMeta): PdfAsset {
   return new PdfAsset({
     fileName: PATTERN_META_FILE_NAME,
     content: encoder.encode(JSON.stringify(normalize({ ...meta }), null, 2)),
   });
-}
-
-/** An image of a pattern, as it is changed in the "Pattern Information" dialog. */
-export type PatternImageChange = { action: "keep" } | { action: "remove" } | { action: "set"; asset: PdfAsset };
-export type PatternImageChanges = Partial<Record<PatternImageKind, PatternImageChange>>;
-
-/** Returns a copy of the PDF assets with the images replaced or removed; kinds that aren't mentioned are kept. */
-export function withPatternImages(files: PdfAsset[], changes: PatternImageChanges): PdfAsset[] {
-  let result = files;
-  for (const kind of PATTERN_IMAGE_KINDS) {
-    const change = changes[kind];
-    if (!change || change.action === "keep") continue;
-    result = result.filter((file) => !isPatternImageFile(file.fileName, kind));
-    if (change.action === "set") result = [...result, change.asset];
-  }
-  return result;
-}
-
-/** Creates an image asset of the given kind from an image file name and content. */
-export function createPatternImageAsset(kind: PatternImageKind, sourceName: string, content: Uint8Array): PdfAsset {
-  const extension = /\.([a-z0-9]+)$/iu.exec(sourceName)?.[1]?.toLowerCase() ?? "png";
-  return new PdfAsset({ fileName: `${PATTERN_IMAGE_FILE_PREFIXES[kind]}${extension}`, content });
 }
 
 /** Returns a copy of the PDF assets with the metadata asset added or replaced. */

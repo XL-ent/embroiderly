@@ -452,36 +452,8 @@ pattern-info-title = Назва
 pattern-info-author = Автор
 pattern-info-copyright = Авторські права
 pattern-info-description = Опис
-pattern-info-publishing = Видання
-pattern-info-sku = Артикул (SKU)
+pattern-info-sku = Артикул
 pattern-info-collection = Колекція
-pattern-info-set = Сет
-pattern-info-level = Складність
-pattern-info-level-none = Не вказано
-pattern-info-level-option = { $level ->
-   [1] Рівень { $level }/{ $max } · Beginner
-   [2] Рівень { $level }/{ $max } · Easy
-   [3] Рівень { $level }/{ $max } · Intermediate
-   [4] Рівень { $level }/{ $max } · Advanced
-   [5] Рівень { $level }/{ $max } · Expert
-  *[other] Рівень { $level }/{ $max }
-  }
-pattern-info-level-label = Назва рівня
-pattern-info-level-label-placeholder = напр. Beginner
-pattern-info-materials = Матеріали
-pattern-info-contacts = Контакти
-pattern-info-contacts-hint = Магазин, пошта, соцмережі — кожен з нового рядка.
-pattern-info-qr = QR-код
-pattern-info-qr-hint = Зображення (PNG, JPG, SVG). Шаблон розмістить його на сторінці.
-pattern-info-image-choose = Вибрати зображення…
-pattern-info-image-replace = Замінити…
-pattern-info-image-remove = Прибрати
-pattern-info-cover = Обкладинка
-pattern-info-cover-hint = Готова картинка на всю першу сторінку (PNG, JPG), бажано з пропорціями аркуша.
-pattern-info-set-image = Картинка сету
-pattern-info-set-image-hint = Інші схеми сету, для блоку «Complete the … Set».
-pattern-info-banner = Банер колекції
-pattern-info-banner-hint = Широка стрічка з роботами колекції, під схемою.
 pattern-info-suggested = авто, перевір
 
 ## Fabric properties.
@@ -874,6 +846,7 @@ pdf-export-export-all-overwrite =
   .description = У папці { $folder } вже є: { $files }.
 pdf-export-studio = Для студії
 pdf-export-studio-hint = Сторінки схеми без обкладинки, прев'ю й файл даних для SoftGrid Studio, у папку Export поруч зі схемою. Попередній експорт замінюється.
+pdf-export-studio-draft = «Для студії» зберігає заготовки …-chart.pdf. Це не файли для покупця: готовий PDF складає SoftGrid Studio.
 pdf-export-studio-unsaved =
   .title = Зберегти схему й експортувати?
   .description = Є незбережені зміни. Файл { $file } буде перезаписано.
@@ -893,7 +866,7 @@ pdf-export-studio-failed =
   .description = Файл даних не оновлено.
 pdf-export-studio-on-save = Після кожного збереження
 pdf-export-studio-on-save-hint = Щойно ви зберігаєте схему, її файли для студії оновлюються самі. Діє для схем, які вже експортовано кнопкою «Для студії».
-pdf-export-studio-updated = Експорт для студії оновлено
+pdf-export-studio-updated = Заготовки для студії оновлено
 pdf-export-studio-finishing = Завершую експорт для студії…
 pdf-export-studio-renamed =
   .title = Експорт для студії не оновлено
