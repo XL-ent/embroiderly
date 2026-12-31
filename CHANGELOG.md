@@ -3,6 +3,18 @@
 Changes in the fork XL-ent/embroiderly, made from the pull requests merged into `dev`.
 Do not edit by hand: run `pnpm fork:changelog`.
 
+## 0.16.0 (2026-12-31)
+
+### Нове (0.16.0)
+
+- feat(fork): add fork:dev to update and restart the dev app ([#110](https://github.com/XL-ent/embroiderly/pull/110))
+- Поля PDF 15 мм, позначка заготовок для студії, менше полів у «Інформації про схему» ([#112](https://github.com/XL-ent/embroiderly/pull/112))
+
+### Інше (0.16.0)
+
+- docs: add CLAUDE.md with the fork's working rules ([#109](https://github.com/XL-ent/embroiderly/pull/109))
+- docs: add the owner's rules on tools, removals and exe checks ([#111](https://github.com/XL-ent/embroiderly/pull/111))
+
 ## 0.15.0 (2026-12-29)
 
 ### Нове (0.15.0)
@@ -19,6 +31,7 @@ Do not edit by hand: run `pnpm fork:changelog`.
 ### Інше (0.15.0)
 
 - ci: speed up pull request checks ([#107](https://github.com/XL-ent/embroiderly/pull/107))
+- chore: bump version to 0.15.0 ([#108](https://github.com/XL-ent/embroiderly/pull/108))
 
 ## 0.14.0 (2026-12-29)
 
