@@ -15,6 +15,11 @@ function normalizeFontName(name: string) {
   return name.replaceAll(/[\s_-]/gu, "").toLowerCase();
 }
 
+/** Checks whether the code point is an ASCII digit (0–9). */
+function isDigit(codePoint: number) {
+  return codePoint >= 0x30 && codePoint <= 0x39;
+}
+
 /** Helpers to give palette items symbols. */
 export function usePaletteSymbols() {
   const { files } = useEditor();
@@ -41,9 +46,12 @@ export function usePaletteSymbols() {
     return { group: "system", font: BUNDLED_SYMBOL_FONT };
   }
 
-  /** Returns the font's symbols, skipping the space and control characters. */
+  /**
+   * Returns the font's symbols that can be given automatically, skipping the space and control characters.
+   * Digits are skipped too: Pattern Keeper reads them in the legend as thread numbers. They still can be chosen by hand.
+   */
   async function loadSymbolCodes(font: string): Promise<number[]> {
-    return Array.from(await files.loadFontCodePoints(font)).filter((cp) => cp > 0x20);
+    return Array.from(await files.loadFontCodePoints(font)).filter((cp) => cp > 0x20 && !isDigit(cp));
   }
 
   /**
